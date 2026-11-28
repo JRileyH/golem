@@ -214,6 +214,12 @@ class Control:
             self.store.update_project(slug, proposals_max=int(value))
             self.scheduler.wake()
             return f"{project.name}: up to {value} proposals waiting on you."
+        if name == "proposals_mode":  # what its proposals run in, over its default mode
+            found = modes.load()
+            if value and value not in found:
+                raise ControlError(f"There's no mode called {value}.")
+            self.store.update_project(slug, proposals_mode=value)
+            return f"{project.name}: proposals run in {found[value].name + ' mode' if value else 'its default mode'}."
         if name == "proposals":
             every = value or "off"
             if every not in EVERY:
@@ -366,6 +372,14 @@ class Control:
             return blocked
         n = v.get("behind", 0)
         return f"{n} new commit{'s' if n != 1 else ''} on GitHub." if n else "golem is up to date."
+
+    def triage_mode(self, value: str) -> str:
+        """The mode golem's triage runs in (triage.py), "" for golem's default mode."""
+        found = modes.load()
+        if value and value not in found:
+            raise ControlError(f"There's no mode called {value}.")
+        self.store.put("triage_mode", value)
+        return f"golem's triage runs in {found[value].name + ' mode' if value else 'golem’s default mode'}."
 
     def set_triage(self, on: bool) -> str:
         """Whether golem triages the reports about itself when it's idle (triage.py)."""

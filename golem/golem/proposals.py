@@ -41,6 +41,7 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+from . import modes
 from .harness import VERDICT_SCHEMA
 from .store import Job, Project, Proposal, Store
 
@@ -168,10 +169,13 @@ def due(store: Store, at: datetime, spare: bool = False) -> Project | None:
 
 
 def start(store: Store, project: Project) -> Job:
-    """A proposals job for the project, through the next kind in turn (`due` checked one is on)."""
+    """A proposals job for the project, through the next kind in turn (`due` checked one is on), in
+    the mode its proposals run in (its setting), else its own default mode. Building one Riggy
+    accepts is a change like any other, in its default mode: that's what ships."""
     request = REQUEST.format(next_lens(store, project).name)
     job = store.add_job(project.slug, "change", request, "proposals", priority=PRIORITY, start="propose")
-    return store.update_job(job.id, workflow="proposals", mode=project.mode)
+    mode = project.proposals_mode if project.proposals_mode in modes.load() else project.mode
+    return store.update_job(job.id, workflow="proposals", mode=mode)
 
 
 def collect(raw: object) -> list[tuple[str, str, dict]]:

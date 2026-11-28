@@ -126,7 +126,8 @@ def start(store: Store) -> Job:
     shown = store.new_reports(limit=SHOWN)
     job = store.add_job(INTERNAL, "change", REQUEST.format(shown[-1].id), "triage", priority=PRIORITY, title=TITLE, start=TRIAGE)
     snap = snapshot()
-    return store.update_job(job.id, worktree=0, workflow="triage", graph=json.dumps(snap), graph_hash=engine.digest(snap))
+    mode = store.get("triage_mode") or ""  # Riggy's setting, on the Reports page; "" for golem's default mode
+    return store.update_job(job.id, worktree=0, workflow="triage", mode=mode, graph=json.dumps(snap), graph_hash=engine.digest(snap))
 
 
 def upto(job: Job) -> int:

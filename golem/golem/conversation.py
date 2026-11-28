@@ -26,7 +26,7 @@ URL_RE = re.compile(r"https?://[^\s<>\"']+[^\s<>\"'.,;:!?)\]]")
 def settings_page(project: Project, lane: LaneData, jobs: list[Job], tags: list[str], decided: list[Proposal] = (),
                   more: list[LaneData] = (), modes: list[tuple[str, str]] = ()) -> str:  # fmt: skip
     controls = "".join(job_controls(x) for x in (lane, *more))
-    return settings_html(project, tags, modes) + proposals_settings(project, decided) + controls + jobs_html(jobs) + _danger(project)
+    return settings_html(project, tags, modes) + proposals_settings(project, decided, modes) + controls + jobs_html(jobs) + _danger(project)
 
 
 def proposals_card(waiting: list[Proposal], back: str) -> str:
@@ -66,9 +66,14 @@ def _proposal(p: Proposal) -> str:
     )  # fmt: skip
 
 
-def proposals_settings(project: Project, decided: list[Proposal]) -> str:
-    """How often golem looks for improvements to propose, and what Riggy made of the latest."""
+def proposals_settings(project: Project, decided: list[Proposal], modes: list[tuple[str, str]] = ()) -> str:
+    """How often golem looks for improvements to propose, how many may wait on Riggy, the mode they
+    run in (its default mode unless he says), and what he made of the latest."""
     slug, back = project.slug, f"/p/{project.slug}/settings"
+    names = dict(modes)
+    own = f"Its default ({names[project.mode]})" if project.mode in names else "Its default mode"
+    mode = select_form("proposals_mode", project.proposals_mode if project.proposals_mode in names else "", tuple(names), own, names,
+                       action="setting", slug=slug, back=back) if names else ""  # fmt: skip
     every = select_form("proposals", "" if project.proposals == "off" else project.proposals, EVERY[1:], "off",
                         action="setting", slug=slug, back=back)  # fmt: skip
     most = (
@@ -97,7 +102,7 @@ def proposals_settings(project: Project, decided: list[Proposal]) -> str:
         "for you to thumbs up or down, each also an issue on its repo as a record. One each time, so they come as a "
         "steady trickle: while as many wait on you as you allow, golem skips its turn, and the next comes the turn "
         f"after you decide on one.</p><div class=row-form><span>How often</span>{every}"
-        f"<span>At most waiting on you</span>{most}</div>"
+        f"<span>At most waiting on you</span>{most}" + (f"<span>Mode</span>{mode}" if mode else "") + "</div>"
         "<p class=sub>What it looks for, one kind each time, in this order. Each kind's line is what golem "
         f"asks the worker to look at; untick the ones this project doesn't need.</p><ul class=lenses>{boxes}</ul>"
         + (f"<p class=sub>What you said lately:</p><ol class=links-list>{rows}</ol>" if rows else "")

@@ -33,7 +33,8 @@ CREATE TABLE IF NOT EXISTS projects (
     proposals_max INTEGER NOT NULL DEFAULT 5,  -- proposals awaiting Riggy before golem stops making more
     proposals_off TEXT NOT NULL DEFAULT '',  -- kinds of proposal (proposals.LENSES) he turned off, comma-separated
     parallel_jobs INTEGER NOT NULL DEFAULT 1, -- changes that may be under way at once, taking turns (turns.py)
-    vacuum INTEGER NOT NULL DEFAULT 0 -- 1: it runs as on a fresh golem, sharing nothing with other projects (Settings.lessons, job_claude)
+    vacuum INTEGER NOT NULL DEFAULT 0, -- 1: it runs as on a fresh golem, sharing nothing with other projects (Settings.lessons, job_claude)
+    proposals_mode TEXT NOT NULL DEFAULT '' -- the mode its proposals jobs run in (proposals.py), '' for its own default mode
 );
 -- The few big-picture sorts of project ("Game"), shown on the projects page in their color.
 CREATE TABLE IF NOT EXISTS tags (
@@ -249,6 +250,7 @@ MIGRATIONS = {
         "proposals_off": "TEXT NOT NULL DEFAULT ''",
         "parallel_jobs": "INTEGER NOT NULL DEFAULT 1",
         "vacuum": "INTEGER NOT NULL DEFAULT 0",
+        "proposals_mode": "TEXT NOT NULL DEFAULT ''",
     },
     # Jobs from before trees have 0 and finish in the project's checkout, where their work is.
     "jobs": {
@@ -343,6 +345,7 @@ class Project:
     # It runs as on a fresh golem: lessons of its own from nothing, and each job a Claude Code of its own
     # with nothing in it (Scheduler.lessons_path, worker_env).
     vacuum: bool = False
+    proposals_mode: str = ""  # the mode its proposals jobs run in (proposals.start), "" for its default mode
 
 
 @dataclass
@@ -636,7 +639,8 @@ class Store:
         self.db.execute("UPDATE projects SET paused = ? WHERE slug = ?", (int(paused), slug))
 
     def update_project(self, slug: str, **fields: str | int) -> Project:
-        assert set(fields) <= {"name", "mode", "model", "effort", "tag", "proposals", "proposals_max", "proposals_off", "parallel_jobs", "vacuum"}, fields
+        assert set(fields) <= {"name", "mode", "model", "effort", "tag", "proposals", "proposals_max", "proposals_off", "parallel_jobs", "vacuum",
+                               "proposals_mode"}, fields  # fmt: skip
         columns = ", ".join(f"{name} = ?" for name in fields)
         self.db.execute(f"UPDATE projects SET {columns} WHERE slug = ?", (*fields.values(), slug))
         return self.project(slug)
@@ -646,8 +650,8 @@ class Store:
         with self.db:
             self.db.execute("BEGIN")
             self.db.execute(
-                "INSERT INTO projects (slug, name, summary, mode, model, effort, paused, created_at, tag, proposals, proposals_max, proposals_off, parallel_jobs, vacuum)"
-                " SELECT ?, name, summary, mode, model, effort, paused, created_at, tag, proposals, proposals_max, proposals_off, parallel_jobs, vacuum"
+                "INSERT INTO projects (slug, name, summary, mode, model, effort, paused, created_at, tag, proposals, proposals_max, proposals_off, parallel_jobs, vacuum, proposals_mode)"
+                " SELECT ?, name, summary, mode, model, effort, paused, created_at, tag, proposals, proposals_max, proposals_off, parallel_jobs, vacuum, proposals_mode"
                 " FROM projects WHERE slug = ?",
                 (new, old),
             )

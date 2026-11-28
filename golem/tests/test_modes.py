@@ -130,3 +130,28 @@ def test_golems_image_has_the_modes(tmp_path):
     assert "COPY modes /opt/golem/modes" in (REPO / "golem" / "Dockerfile").read_text()
     shutil.copytree(REPO / "modes", tmp_path / "modes")
     assert set(modes.load(tmp_path / "modes")) == set(modes.load(REPO / "modes"))
+
+
+def test_proposals_and_triage_run_in_their_own_mode_if_riggy_sets_one(golem, careful):
+    from golem import proposals, triage
+
+    async def go():
+        golem.store.add_project("trees", "Trees", "Tree flashcards.")
+        golem.store.update_project("trees", proposals="daily", mode="claude-power")
+        assert proposals.start(golem.store, golem.store.project("trees")).mode == "claude-power"  # its default mode, unless said
+        said = await golem.control.setting("trees", "proposals_mode", careful)
+        assert said == "Trees: proposals run in OpenCode free mode." and golem.store.project("trees").proposals_mode == careful
+        assert proposals.start(golem.store, golem.store.project("trees")).mode == careful
+        assert await golem.control.setting("trees", "proposals_mode", "") == "Trees: proposals run in its default mode."
+        with pytest.raises(Exception, match="no mode called nope"):
+            await golem.control.setting("trees", "proposals_mode", "nope")
+        golem.store.update_project("trees", proposals_mode=careful)
+        moved = golem.store.move_project("trees", "tree-cards")
+        assert moved.proposals_mode == careful  # it goes with the project
+
+        golem.store.add_report("friction", "minor", "the docs step has no README to read", "")
+        assert triage.start(golem.store).mode == ""  # golem's default mode
+        assert golem.control.triage_mode(careful) == "golem's triage runs in OpenCode free mode."
+        assert triage.start(golem.store).mode == careful
+
+    asyncio.run(go())

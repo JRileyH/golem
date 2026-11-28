@@ -118,8 +118,11 @@ phone.
   worked: Opus wherever judgment counts, Sonnet for the scaffold and docs) and
   **OpenCode free** (whichever of OpenCode Zen's free models is offered, for
   trying other agents). A request runs in the mode it picks, else its project's
-  default (its Settings tab), else golem's (Settings → Modes). A job keeps the
-  mode it started in, resolved, as its record. One step's own model and effort
+  default (its Settings tab), else golem's (Settings → Modes). A project's
+  proposals can run in a mode of their own (its Proposals card), and so can
+  golem's triage (the Triage card on Reports); building a proposal you accepted
+  is a change in the project's default mode. A job keeps the mode it started
+  in, resolved, as its record. One step's own model and effort
   (set in its sheet before it starts) win over its mode's. A prompt set holds
   only the parts of golem's texts it changes (`prompts/` and
   `workflows/stages/` are the master set), plus instructions for every step.

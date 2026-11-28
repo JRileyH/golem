@@ -434,7 +434,8 @@ def create_app(
             jobs.append((job, sum(r["cost_usd"] or 0 for r in runs), step))
         mine = store.proposals(INTERNAL, limit=40)
         return reportspage.Triage(
-            store.get("triage") == triage.ON, jobs, [p for p in mine if p.state == "open"], [p for p in mine if p.state != "open"][:20]
+            store.get("triage") == triage.ON, jobs, [p for p in mine if p.state == "open"], [p for p in mine if p.state != "open"][:20],
+            store.get("triage_mode") or "", tuple(mode_choices()),
         )
 
     async def fix_page(request: Request) -> Response:
@@ -846,6 +847,8 @@ def create_app(
                         return _back({"back": f"/reports/proposals/{taken.id}"}, message)
                 case "triage":
                     message = control.set_triage(value == "on")
+                case "triage-mode":
+                    message = control.triage_mode(value)
                 case "reports-clear":
                     message = await control.clear_reports()
                 case _:

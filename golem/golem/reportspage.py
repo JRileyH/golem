@@ -15,7 +15,7 @@ from html import escape
 from urllib.parse import urlencode
 
 from . import triage
-from .pages import _hidden, action_form
+from .pages import _hidden, action_form, select_form
 from .store import Job, Proposal, Report
 from .watch import span
 
@@ -41,6 +41,8 @@ class Triage:
     jobs: list[tuple[Job, float, int | None]]  # the latest first: each with its cost and its triage step
     waiting: list[Proposal]
     decided: list[Proposal]
+    mode: str = ""  # the mode it runs in (Riggy's setting), "" for golem's default
+    modes: tuple[tuple[str, str], ...] = ()  # (key, name): golem's modes, to pick from
 
 
 def page(rows: list[Report], state: str, source: str, now: datetime, t: Triage) -> str:
@@ -79,6 +81,9 @@ CLEAR = (
 
 def triage_card(t: Triage, now: datetime) -> str:
     toggle = action_form("triage", "Triage: on" if t.on else "Triage: off", value="off" if t.on else "on", back="/reports")
+    names = dict(t.modes)
+    mode = select_form("triage-mode", t.mode if t.mode in names else "", tuple(names), "golem's default mode", names,
+                       action="triage-mode", back="/reports") if names else ""  # fmt: skip
     clear = action_form("reports-clear", "Clear all reports and triage", back="/reports", confirm=CLEAR, danger=True)
     how = (
         f"When golem has nothing else to do, at most every {_hours(triage.MIN_GAP)} hours, once {triage.BATCH} reports are "
@@ -92,7 +97,8 @@ def triage_card(t: Triage, now: datetime) -> str:
     )
     return (
         "<section class='card settings'><h2>Triage</h2><p class=sub>golem's own look at the new reports: what in golem "
-        f"causes them, and what to change. {how}</p><div class=row-form>{toggle}{clear}</div>"
+        f"causes them, and what to change. {how}</p><div class=row-form>{toggle}"
+        + (f"<span>Mode</span>{mode}" if mode else "") + f"{clear}</div>"
         + (f"<p class=sub>Lately:</p><ol class=links-list>{rows}</ol>" if rows else "")
         + "</section>"
     )

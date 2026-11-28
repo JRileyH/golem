@@ -1302,3 +1302,14 @@ def test_a_project_page_lists_its_latest_jobs_and_all_of_them_are_a_search_away(
     assert page.get("/p/nope/jobs").status_code == 404
 
 
+
+
+def test_proposals_and_triage_each_pick_a_mode_where_they_are_set(golem, page):
+    sign_in(page)
+    html = page.get("/p/trees/settings").text
+    assert "<span>Mode</span>" in html and "<option value='' selected>Its default mode</option>" in html
+    assert "proposals%20run%20in%20OpenCode%20free%20mode" in act(page, action="setting", slug="trees", name="proposals_mode", value="opencode-free")
+    assert "<option value='opencode-free' selected>OpenCode free</option>" in page.get("/p/trees/settings").text
+    assert "triage%20runs%20in%20OpenCode%20free%20mode" in act(page, action="triage-mode", value="opencode-free")
+    html = page.get("/reports").text
+    assert "value='triage-mode'" in html and "<option value='opencode-free' selected>OpenCode free</option>" in html
