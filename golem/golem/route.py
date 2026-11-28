@@ -15,10 +15,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from . import plan
-from .store import Job, Step
+from .store import ACTIVE, Job, Step
 
-# A chip's state, from its latest step's (or for a container, from all of its steps).
-STATES = {"running": "now", "waiting": "waiting", "pending": "next", "done": "done", "failed": "failed", "skipped": "skipped"}
+# A chip's state, from its latest step's (or for a container, from all of its steps). Stopped: it
+# was under way when its job was stopped, and never finished.
+STATES = {"running": "now", "waiting": "waiting", "pending": "next", "done": "done", "failed": "failed", "skipped": "skipped",
+          "stopped": "stopped"}  # fmt: skip
+UNDER_WAY = ("now", "waiting", "next")  # what no chip of a finished job is
 HIDDEN = ("alert",)  # the closing alert says nothing the route doesn't
 SHOWN_WHEN = {"sync": ("running", "failed"), "resolve": ("running", "waiting", "failed")}  # golem's own catch-ups: only while they matter
 
@@ -27,7 +30,7 @@ SHOWN_WHEN = {"sync": ("running", "failed"), "resolve": ("running", "waiting", "
 class Chip:
     key: str  # its block's id at the workflow's top level (a container's for steps inside it)
     label: str
-    state: str  # now | waiting | next | done | failed | skipped | todo
+    state: str  # now | waiting | next | done | failed | skipped | stopped | todo
     steps: list[Step] = field(default_factory=list)  # its visits (a container's: every step inside it), in order
     container: bool = False
     predicted: bool = False  # not reached yet: what's likely next
@@ -76,8 +79,11 @@ def chips(job: Job, steps: list[Step]) -> list[Chip]:
         chip.steps.append(s)
         if s.id:
             chip.predicted = False
+    over = job.state not in ACTIVE
     for chip in out:
         chip.state = _state(chip)
+        if over and chip.state in UNDER_WAY:  # it never got there, or (stopped before steps were) it never finished
+            chip.state = "todo" if chip.state == "next" else "stopped"
     return out
 
 

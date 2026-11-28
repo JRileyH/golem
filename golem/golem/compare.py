@@ -60,7 +60,7 @@ COLUMNS = {
     "mode": "the job's mode (golem's modes/, by key; usual or checklist from before modes); project: the mode its "
     "requests run in unless they ask for another",
     "vacuum": "project: 1 if it runs as on a fresh golem (lessons of its own starting empty, an empty Claude Code per job)",
-    "state": "project: paused or blank; job: done, killed, running, waiting…; step: done, failed, skipped…; run: its outcome",
+    "state": "project: paused or blank; job: done, killed, running, waiting…; step: done, failed, skipped, stopped…; run: its outcome",
     "started": "ISO time: project made; job's first step began; step or run began; message said",
     "ended": "ISO time: job's last step ended; step or run ended",
     "wall_minutes": "job, step, run: from started to ended (a job still under way: to now)",

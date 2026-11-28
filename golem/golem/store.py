@@ -295,6 +295,8 @@ ACTIVE = ("queued", "running", "waiting", "parked")
 FINISHED = ("done", "failed", "killed")
 # Steps in these states are still to do: the first of them is the job's current step.
 OPEN = ("pending", "running", "waiting")
+# The rest: done, skipped, failed (it left by its fail output, or an agent was blocked), and
+# stopped (it was under way when its job was stopped or given up on: it never finished).
 # Where a job comes from, which says what it may do: a new project from the inbox, a change to
 # one from its conversation, a question about one (look), golem's own look for improvements
 # (propose), taking on a repo golem didn't make (adopt). `sub` is for workflows used only inside
@@ -600,6 +602,14 @@ class Store:
             # The person golem works for was named in its messages; they're the Architect now.
             self.db.execute("UPDATE messages SET who = 'architect' WHERE who = 'riggy'")
             self.put("architect_messages", "1")
+        if self.get("stopped_steps") is None:
+            # A job stopped (or given up on) left the step it was on running for good, so it looked
+            # under way, its time counting up. Such steps are stopped, ending when the job did.
+            self.db.execute(
+                "UPDATE steps SET state = 'stopped', ended_at = COALESCE(ended_at, (SELECT updated_at FROM jobs WHERE jobs.id = steps.job_id))"
+                " WHERE state IN ('running', 'waiting') AND job_id IN (SELECT id FROM jobs WHERE state IN ('killed', 'failed'))"
+            )
+            self.put("stopped_steps", "1")
 
     def _columns(self, table: str) -> set[str]:
         return {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})")}
@@ -1020,6 +1030,13 @@ class Store:
         columns = ", ".join(f"{name} = ?" for name in fields)
         self.db.execute(f"UPDATE steps SET {columns} WHERE id = ?", (*fields.values(), step_id))
         return self.step(step_id)
+
+    def stop_steps(self, job_id: int) -> None:
+        """The job's step under way (or waiting on the Architect) stopped with it: it never finished."""
+        self.db.execute(
+            "UPDATE steps SET state = 'stopped', ended_at = COALESCE(ended_at, ?) WHERE job_id = ? AND state IN ('running', 'waiting')",
+            (now(), job_id),
+        )
 
     def advance(self, job_id: int, close: int | None, closed: dict, rows: list[Step], vars: dict, **job: object) -> list[Step]:
         """A step's end and what comes after it, in one go: the step `close` updated with `closed`

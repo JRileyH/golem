@@ -975,6 +975,22 @@ def test_of_the_tags_cards_had_only_game_stays(tmp_path):
     assert Store(tmp_path / "old.db").tags() == [] and store.project("trees").tag == ""  # once only: what the Architect does stays
 
 
+def test_steps_left_under_way_by_jobs_stopped_before_are_stopped_once(tmp_path):
+    store = Store(tmp_path / "golem.db")
+    store.add_project("trees", "Trees", "s")
+    killed, running = store.add_job("trees", "change", "a", "feature"), store.add_job("trees", "change", "b", "feature")
+    for job in (killed, running):
+        store.add_steps(job.id, [Step(0, job.id, 0, "agent", "build", state="running", started_at="2026-11-28T10:00:00+00:00")])
+    store.update_job(killed.id, state="killed")
+    store.update_job(running.id, state="running")
+    ended = store.job(killed.id).updated_at
+    store.db.execute("DELETE FROM kv WHERE key = 'stopped_steps'")  # a database from before
+    store = Store(tmp_path / "golem.db")
+    [stopped], [under_way] = store.steps(killed.id), store.steps(running.id)
+    assert (stopped.state, stopped.ended_at) == ("stopped", ended)  # it ended with its job
+    assert (under_way.state, under_way.ended_at) == ("running", None)
+
+
 def test_tags_move_with_their_project(tmp_path):
     store = Store(tmp_path / "golem.db")
     store.add_project("trees", "Trees", "s")

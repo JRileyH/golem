@@ -203,6 +203,7 @@ class Scheduler:
         if job is None or job.state in ("done", "failed", "killed"):
             return False
         self.store.update_job(job_id, state="killed")
+        self.store.stop_steps(job_id)  # red, not under way for good
         if job_id in self.running:
             self.running[job_id].task.cancel()
         for s in self.store.shipping(job.slug):  # it was shipping others' changes with its own: they're ready again
@@ -638,6 +639,7 @@ class Scheduler:
             return
         if job.start in ("propose", TRIAGE):  # nobody asked for it: no reason to interrupt the Architect, just stop
             self.store.update_job(job.id, state="failed", attempts=0, resume_session=None)
+            self.store.stop_steps(job.id)
             what = "triaging the reports about golem" if job.start == TRIAGE else "looking for proposals"
             await self.say(project, f"I couldn't finish {what}: {error[:300]}", notice=True)
             return

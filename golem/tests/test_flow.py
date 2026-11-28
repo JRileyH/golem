@@ -1396,6 +1396,8 @@ def test_kill_stops_the_running_step(golem):
             await asyncio.sleep(0.01)
         assert golem.store.job(job.id).state == "killed"
         assert golem.store.runs(job.id)[-1]["outcome"] == "killed"
+        stopped = [s for s in golem.store.steps(job.id) if s.state == "stopped"]
+        assert len(stopped) == 1 and stopped[0].ended_at and stopped[0].kind == "agent"  # the step it was on, over for good
         loop.cancel()
 
     run(go())

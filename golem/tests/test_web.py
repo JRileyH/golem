@@ -421,6 +421,24 @@ def test_job_page(golem, page):
     assert page.get("/steps/999").status_code == 404 and page.get("/jobs/1/planned/99").status_code == 404
 
 
+def test_a_stopped_job_and_the_step_it_was_on_are_red_not_under_way(golem, page):
+    sign_in(page)
+    job = page.job
+    start(golem, job, "mvp")
+    golem.scheduler.prepare(golem.store.job(job.id))  # mvp under way
+    assert "<li class='rl now'>" in page.get(f"/p/trees/jobs/{job.id}").text
+    act(page, action="kill", job=job.id)
+    mvp = by_name(golem, job, "mvp")
+    assert mvp.state == "stopped" and mvp.ended_at  # its time stops counting
+    html = page.get(f"/p/trees/jobs/{job.id}").text
+    assert "<span class='badge trouble'>Stopped</span>" in html and "<li class='rl stopped'>" in html
+    assert "<li class='rl now'>" not in html and "<li class='rl next'>" not in html
+    assert "<li class='rc stopped'>" in page.get("/p/trees").text  # in the list of jobs too
+    assert "<span class='badge trouble'>Stopped</span>" in page.get("/p/trees/jobs").text  # and on All jobs
+    sheet = page.get(sheet_of(job, mvp)).text
+    assert "<span class='badge trouble'>■ stopped</span>" in sheet and "So far" not in sheet
+
+
 def test_a_step_before_it_starts_can_get_its_own_model_effort_and_context(golem, page):
     sign_in(page)
     job = page.job

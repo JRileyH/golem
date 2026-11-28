@@ -124,8 +124,9 @@ def badge(job: Job) -> str:
     """How it went, by its state alone (pages.badge has more to go on, for a job being looked at)."""
     if job.state in ACTIVE:
         tone, word = {"running": ("running", "Working"), "waiting": ("waiting", "Needs you")}.get(job.state, ("queued", "Queued"))
-    else:  # a question or a look for proposals ships nothing
-        tone, word = "finished", {"done": "Done" if job.start in LOOKS else "Live", "killed": "Stopped", "failed": "Failed"}.get(job.state, "Over")
+    else:  # a question or a look for proposals ships nothing; red if it never got to the end
+        tone = "trouble" if job.state in ("killed", "failed") else "finished"
+        word = {"done": "Done" if job.start in LOOKS else "Live", "killed": "Stopped", "failed": "Failed"}.get(job.state, "Over")
     return f"<span class='badge {tone}'>{word}</span>"
 
 

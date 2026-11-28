@@ -29,7 +29,7 @@ from .live import Line, view
 from .store import ACTIVE, EFFORTS, LOOKS, MODELS, OPEN, Job, Project, Step
 from .watch import span
 
-ICONS = {"done": "✓", "skipped": "–", "running": "▶", "waiting": "?", "failed": "✗", "pending": ""}
+ICONS = {"done": "✓", "skipped": "–", "running": "▶", "waiting": "?", "failed": "✗", "stopped": "■", "pending": ""}
 TABS = (("now", "/", "Now"), ("projects", "/p", "Projects"), ("settings", "/settings", "Settings"))
 # Which tab a page is under: any other (a project's, a job's, a new project) is under Projects.
 TAB_OF = {"now": "now", "settings": "settings", "insights": "settings", "reports": "settings", "trials": "settings"}
@@ -231,6 +231,7 @@ def badge(lane: LaneData) -> str:
     if tone == "finished":
         live = "Done" if lane.job and lane.job.start in LOOKS else "Live"  # a question or a look for proposals ships nothing
         word = {"done": live, "killed": "Stopped", "failed": "Failed"}.get(lane.job.state, "Idle") if lane.job else "Idle"
+        tone = _over_tone(lane.job) if lane.job else tone
     else:
         word = {"running": "Working", "waiting": "Needs you", "trouble": "Retrying", "queued": "Queued", "paused": "Paused"}[tone]
     return f"<span class='badge {tone}'>{word}</span>"
@@ -279,6 +280,8 @@ def piece_meta(lane: LaneData, x: progress.Piece, now: datetime) -> str:
             return "skipped"
         case "failed":
             return "failed: a fix follows"
+        case "stopped":
+            return "stopped"
         case "waiting":
             return "your turn"
         case "now":
@@ -550,7 +553,7 @@ def bars(title: str, measure: str, rows: list[tuple[str, float, str, str]], whol
 # --- pieces ---------------------------------------------------------------------------
 
 
-ROUTE_MARKS = {"done": "✓", "now": "▶", "waiting": "?", "failed": "✗", "skipped": "↷", "next": "•", "todo": ""}
+ROUTE_MARKS = {"done": "✓", "now": "▶", "waiting": "?", "failed": "✗", "stopped": "■", "skipped": "↷", "next": "•", "todo": ""}
 
 
 def route_strip(job: Job, chips: list, small: bool = False, ahead: int | None = None) -> str:
@@ -643,6 +646,10 @@ def _chip_meta(lane: LaneData, c, now: datetime) -> str:
             return "skipped"
         case "failed":
             return "failed"
+        case "stopped":
+            at = next((s for s in reversed(ran) if s.started_at), None)
+            took = _dt(at.ended_at) - _dt(at.started_at) if at and at.ended_at else None
+            return f"stopped {span(took)} in" if took else "stopped"
         case "waiting":
             return "your turn"
         case "now":
@@ -663,7 +670,7 @@ def _chip_meta(lane: LaneData, c, now: datetime) -> str:
 def trail(steps: list[Step], job: Job) -> str:
     """The way a job went through its workflow, block by block: each step that ran or was passed
     over, and the output it left by where it chose one."""
-    shown = [s for s in plan.shown(steps) if s.state in ("done", "failed", "skipped")]
+    shown = [s for s in plan.shown(steps) if s.state in ("done", "failed", "skipped", "stopped")]
     if not shown:
         return "<p class=muted>No steps were recorded.</p>"
     items = []
@@ -812,7 +819,12 @@ def _tone(lane: LaneData) -> str:
 
 
 def _state_tone(s: Step) -> str:
-    return {"done": "finished", "failed": "trouble", "running": "running", "waiting": "waiting"}.get(s.state, "")
+    return {"done": "finished", "failed": "trouble", "stopped": "trouble", "running": "running", "waiting": "waiting"}.get(s.state, "")
+
+
+def _over_tone(job: Job) -> str:
+    """A finished job's badge: red if it never got to the end (stopped, or golem gave up)."""
+    return "trouble" if job.state in ("killed", "failed") else "finished"
 
 
 def _doing(lane: LaneData, s: Step, now: datetime) -> str:
@@ -1156,10 +1168,11 @@ main { flex:1; width:100%; max-width:46rem; margin:0 auto; padding:1rem max(.75r
 .rc.now a { box-shadow:0 0 0 2px color-mix(in srgb, var(--s-run) 35%, transparent); }
 .rc.waiting a { background:var(--wait-bg); color:var(--wait-fg); border-color:var(--s-wait); font-weight:700; }
 .rc.failed a { background:var(--bad-bg); color:var(--bad-fg); border-color:transparent; }
+.rc.stopped a { background:var(--bad-bg); color:var(--bad-fg); border-color:var(--s-bad); }
 .rc.skipped a { opacity:.6; border-style:dashed; }
 .rc.todo a { color:var(--muted); border-style:dashed; opacity:.75; }
 .rc.box a { background:linear-gradient(to right, var(--fin-bg) var(--fill, 0%), var(--bg) var(--fill, 0%)); border-color:var(--line); color:var(--ink); }
-.rc.box.now a, .rc.box.next a { border-color:var(--s-run); } .rc.box.waiting a { border-color:var(--s-wait); } .rc.box.failed a { border-color:var(--s-bad); }
+.rc.box.now a, .rc.box.next a { border-color:var(--s-run); } .rc.box.waiting a { border-color:var(--s-wait); } .rc.box.failed a, .rc.box.stopped a { border-color:var(--s-bad); }
 .rc.box.done a { background:var(--fin-bg); color:var(--fin-fg); border-color:transparent; }
 .route.small .rc a { padding:.08rem .38rem; font-size:.72rem; } .route.small .rc + .rc::before { width:.35rem; }
 /* Now and Projects (now.py): jobs, a card or a row each, drawn by their route */
@@ -1243,7 +1256,7 @@ main:has(> .panes) { max-width:min(100%, 96rem); }
 .rl > .chips, .rl > .links { margin:.3rem 0 0 1.55rem; }
 .rl > .glance, .rl > .warn { margin:.15rem 0 0 1.55rem; font-size:.82rem; }
 .glance { color:var(--muted); } .warn { color:var(--bad-fg); }
-.rl.done .what > a i { color:var(--fin-fg); } .rl.failed .what > a i { color:var(--bad-fg); }
+.rl.done .what > a i { color:var(--fin-fg); } .rl.failed .what > a i, .rl.stopped .what > a i, .rl.stopped .meta { color:var(--bad-fg); }
 .rl.now .what > a b, .rl.waiting .what > a b { color:var(--accent); }
 .rl.todo .what > a b { font-weight:500; color:var(--muted); } .rl.skipped .what > a b { text-decoration:line-through; color:var(--muted); }
 .job-details { margin:0 0 1rem; } .job-details > summary { cursor:pointer; color:var(--muted); font-size:.9rem; padding:.3rem 0; }
@@ -1279,6 +1292,7 @@ pre.told { white-space:pre-wrap; word-break:break-word; font:.84rem/1.5 var(--mo
 .side .item.new { margin-top:.4rem; color:var(--nav-ink); } .side .item.new .plus { width:20px; text-align:center; font-size:1.2rem; line-height:1; }
 .side-projects .empty { color:var(--nav-muted); font-size:.85rem; padding:.3rem .7rem; }
 .chip.done { background:var(--fin-bg); color:var(--fin-fg); border-color:transparent; } .chip.failed { background:var(--bad-bg); color:var(--bad-fg); border-color:transparent; }
+.chip.stopped { background:var(--bad-bg); color:var(--bad-fg); border-color:var(--s-bad); }
 .chip.running { background:var(--run-bg); color:var(--run-fg); border-color:transparent; }
 .links { display:flex; flex-wrap:wrap; gap:.25rem .7rem; font-size:.85em; margin-top:.2rem; }
 .took { display:inline; font-size:.8em; color:var(--muted); } time.took { display:block; }
