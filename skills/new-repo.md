@@ -61,8 +61,9 @@ with no exceptions:
   Gatsby.
 
 It shows the Architect a small golem panel where they're signed in to golem, and
-does nothing for anyone else. It's how they view and pick a trial's previews on the
-site itself, so a page without it is a page they can't review.
+does nothing for anyone else. It's how they view and promote staged changes, and
+pick a trial's arm, on the site itself, so a page without it is a page they can't
+review.
 
 ## bin/test
 
@@ -111,9 +112,10 @@ failing test blocks the image. Free private repos get 2,000 Actions minutes a mo
 keep CI quick and cache dependencies.
 
 Main's commits are pushed as images; a PR's only when it has the `preview` label
-(golem puts it on a trial's arms), tagged with the PR's own commit, so the
-deployer can run it as a preview at the project's address. Keep those lines as
-they are: golem looks for them before it asks for a preview.
+(golem puts it on staged changes and a trial's arms), tagged with the PR's own
+commit, so the deployer can run it as a preview at the project's address. Keep
+those lines as they are: golem looks for them before it stages a change or asks
+for a preview, and without them every change goes straight to live.
 
 ```yaml
 name: build

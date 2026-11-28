@@ -57,16 +57,30 @@ def chosen(job: Job, project: Project) -> bool:
     return job.release == "staged" or (job.release == "" and not project.yolo)
 
 
-def why_not(job: Job, project: Project, live: bool, previews: bool) -> str:
-    """Why a change that would be staged can't be ("" if it can): `live`, whether the project's
-    been deployed; `previews`, whether its CI keeps PR images (trials.keeps_previews)."""
-    if job.kind != "change" or job.start != "change" or job.trial or project.slug == INTERNAL:
-        return "only changes are staged"
+def stageable(job: Job, project: Project) -> bool:
+    """Whether the job is the kind of job that's staged: a change (not a new project, an adoption,
+    a question or a trial's arm, whose pick is its promotion), on one of the Architect's projects."""
+    return job.kind == "change" and job.start == "change" and not job.trial and project.slug != INTERNAL
+
+
+def why_not(project: Project, live: bool, previews: bool) -> str:
+    """Why the project's changes can't be staged ("" if they can): `live`, whether it's been
+    deployed; `previews`, whether its CI keeps PR images (trials.keeps_previews)."""
     if not live:
         return "the project isn't live yet, so there's nothing to stage it against"
     if not previews:
         return "its CI doesn't keep a PR's image yet, so it can't have a preview (the build workflow in skills/new-repo.md)"
     return ""
+
+
+# The change that lets a project's changes be staged, from its settings (straight to live: it's only CI).
+PREVIEWS_TITLE = "Previews For Staged Changes"
+PREVIEWS_REQUEST = (
+    "Make this project's build workflow (.github/workflows/build.yml) also build and push the image for a pull request "
+    "that has the `preview` label, tagged with the PR's head commit, exactly as the build workflow in skills/new-repo.md "
+    "does (its pull_request types, the checkout of the PR's head, and when it logs in and pushes). golem's staged changes "
+    "and trial previews run that image. Main's images stay as they are, and nothing else changes."
+)
 
 
 def variant(job: Job) -> str:

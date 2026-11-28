@@ -405,17 +405,31 @@ class Scheduler:
             wf = fallback
         wf = self.library.instead(wf, mode)
         snap = self.library.pin(wf, job.start, mode)
-        stage = ""
         if job.trial:  # an arm: it waits for the Architect's pick at the end (trials.py)
             snap = trials.with_pick(snap)
-        elif project is not None and job.start == "change" and staged.chosen(job, project):  # staged, if it can be (staged.py)
-            previews = trials.keeps_previews(self.workspace.path(project.slug))
-            why = staged.why_not(job, project, self.store.card(project.slug) is not None, previews)
-            if not why:
-                snap, stage = staged.with_promote(snap), staged.BUILDING
-            elif job.kind == "change":
-                self.store.add_message(job.slug, "golem", f"Job {job.id} goes straight to the live site, not staged: {why}.", job_id=job.id)
-        return self.store.update_job(job.id, workflow=wf.key, mode=mode.key, graph=json.dumps(snap), graph_hash=engine.digest(snap), staged=stage)
+        return self.store.update_job(job.id, workflow=wf.key, mode=mode.key, graph=json.dumps(snap), graph_hash=engine.digest(snap))
+
+    def stage(self, job: Job, project: Project) -> tuple[Job, str]:
+        """Whether a change is staged (staged.py), settled at its setup, once its tree has the latest
+        main (whether the project's CI keeps PR images is main's to say): staged, its copy of its
+        workflow gets a promote block before End. The job, and how it ships, in words."""
+        if not staged.stageable(job, project):
+            return job, ""
+        if job.staged:
+            return job, "It'll be staged: a preview for you to promote."
+        if self.store.card(project.slug) is None:  # not live yet: nothing to stage it against, and nothing to say
+            return job, ""
+        if not staged.chosen(job, project):
+            return job, "YOLO: straight to the live site."
+        why = staged.why_not(project, True, trials.keeps_previews(self.checkout(project, job)))
+        if why:
+            return job, f"Straight to the live site, not staged: {why}."
+        snap = plan.snapshot(job)
+        if snap is None or staged.BLOCK in snap["nodes"]:
+            return job, ""
+        snap = staged.with_promote(snap)
+        job = self.store.update_job(job.id, graph=json.dumps(snap), graph_hash=engine.digest(snap), staged=staged.BUILDING)
+        return job, "It'll be staged: a preview for you to promote."
 
     def insert(self, job_id: int, steps: list[Step], after: int) -> None:
         """Steps golem puts in where they're needed (a fix, a catch-up with main, another round),
@@ -1109,18 +1123,19 @@ class Scheduler:
             job = self.store.update_job(job.id, issue=issue)
         if job.kind == "adopt":
             await self.write_brief(job, project)
+        job, ships = self.stage(job, project)
         if job.workflow == "options":
-            await self.say(project, f"Making options: {plan.title(job)}", notice=True)
+            await self.say(project, _also(f"Making options: {plan.title(job)}", ships), notice=True)
         elif job.workflow == "design":
-            await self.say(project, f"Making design directions: {plan.title(job)}", notice=True)
+            await self.say(project, _also(f"Making design directions: {plan.title(job)}", ships), notice=True)
         elif job.trial:
             await self.say(project, f"Working on it, as {trials.label(job)} ({trials.mode_name(job)}): {plan.title(job)}", notice=True)
         elif job.kind == "change":
-            await self.say(project, f"Working on it: {plan.title(job)}", notice=True)
+            await self.say(project, _also(f"Working on it: {plan.title(job)}", ships), notice=True)
         links = {"repo": self.settings.repo_url(slug)}
         if job.issue:
             links["issue"] = f"{self.settings.repo_url(slug)}/issues/{job.issue}"
-        return Outcome("done", "Repo, checkout and issue ready.", links)
+        return Outcome("done", _also("Repo, checkout and issue ready.", ships), links)
 
     async def arm_setup(self, job: Job, project: Project) -> Job:
         """A trial's arm's tree, at the commit of main its trial started from (the first arm to
@@ -2034,3 +2049,8 @@ def _new_lines(path: Path, offset: int) -> tuple[list[str], int]:
 
 def _join(message: str, link: str) -> str:
     return f"{message}\n{link}" if link else message
+
+
+def _also(message: str, more: str) -> str:
+    """A message with another sentence after it, if there's one."""
+    return f"{message}{'' if message.endswith('.') else '.'} {more}" if more else message

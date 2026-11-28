@@ -182,15 +182,22 @@ def test_yolo_goes_straight_to_live_and_a_request_can_say_either_way(golem):
     run(go())
 
 
-def test_a_change_that_cant_be_staged_says_why_and_goes_live(golem):
+def test_a_change_that_cant_be_staged_says_why_as_it_starts_and_goes_live(golem):
     async def go():
         golem.store.add_project("trees", "Trees", "Tree flashcards.")
         golem.store.put_card(Card("trees", "Learn trees", "", "app"))  # live, but its CI keeps no PR images
-        job = golem.store.add_job("trees", "change", "add a quiz mode", "feature")
+        job = golem.store.add_job("trees", "change", "add a quiz mode", "feature", title="Quiz Mode")
         await golem.finish()
         assert golem.store.job(job.id).staged == "" and golem.store.job(job.id).state == "done"
-        said = [m.text for m in golem.store.job_messages(job.id) if m.who == "golem"]
-        assert f"Job {job.id} goes straight to the live site, not staged: its CI doesn't keep a PR's image yet" in said[0]
+        why = "Straight to the live site, not staged: its CI doesn't keep a PR's image yet, so it can't have a preview"
+        assert golem.chat.texts("trees")[0].startswith(f"Working on it: Quiz Mode. {why}")
+        assert golem.store.steps(job.id)[0].summary.startswith(f"Repo, checkout and issue ready. {why}")
+
+        keeps_previews(golem)  # its CI fixed on main: the next change's tree, from the latest main, has it
+        staged_job = golem.store.add_job("trees", "change", "add dark mode", "feature", title="Dark Mode")
+        await golem.finish()
+        assert golem.store.job(staged_job.id).staged == "staged"
+        assert "Working on it: Dark Mode. It'll be staged: a preview for you to promote." in golem.chat.texts("trees")
 
     run(go())
 
@@ -236,6 +243,22 @@ def test_the_widget_shows_each_staged_change_to_view_promote_or_drop(golem, app)
     asyncio.run(golem.finish())
     html = app.get(r.headers["location"]).text
     assert '"stale": true' in html and "Nothing staged on Trees." in html  # live now: the site shows the live site again
+
+
+def test_a_project_that_cant_stage_says_why_in_its_settings_and_sets_up_previews(golem, app):
+    golem.store.add_project("trees", "Trees", "Tree flashcards.")
+    app.post("/login", data={"password": "pw", "back": "/"})
+    assert "can't be staged yet" not in app.get("/p/trees/settings").text  # not live yet: nothing to say
+    golem.store.put_card(Card("trees", "Learn trees", "", "app"))
+    settings = app.get("/p/trees/settings").text
+    assert "Its changes can't be staged yet, so they go straight to live: its CI doesn&#x27;t keep a PR&#x27;s image yet" in settings
+    assert "name=action value='staging-setup'" in settings and "<button class=primary>Set up previews</button>" in settings
+    r = app.post("/act", data={"action": "staging-setup", "slug": "trees", "back": "/p/trees/settings"})
+    [job] = golem.store.jobs(("queued",))
+    assert f"Started job #{job.id}: Previews For Staged Changes." in r.text
+    assert (job.request, job.release, job.title) == (staged.PREVIEWS_REQUEST, "live", "Previews For Staged Changes")
+    keeps_previews(golem)
+    assert "can't be staged yet" not in app.get("/p/trees/settings").text
 
 
 def test_its_page_asks_to_promote_it_and_the_settings_and_request_box_say_how_changes_ship(golem, app):

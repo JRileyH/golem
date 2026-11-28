@@ -642,8 +642,10 @@ def create_app(
             return _back({"back": f"/p/{project.slug}"}, "Sign in (Settings) to change a project.")
         data, jobs = project_lanes(project, signed)
         decided = store.proposals(project.slug, ("accepted", "rejected"), limit=20)
+        live = store.card(project.slug) is not None  # not live yet: nothing to say about staging
+        unstaged = staged.why_not(project, live, trials.keeps_previews(scheduler.workspace.path(project.slug))) if live and scheduler else ""
         page = conversation.settings_page(project, data[0], jobs, [t.name for t in store.tags()], decided, more=data[1:],
-                                          modes=mode_choices())  # fmt: skip
+                                          modes=mode_choices(), unstaged=unstaged)  # fmt: skip
         return respond(request, f"{project.name}: settings", page, signed, here=project.slug, up=(f"/p/{project.slug}", project.name),
                        subnav=tabs(project, "settings", signed))  # fmt: skip
 
@@ -901,6 +903,12 @@ def create_app(
                     message = await control.note(job, value, step, position)
                 case "trial-pick":
                     message = await control.pick_arm(_int(form.get("trial")), value, form.get("note", ""))
+                case "staging-setup":  # the change that lets the project's changes be staged: only CI, so straight to live
+                    project = visible_project(slug)
+                    if project is None or bot is None or (wf := bot.library.get("change")) is None:
+                        raise ControlError("That project isn't there.")
+                    started = bot.start_job(project, wf, plan.mode_for(project), staged.PREVIEWS_REQUEST, staged.PREVIEWS_TITLE, release="live")
+                    message = f"Started job #{started.id}: {staged.PREVIEWS_TITLE}. Once it's live, {project.name}'s changes can be staged."
                 case "staged-promote":
                     message = await control.promote(job)
                 case "staged-drop":

@@ -149,7 +149,9 @@ phone.
   sends its changes straight to live; the request box's **Ship** says either way
   for one request. Only changes are staged (new projects, adoptions and trial
   arms aren't), and only on a project that's live and whose CI keeps a labelled
-  PR's image; otherwise golem says why and ships it live.
+  PR's image; otherwise golem says why as the job starts and ships it live. A
+  project whose CI doesn't yet says so in its settings, with **Set up previews**,
+  which starts the change that adds those lines (straight to live: it's only CI).
 - **Trials:** a change run two ways, to compare modes. On a project's request
   box, set **Compare with** to another mode: arm A runs in the Mode picked (or
   the project's default), arm B in the other. Both start from the same commit
