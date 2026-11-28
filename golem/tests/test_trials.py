@@ -252,7 +252,7 @@ def test_each_arm_gets_a_preview_at_the_projects_address_which_goes_once_the_arc
     assert golem.deployer.variant_deploys == [("trees", "t1a", shas[a.id]), ("trees", "t1b", shas[b.id])]
     deploy = next(s for s in golem.store.steps(a.id) if s.kind == "deploy")
     assert deploy.summary == f"Its preview is up: {shas[a.id][:7]}, on a copy of the live site's data."
-    assert deploy.links == {"preview": "https://golem.unlaunched.dev/trials/1/view/a"}
+    assert deploy.links["preview"] == "https://golem.unlaunched.dev/trials/1/view/a" and deploy.links["commit"].startswith("https://github.com/")
 
     html = app.get("/trials/1").text
     assert "href='/trials/1/view/a' target=_blank rel=noopener>View A ↗</a>" in html and "View B ↗" in html and "The live site ↗" in html

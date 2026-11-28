@@ -35,7 +35,8 @@ CREATE TABLE IF NOT EXISTS projects (
     parallel_jobs INTEGER NOT NULL DEFAULT 1, -- changes that may be under way at once, taking turns (turns.py)
     vacuum INTEGER NOT NULL DEFAULT 0, -- 1: it runs as on a fresh golem, sharing nothing with other projects (Settings.lessons, job_claude)
     proposals_mode TEXT NOT NULL DEFAULT '', -- the mode its proposals jobs run in (proposals.py), '' for its own default mode
-    widget INTEGER NOT NULL DEFAULT 1 -- 1: every page of it loads golem's widget, and golem's lint checks it does (lint.py)
+    widget INTEGER NOT NULL DEFAULT 1, -- 1: every page of it loads golem's widget, and golem's lint checks it does (lint.py)
+    yolo INTEGER NOT NULL DEFAULT 0 -- 1: its changes go straight to the live site unless a request says to stage it; 0: staged first (staged.py)
 );
 -- The few big-picture sorts of project ("Game"), shown on the projects page in their color.
 CREATE TABLE IF NOT EXISTS tags (
@@ -67,7 +68,10 @@ CREATE TABLE IF NOT EXISTS jobs (
     graph_hash TEXT NOT NULL DEFAULT '', -- the workflow's digest when it was copied, to tell whether it's changed since
     vars TEXT NOT NULL DEFAULT '{}',     -- JSON: its counters, settings for blocks still to come, the loop guard (engine.blank_vars)
     trial INTEGER,                       -- the trial it's an arm of (trials.py), if any
-    arm TEXT NOT NULL DEFAULT ''         -- which arm: a | b; '' for a job that isn't one
+    arm TEXT NOT NULL DEFAULT '',        -- which arm: a | b; '' for a job that isn't one
+    release TEXT NOT NULL DEFAULT '',    -- how its request said to ship it: staged | live (yolo); '' for its project's way (staged.py)
+    staged TEXT NOT NULL DEFAULT '',     -- a staged change, where it is: building | staged | promote | drop; '' for one that isn't (staged.py)
+    seen TEXT NOT NULL DEFAULT ''        -- a staged change: the commit of its preview the Architect last looked at in golem's widget
 );
 CREATE TABLE IF NOT EXISTS notes (
     id INTEGER PRIMARY KEY,
@@ -253,6 +257,7 @@ MIGRATIONS = {
         "vacuum": "INTEGER NOT NULL DEFAULT 0",
         "proposals_mode": "TEXT NOT NULL DEFAULT ''",
         "widget": "INTEGER NOT NULL DEFAULT 1",
+        "yolo": "INTEGER NOT NULL DEFAULT 0",
     },
     # Jobs from before trees have 0 and finish in the project's checkout, where their work is.
     "jobs": {
@@ -266,6 +271,9 @@ MIGRATIONS = {
         "vars": "TEXT NOT NULL DEFAULT '{}'",
         "trial": "INTEGER",
         "arm": "TEXT NOT NULL DEFAULT ''",
+        "release": "TEXT NOT NULL DEFAULT ''",
+        "staged": "TEXT NOT NULL DEFAULT ''",
+        "seen": "TEXT NOT NULL DEFAULT ''",
     },
     "proposals": {"issue": "INTEGER", "card": "TEXT NOT NULL DEFAULT '{}'"},
     "runs": {"step_id": "INTEGER", "glance": "TEXT NOT NULL DEFAULT ''"},  # glance: where its time went (glance.py), once it ended
@@ -320,7 +328,12 @@ INTERNAL = "golem"
 MODELS = ("fable", "opus", "sonnet", "haiku")
 MAX_WORKERS = 8  # steps that can run at once, across projects (the workers setting, kv `workers`)
 # A job that isn't a trial's arm, or is the arm the Architect picked: one whose work goes to main (trials.py).
-ON_MAIN = " AND (trial IS NULL OR EXISTS (SELECT 1 FROM trials WHERE trials.id = jobs.trial AND trials.pick = jobs.arm))"
+# A change whose work only goes near main once the Architect says so: a trial's arm they haven't picked,
+# and a staged change waiting on them (its preview up) or dropped. Nothing waits for one (change_jobs).
+ON_MAIN = (
+    " AND (trial IS NULL OR EXISTS (SELECT 1 FROM trials WHERE trials.id = jobs.trial AND trials.pick = jobs.arm))"
+    " AND staged NOT IN ('staged', 'drop')"
+)
 CHANGES_AT_ONCE = (1, 2, 3, 4)  # what a project's parallel_jobs can be
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
@@ -358,6 +371,9 @@ class Project:
     # Every page of it loads golem's widget (widget.py), and golem's lint checks that before each push (lint.py).
     # Off for a project with no pages (an API).
     widget: bool = True
+    # Its changes go straight to the live site, not staged behind a preview for the Architect to promote (staged.py),
+    # unless a request says to stage it.
+    yolo: bool = False
 
 
 @dataclass
@@ -505,6 +521,11 @@ class Job:
     vars: str = "{}"  # JSON: counters, settings for blocks still to come, the loop guard (engine.blank_vars)
     trial: int | None = None  # the trial it's an arm of (trials.py), if any
     arm: str = ""  # which arm, a or b; "" for a job that isn't one
+    release: str = ""  # how its request said to ship it: staged, or live (yolo); "" for its project's way (staged.chosen)
+    # A staged change (staged.py), where it is: building (its preview to come), staged (its preview up, waiting on the
+    # Architect), promote (promoted: shipping to the live site), drop (dropped). "" for a change that isn't staged.
+    staged: str = ""
+    seen: str = ""  # a staged change: its preview's commit the Architect last looked at in golem's widget
 
 
 # A job's columns but those only its own page needs (its graph and vars, which can be large): for listing many.
@@ -665,7 +686,7 @@ class Store:
 
     def update_project(self, slug: str, **fields: str | int) -> Project:
         assert set(fields) <= {"name", "mode", "model", "effort", "tag", "proposals", "proposals_max", "proposals_off", "parallel_jobs", "vacuum",
-                               "proposals_mode", "widget"}, fields  # fmt: skip
+                               "proposals_mode", "widget", "yolo"}, fields  # fmt: skip
         columns = ", ".join(f"{name} = ?" for name in fields)
         self.db.execute(f"UPDATE projects SET {columns} WHERE slug = ?", (*fields.values(), slug))
         return self.project(slug)
@@ -675,8 +696,8 @@ class Store:
         with self.db:
             self.db.execute("BEGIN")
             self.db.execute(
-                "INSERT INTO projects (slug, name, summary, mode, model, effort, paused, created_at, tag, proposals, proposals_max, proposals_off, parallel_jobs, vacuum, proposals_mode, widget)"
-                " SELECT ?, name, summary, mode, model, effort, paused, created_at, tag, proposals, proposals_max, proposals_off, parallel_jobs, vacuum, proposals_mode, widget"
+                "INSERT INTO projects (slug, name, summary, mode, model, effort, paused, created_at, tag, proposals, proposals_max, proposals_off, parallel_jobs, vacuum, proposals_mode, widget, yolo)"
+                " SELECT ?, name, summary, mode, model, effort, paused, created_at, tag, proposals, proposals_max, proposals_off, parallel_jobs, vacuum, proposals_mode, widget, yolo"
                 " FROM projects WHERE slug = ?",
                 (new, old),
             )
@@ -841,15 +862,16 @@ class Store:
     # --- jobs -----------------------------------------------------------------
 
     def add_job(
-        self, slug: str, kind: str, request: str, playbook: str, priority: int = 0, title: str = "", start: str = ""
+        self, slug: str, kind: str, request: str, playbook: str, priority: int = 0, title: str = "", start: str = "", release: str = ""
     ) -> Job:
         """A new job, which works in a tree of its own (Job.worktree)."""
         start = start or start_of(kind, playbook)
         assert start in (*STARTS, TRIAGE, REPORT), start
+        assert release in ("", "staged", "live"), release
         cur = self.db.execute(
-            "INSERT INTO jobs (slug, kind, request, playbook, priority, created_at, updated_at, title, worktree, start)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)",
-            (slug, kind, request, playbook, priority, now(), now(), title, start),
+            "INSERT INTO jobs (slug, kind, request, playbook, priority, created_at, updated_at, title, worktree, start, release)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)",
+            (slug, kind, request, playbook, priority, now(), now(), title, start, release),
         )
         return self.job(cur.lastrowid)
 
@@ -1123,6 +1145,23 @@ class Store:
     def arms(self, trial_id: int) -> list[Job]:
         """A trial's jobs, a then b."""
         return [Job(**r) for r in self.db.execute("SELECT * FROM jobs WHERE trial = ? ORDER BY arm, id", (trial_id,))]
+
+    def off_main(self, job: Job) -> bool:
+        """Whether the job's work stays on its own branch and PR for now, not merged or deployed: a trial's
+        arm the Architect hasn't picked, or a staged change they haven't promoted (staged.py)."""
+        return job.staged in ("building", "staged", "drop") or self.on_trial(job)
+
+    def staged_jobs(self, slug: str) -> list[Job]:
+        """The project's staged changes under way, oldest first: being built, waiting on the Architect, or promoted."""
+        marks = ", ".join("?" * len(ACTIVE))
+        rows = self.db.execute(
+            f"SELECT * FROM jobs WHERE slug = ? AND state IN ({marks}) AND staged IN ('building', 'staged', 'promote') ORDER BY id", (slug, *ACTIVE)
+        )
+        return [Job(**r) for r in rows]
+
+    def has_staged(self, slug: str) -> bool:
+        """Whether any change on the project was ever staged: main can move under a change there while it's under way."""
+        return self.db.execute("SELECT 1 FROM jobs WHERE slug = ? AND staged != '' LIMIT 1", (slug,)).fetchone() is not None
 
     def on_trial(self, job: Job) -> bool:
         """Whether the job is a trial's arm the Architect hasn't picked (yet): its work stays on its own
@@ -1410,4 +1449,5 @@ def _project(row: sqlite3.Row | dict) -> Project:
     data["paused"] = bool(data["paused"])
     data["vacuum"] = bool(data["vacuum"])
     data["widget"] = bool(data["widget"])
+    data["yolo"] = bool(data["yolo"])
     return Project(**data)

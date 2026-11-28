@@ -37,6 +37,7 @@ NAMES = {
     "checkin": "You try it",
     "choose": "You pick one",
     "pick": "You pick an arm",
+    "promote": "You promote it",
     "hint": "Your hint",
     "setup": "Get ready",
     "refresh": "Catch up",

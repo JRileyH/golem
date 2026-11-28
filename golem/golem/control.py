@@ -230,6 +230,13 @@ class Control:
             said = "No proposals now" if every == "off" else f"Proposals {every}, when there's nothing else to do"
             self.scheduler.wake()
             return f"{project.name}: {said.lower()}."
+        if name == "yolo":  # its changes straight to live, or staged for the Architect to promote (staged.py)
+            if value not in ("on", "off"):
+                raise ControlError("YOLO is on or off.")
+            self.store.update_project(slug, yolo=int(value == "on"))
+            if value == "on":
+                return f"{project.name}: YOLO, its changes go straight to the live site unless a request says to stage it."
+            return f"{project.name}: its changes are staged, for you to promote from golem's widget, unless a request says YOLO."
         if name == "widget":  # its pages load golem's widget, and golem's lint checks they do (lint.py)
             if value not in ("on", "off"):
                 raise ControlError("golem's widget is on or off.")
@@ -433,6 +440,22 @@ class Control:
         if on:
             return "golem upgrades itself when it's behind and has no work going."
         return "golem only upgrades when you say."
+
+    async def promote(self, job_id: int) -> str:
+        """The Architect promotes a staged change to the live site (staged.py)."""
+        job, _ = self._job(job_id)
+        try:
+            return await self.scheduler.promote(job)
+        except ValueError as e:
+            raise ControlError(str(e)) from None
+
+    async def drop(self, job_id: int) -> str:
+        """The Architect drops a staged change: it never goes live (staged.py)."""
+        job, _ = self._job(job_id)
+        try:
+            return await self.scheduler.drop(job)
+        except ValueError as e:
+            raise ControlError(str(e)) from None
 
     async def pick_arm(self, trial_id: int, pick: str, note: str = "") -> str:
         """The Architect's pick of a trial's arm, or neither (trials.py)."""

@@ -45,7 +45,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from . import about, adopt, engine, glance, lint, modes, options, plan, proposals, reports, shipments, stages, stepreport, teardown, trials, triage, turns
+from . import about, adopt, engine, glance, lint, modes, options, plan, proposals, reports, shipments, staged, stages, stepreport, teardown, trials, triage, turns
 from .workflows import Library, parts_for
 from .cards import Cards
 from .config import Settings
@@ -210,7 +210,7 @@ class Scheduler:
             if s.carrier == job_id:
                 self.store.end_shipment(s.id, "dropped")
                 log.info("shipment %s dropped: job %s stopped", s.id, job_id)
-        if job.trial:  # a trial's arm: its preview goes at the scheduler's next look (tidy_variants)
+        if job.trial or job.staged:  # a trial's arm or a staged change: its preview goes at the scheduler's next look (tidy_variants)
             self.variants_tidied = None
         self.wake()
         return True
@@ -405,9 +405,17 @@ class Scheduler:
             wf = fallback
         wf = self.library.instead(wf, mode)
         snap = self.library.pin(wf, job.start, mode)
+        stage = ""
         if job.trial:  # an arm: it waits for the Architect's pick at the end (trials.py)
             snap = trials.with_pick(snap)
-        return self.store.update_job(job.id, workflow=wf.key, mode=mode.key, graph=json.dumps(snap), graph_hash=engine.digest(snap))
+        elif project is not None and job.start == "change" and staged.chosen(job, project):  # staged, if it can be (staged.py)
+            previews = trials.keeps_previews(self.workspace.path(project.slug))
+            why = staged.why_not(job, project, self.store.card(project.slug) is not None, previews)
+            if not why:
+                snap, stage = staged.with_promote(snap), staged.BUILDING
+            elif job.kind == "change":
+                self.store.add_message(job.slug, "golem", f"Job {job.id} goes straight to the live site, not staged: {why}.", job_id=job.id)
+        return self.store.update_job(job.id, workflow=wf.key, mode=mode.key, graph=json.dumps(snap), graph_hash=engine.digest(snap), staged=stage)
 
     def insert(self, job_id: int, steps: list[Step], after: int) -> None:
         """Steps golem puts in where they're needed (a fix, a catch-up with main, another round),
@@ -444,13 +452,16 @@ class Scheduler:
         turn at building or shipping, on a project where changes take turns. Others may have
         shipped since it branched; building and shipping start from what's live. A trial's arm
         stays on the commit its trial started from until the Architect picks it, and the one they pick
-        catches up wherever it is: main moved on while it waited (trials.py)."""
+        catches up wherever it is: main moved on while it waited (trials.py). A staged change catches
+        up wherever it is too, before its preview and once it's promoted, and on a project with staged
+        changes main can move under any change, as one is promoted (staged.py)."""
         if job.kind != "change" or job.start in LOOKS or not job.worktree or step.started_at or step.kind == "sync":
             return False
         if self.store.on_trial(job):
             return False
         project = self.store.project(job.slug)
-        if project is None or (project.parallel_jobs <= 1 and not job.trial) or plan.turn_of(steps, step) not in turns.TURNS:
+        alone = project is not None and project.parallel_jobs <= 1 and not job.trial and not job.staged and not self.store.has_staged(job.slug)
+        if project is None or alone or plan.turn_of(steps, step) not in turns.TURNS:
             return False
         return plan.run_before(steps, step)[0].position == step.position  # a catch-up before it would be in its turn
 
@@ -1198,11 +1209,16 @@ class Scheduler:
         """Catch the job's branch up with main where its turn at building or shipping begins
         (turns.py): another change may have shipped since it branched. Shipping others' changes
         with its own (shipments.py), it merges their branches in too; a conflict with any of
-        them goes to one resolve step."""
+        them goes to one resolve step. A staged change the Architect promoted that finds main has moved
+        since goes back to its preview: what would ship isn't what they saw (staged.py)."""
         branch, tree = self.branch(job), self.tree(job)
         await self.workspace.start_branch(project.slug, branch, job=tree)
         await self.workspace.commit_all(project.slug, "Work left uncommitted", job=tree)
         merged, conflicts = await self.workspace.sync_branch(project.slug, job=tree)
+        if job.staged == staged.PROMOTE and (merged or conflicts):
+            self.store.update_job(job.id, staged=staged.STAGED)
+            await self.say(project, f"Something went live after you promoted {plan.title(job)}, so it isn't what you looked at any more: "
+                                    "building its preview again on top, for you to look at before it ships.", notice=True, job=job)  # fmt: skip
         problems = []
         if conflicts:
             shipped = [f"#{j.id} “{plan.title(j)}”" for j in self.store.jobs(("done",), limit=20) if j.slug == project.slug][:3]
@@ -1275,6 +1291,11 @@ class Scheduler:
             said = (f"Opened by golem (job {job.id}) as {trials.label(job)}, in {trials.mode_name(job)}: the same request is being "
                     f"worked on another way beside it. golem merges this only if it's the one picked.")  # fmt: skip
             body = "\n\n".join([p for p in (issue, work) if p] + [said])
+        elif job.staged:  # a staged change's: it merges once the Architect promotes it (staged.py)
+            title, issue, work = parts[0]
+            said = (f"Opened by golem (job {job.id}) as a staged change: it's built as a preview at the live site's address, for "
+                    "the Architect only, and golem merges this once they promote it.")  # fmt: skip
+            body = "\n\n".join([p for p in (issue, work) if p] + [said])
         elif not riders:
             title, issue, work = parts[0]
             body = "\n\n".join([p for p in (issue, work) if p] + [f"Opened by golem (job {job.id}); it merges this once CI passes."])
@@ -1285,7 +1306,7 @@ class Scheduler:
                 "\n\n".join(p for p in (f"### Job {j.id}: {plan.title(j)}", issue, work) if p) for j, (_, issue, work) in zip(jobs, parts)
             ]
             body = "\n\n".join([*sections, f"Opened by golem (job {job.id}), shipping {shipments.names(jobs)} together; it merges this once CI passes."])
-        labels = (trials.PREVIEW_LABEL,) if self.store.on_trial(job) else ()  # its CI keeps the image, for its preview
+        labels = (trials.PREVIEW_LABEL,) if self.store.off_main(job) or job.staged else ()  # its CI keeps the image, for its preview
         pr = await self.workspace.open_pr(project.slug, self.branch(job), title, body, labels)
         if pr is None:
             return Outcome("skipped", "Nothing to merge.")
@@ -1312,6 +1333,8 @@ class Scheduler:
     async def do_merge(self, job: Job, project: Project, step: Step) -> Outcome:
         if self.store.on_trial(job):
             return Outcome("skipped", "Not merged: a trial's arm waits on its PR until you pick one.")
+        if self.store.off_main(job):
+            return Outcome("skipped", "Not merged: a staged change waits on its PR until you promote it.")
         pr = await self.workspace.pull_request(project.slug, self.branch(job))
         if pr is None:
             # An earlier try GitHub carried out though it answered with an error: finish it.
@@ -1327,9 +1350,11 @@ class Scheduler:
 
     async def do_deploy(self, job: Job, project: Project, step: Step) -> Outcome:
         """Deploy main once its CI passes; done only when the deployer has the site answering.
-        Skipped if this job already deployed that commit (nothing new since: a skipped design pass),
-        and by a trial's arm until it's picked: nothing of its is on main."""
-        if self.store.on_trial(job):
+        Skipped if this job already deployed that commit (nothing new since: a skipped design pass).
+        A trial's arm until it's picked, and a staged change until it's promoted, deploy their
+        preview instead: nothing of theirs is on main. Once main is live, the project's staged
+        changes waiting on the Architect build their previews again on top of it (staged.py)."""
+        if self.store.off_main(job):
             return await self.preview(job, project, step)
         sha = await self.workspace.main_sha(project.slug)
         deployed = [s for s in self.store.steps(job.id) if s.kind == "deploy" and s.state == "done" and s.position < step.position]
@@ -1346,13 +1371,26 @@ class Scheduler:
         url = self.settings.project_url(project.slug)
         if self.store.card(project.slug) is None:  # live for the first time: on the projects page
             await self.refresh_card(project, job)
+        if job.staged == staged.PROMOTE:  # promoted and live: its preview, and its copy of the data, go
+            await self.stop_variant(project.slug, staged.variant(job))
+        self.restage(project, job)
         live = f"{sha[:7]} is live{self.along(self.riders(job))}."
         return Outcome("done", live, {"site": url, "commit": self.commit_url(project, sha)}, port="pass")
 
+    def restage(self, project: Project, shipped: Job) -> None:
+        """Something went live: the project's staged changes waiting on the Architect go on from their
+        promote block, which builds each preview again on top of it (staged.py)."""
+        for job in self.store.staged_jobs(project.slug):
+            at = plan.current(self.store.steps(job.id)) if job.id != shipped.id and job.state == "waiting" else None
+            if at is not None and at.kind == staged.BLOCK and job.staged == staged.STAGED:
+                self.store.update_job(job.id, state="queued", attempts=0)
+        self.wake()
+
     async def preview(self, job: Job, project: Project, step: Step) -> Outcome:
-        """A trial's arm's deploy: its PR's commit as a variant of the project, at its address for
-        anyone with its cookie, on a copy of its data (trials.py). Nothing if the project's CI
-        doesn't keep PR images; a fix follows if the deployer refuses it or it doesn't answer."""
+        """A trial's arm's deploy, or a staged change's: its PR's commit as a variant of the project,
+        at its address for anyone with its cookie, on a copy of its data (trials.py, staged.py).
+        Nothing if the project's CI doesn't keep PR images; a fix follows if the deployer refuses it
+        or it doesn't answer. A staged change's preview up, it's staged: waiting on the Architect."""
         if not trials.keeps_previews(self.checkout(project, job)):
             return Outcome("skipped", "No preview: this project's CI doesn't keep PR images yet (skills/new-repo.md).", port="pass")
         pr = await self.workspace.pull_request(project.slug, self.branch(job))
@@ -1361,17 +1399,23 @@ class Scheduler:
         ci = await self.wait_for_ci(project, step, pr.sha, f"PR #{pr.number}")
         if ci.state != "done":
             return ci
-        deployment = await self.deployer.deploy_variant(project.slug, trials.variant(job), pr.sha)
+        name = trials.variant(job) if job.trial else staged.variant(job)
+        deployment = await self.deployer.deploy_variant(project.slug, name, pr.sha)
         if not deployment.ok:
             problem = f"The deployer couldn't run {pr.sha[:7]} as a preview:\n{deployment.problem}"
             return Outcome("failed", f"the deployer refused {pr.sha[:7]} as a preview", {"commit": self.commit_url(project, pr.sha)}, problem, port="fail")
-        view = f"{self.settings.url('golem')}/trials/{job.trial}/view/{job.arm}"
-        return Outcome("done", f"Its preview is up: {pr.sha[:7]}, on a copy of the live site's data.", {"preview": view}, port="pass")
+        golem = self.settings.url("golem")
+        view = f"{golem}/trials/{job.trial}/view/{job.arm}" if job.trial else f"{golem}/staged/{job.id}/view"
+        if job.staged == staged.BUILDING:
+            self.store.update_job(job.id, staged=staged.STAGED)
+        links = {"preview": view, "commit": self.commit_url(project, pr.sha)}
+        return Outcome("done", f"Its preview is up: {pr.sha[:7]}, on a copy of the live site's data.", links, port="pass")
 
     async def tidy_variants(self, force: bool = False) -> None:
-        """Stop the deployer's variants no arm waits with any more, with their copies of the
-        projects' data: a variant lives only while its arm is under way and its trial undecided.
-        Every VARIANTS_EVERY, or now (`force`). Best effort: the next look tries again."""
+        """Stop the deployer's variants no job wants any more, with their copies of the projects'
+        data: a trial's arm's lives only while it's under way and its trial undecided, a staged
+        change's while it's under way and not dropped (until its promotion is live). Every
+        VARIANTS_EVERY, or now (`force`). Best effort: the next look tries again."""
         at = datetime.now(UTC)
         if not force and self.variants_tidied and at - self.variants_tidied < VARIANTS_EVERY:
             return
@@ -1386,6 +1430,8 @@ class Scheduler:
             trial = self.store.trial(job.trial) if job.trial else None
             if trial and not trial.pick:
                 wanted.add((job.slug, trials.variant(job)))
+            elif job.staged in (*staged.UNPROMOTED, staged.PROMOTE):
+                wanted.add((job.slug, staged.variant(job)))
         for v in found:
             if (v.get("slug"), v.get("variant")) not in wanted:
                 await self.stop_variant(v.get("slug", ""), v.get("variant", ""))
@@ -1492,6 +1538,70 @@ class Scheduler:
         folder = options.folder(self.settings, job.id)
         for i, image in enumerate(option.images):
             await self.send_image(project, folder / image, caption if i == 0 else f"{option.letter} ({i + 1})")
+
+    async def do_promote(self, job: Job, project: Project, step: Step) -> Outcome:
+        """A staged change, its preview up: wait for the Architect to promote it to the live site or
+        drop it (staged.py). Promoted, it goes back to the lint before its last push to ship (the next
+        time here, once that's live, on to End); dropped, on to End, which closes its PR. Something
+        went live since its preview was built: it's built again on top, on a fresh copy of the data."""
+        steps = self.store.steps(job.id)
+        visits = [s for s in steps if s.kind == staged.BLOCK and s.id != step.id]
+        if job.staged == staged.PROMOTE:
+            sent = max((s.position for s in visits if s.port == "ship"), default=None)
+            live = sent is not None and any(s.kind == "deploy" and s.state == "done" and s.links.get("site") and s.position > sent for s in steps)
+            return Outcome("done", "Promoted: it's live.", port="end") if live else Outcome("done", "You promoted it: shipping it to the live site.", port="ship")
+        if job.staged == staged.DROP:
+            return Outcome("done", "Dropped.", port="end")
+        if job.staged != staged.STAGED:  # no preview came up: it changed nothing to look at
+            self.store.update_job(job.id, staged="")
+            return Outcome("done", "Nothing to stage: it changed nothing.", port="end")
+        if await self.workspace.behind(project.slug, job=self.tree(job)):
+            await self.stop_variant(project.slug, staged.variant(job))  # built again on a fresh copy of the live data
+            return Outcome("done", "Something went live since its preview was built: building it again on top, on a fresh copy of the live data.",
+                           port="refresh")  # fmt: skip
+        if step.state != "waiting":  # here with its preview freshly up: the Architect's told
+            view = f"{self.settings.url('golem')}/staged/{job.id}/view"
+            if any(s.port == "refresh" for s in visits):
+                await self.say(project, f"{plan.title(job)} is built again on top of what just went live: look at it again before you promote it.\n{view}",
+                               notice=True)  # fmt: skip
+            else:
+                await self.say(project, f"Staged: {plan.title(job)}. Only you see it, on the live site's address with golem's widget, "
+                                        f"or this link shows it to your browser. Promote it to go live, or drop it.\n{view}")  # fmt: skip
+        return Outcome("checkin", "Staged: waiting for you to promote it or drop it.")
+
+    async def promote(self, job: Job) -> str:
+        """The Architect promotes a staged change: what they saw in its preview ships to the live site (staged.py)."""
+        at = plan.current(self.store.steps(job.id))
+        if job.staged != staged.STAGED or job.state != "waiting" or at is None or at.kind != staged.BLOCK:
+            raise ValueError(f"Job {job.id} isn't staged and ready to promote" + (": its preview is being built again on top of what went live."
+                             if job.staged == staged.STAGED and job.state in ACTIVE else "."))  # fmt: skip
+        self.store.update_job(job.id, staged=staged.PROMOTE, state="queued", attempts=0)
+        self.wake()
+        return f"Promoted {plan.title(job)}: shipping it to the live site."
+
+    async def drop(self, job: Job) -> str:
+        """The Architect drops a staged change: its PR closes, and its preview and copy of the data go."""
+        if job.staged not in staged.UNPROMOTED or job.state not in ACTIVE:
+            raise ValueError(f"Job {job.id} isn't a staged change waiting on you.")
+        at = plan.current(self.store.steps(job.id))
+        if job.state == "waiting" and at is not None and at.kind == staged.BLOCK:
+            self.store.update_job(job.id, staged=staged.DROP, state="queued", attempts=0)  # on to its End, which closes its PR
+        else:  # still being built or rebuilt: no more to look at
+            self.store.update_job(job.id, staged=staged.DROP)
+            self.kill(job.id)
+            await self.close_staged(job)
+        await self.stop_variant(job.slug, staged.variant(job))
+        self.wake()
+        return f"Dropped {plan.title(job)}: its PR closes, and its preview goes."
+
+    async def close_staged(self, job: Job) -> None:
+        """A dropped change's PR closed, its branch gone, and its issue closed. Best effort: it's only tidying."""
+        try:
+            await self.workspace.close_pr(job.slug, self.branch(job), "Closed: dropped from staging.")
+            if job.issue:
+                await self.workspace.close_issue(job.slug, job.issue, "Dropped from staging: not shipped.")
+        except WorkspaceError as e:
+            log.warning("closing job %s's PR: %s", job.id, e)
 
     async def do_pick(self, job: Job, project: Project, step: Step) -> Outcome:
         """A trial's arm, its work on its PR: wait for the Architect's pick on the Trials page (trials.py).
@@ -1618,6 +1728,11 @@ class Scheduler:
             await self.close_arm(job, f"Closed: {why}.")
             await self.say(project, f"Closed {trials.label(job)}'s PR: {why}.", notice=True)
             return Outcome("done", f"Closed its PR: {why}.")
+        if job.staged == staged.DROP:  # a staged change the Architect dropped: its PR and issue close
+            await self.close_staged(job)
+            await self.say(project, f"Dropped {plan.title(job)}: its PR is closed and its preview is gone.", notice=True)
+            self.variants_tidied = None
+            return Outcome("done", "Dropped: its PR is closed.")
         url = self.settings.project_url(project.slug)
         steps = self.store.steps(job.id)
         live = any(s.kind == "deploy" and s.state == "done" for s in steps) or self.store.card(project.slug) is not None

@@ -41,12 +41,16 @@ class Turn:
 
 def wants(store: Store, job: Job) -> Turn | None:
     """The turn the job's current step needs, if any: only changes take turns, and a trial's arm
-    only once the Architect's picked it (trials.py): until then its work never goes near main."""
+    only once the Architect's picked it (trials.py): until then its work never goes near main. A
+    staged change takes turns building, but ships to its preview without one until it's promoted
+    (staged.py)."""
     if job.kind != "change" or job.start in LOOKS or store.on_trial(job):
         return None
     steps = store.steps(job.id)
     step = plan.current(steps)
     if step is None or (kind := plan.turn_of(steps, step)) not in TURNS:
+        return None
+    if kind == "ship" and job.staged in ("building", "staged"):  # a staged change shipping to its preview: nowhere near main (staged.py)
         return None
     started = [s.started_at for s in plan.run_before(steps, step) if s.started_at]
     return Turn(kind, min(started, default=""))

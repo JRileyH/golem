@@ -128,6 +128,28 @@ phone.
   `workflows/stages/` are the master set), plus instructions for every step.
   What you'd set in Settings before modes, `python -m golem.modes export
   <golem.db>` writes out as a mode's files.
+- **Staged changes (golem's feature flags):** by default a change doesn't go
+  straight to the live site. Golem builds it, opens its PR (labelled `preview`)
+  and runs CI as usual, then deploys a **preview**: its build at the live site's
+  own address, for your browser only (by a cookie), on a copy of the live data.
+  golem's widget, on the site itself, switches between the live site and each
+  staged change; **Promote** ships it (merged and deployed like any change, its
+  preview and data copy gone), **Drop** closes its PR. The job's page and the Now
+  page ask too. Flags are whole builds, not if-statements in the app, so there's
+  no flag code to clean up afterwards. Several can be staged at once, but you
+  see one at a time, each as the live site with that one change on top. When
+  anything else goes live, each staged change catches up with it and its
+  preview is built again, through golem's lint and CI, on a fresh copy of the
+  data, and the widget marks it rebuilt since you looked. So what you promote is
+  exactly what you saw: should something go live between your click and its
+  merge, it goes back to its preview for another look instead of shipping. A
+  staged change counts against the project's changes at once only until its
+  preview is up, and never ships together with others. Each holds a copy of the
+  live data until you decide, so decide soon. **YOLO**, in a project's settings,
+  sends its changes straight to live; the request box's **Ship** says either way
+  for one request. Only changes are staged (new projects, adoptions and trial
+  arms aren't), and only on a project that's live and whose CI keeps a labelled
+  PR's image; otherwise golem says why and ships it live.
 - **Trials:** a change run two ways, to compare modes. On a project's request
   box, set **Compare with** to another mode: arm A runs in the Mode picked (or
   the project's default), arm B in the other. Both start from the same commit
@@ -155,9 +177,10 @@ phone.
   `skills/new-repo.md`; an older app gets it with its next change, when golem's
   lint finds it missing). Where you're signed
   in to golem it shows a small panel on the site, which you can drag anywhere or
-  tuck into a tab on the side; for everyone else it does nothing. Its Trials tab
-  switches what the site shows you between the live site and each arm's preview,
-  and picks one, without leaving the site. Settings turns it off or on for a
+  tuck into a tab on the side; for everyone else it does nothing. Its Staged tab
+  switches what the site shows you between the live site and each staged
+  change, and promotes or drops each; its Trials tab does the same for a
+  trial's arms, and picks one, without leaving the site. Settings turns it off or on for a
   device. The panel is golem's own page, framed: your sign-in stays with golem,
   the app's code can't read it or press its buttons, and only golem's apps may
   frame it (no other golem page can be framed at all).

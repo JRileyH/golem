@@ -111,6 +111,7 @@ class Workspace(Protocol):
     async def commit_all(self, slug: str, message: str, *, job: int | None = None) -> bool: ...
     async def push_branch(self, slug: str, branch: str, *, job: int | None = None) -> str | None: ...
     async def sync_branch(self, slug: str, *, job: int | None = None) -> tuple[int, list[str]]: ...
+    async def behind(self, slug: str, *, job: int | None = None) -> int: ...
     async def merge_branch(self, slug: str, branch: str, *, job: int | None = None) -> tuple[int, list[str]]: ...
     async def back_to_main(self, slug: str, branch: str, *, job: int | None = None) -> None: ...
     async def pull_request(self, slug: str, branch: str) -> PullRequest | None: ...
@@ -432,6 +433,11 @@ class GitHubWorkspace:
         await self.git(slug, "fetch", "--quiet", "--prune", "origin", job=job)
         return await self._merge(slug, "origin/main", job)
 
+    async def behind(self, slug: str, *, job: int | None = None) -> int:
+        """How many commits main has that the checkout doesn't: what went live since it last caught up."""
+        await self.git(slug, "fetch", "--quiet", "--prune", "origin", job=job)
+        return int(await self.git(slug, "rev-list", "--count", "HEAD..origin/main", job=job))
+
     async def merge_branch(self, slug: str, branch: str, *, job: int | None = None) -> tuple[int, list[str]]:
         """Merge another job's branch into the checkout's, to ship them together (shipments.py):
         (how many commits it had that this didn't, the files they conflict in), the checkout left
@@ -597,6 +603,7 @@ class LocalWorkspace:
         self.main: dict[str, str] = {}
         self.pushed: dict[tuple[str, str], str] = {}
         self.prs: dict[tuple[str, str], PullRequest] = {}
+        self.caught_up: dict[int | None, str] = {}  # by job: the main it last caught up with (behind)
 
     def path(self, slug: str) -> Path:
         return self.root / slug
@@ -614,6 +621,7 @@ class LocalWorkspace:
                 path.mkdir(parents=True)
             if at and not at.startswith("origin/"):
                 self.branches[job] = at
+            self.caught_up[job] = self.main.get(slug, "")
         self.trees.add(job)
         return path
 
@@ -718,9 +726,14 @@ class LocalWorkspace:
 
 
     async def sync_branch(self, slug: str, *, job: int | None = None) -> tuple[int, list[str]]:
-        found = self.syncs.pop(0) if self.syncs else (0, [])
+        found = self.syncs.pop(0) if self.syncs else (int(self.caught_up.get(job, "") != self.main.get(slug, "")), [])
         self.actions.append(f"sync job {job}: {found[0]} new" + (f", conflicts in {', '.join(found[1])}" if found[1] else ""))
+        if not found[1]:
+            self.caught_up[job] = self.main.get(slug, "")
         return found
+
+    async def behind(self, slug: str, *, job: int | None = None) -> int:
+        return int(self.caught_up.get(job, "") != self.main.get(slug, ""))
 
     async def merge_branch(self, slug: str, branch: str, *, job: int | None = None) -> tuple[int, list[str]]:
         found = self.merges.pop(0) if self.merges else (1, [])

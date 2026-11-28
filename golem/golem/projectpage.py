@@ -90,6 +90,11 @@ def ask_form(project: Project, picks: Picks) -> str:
     mode = f"<label>Mode <select name=mode><option value=auto>Auto</option>{modes}</select></label>" if modes else ""
     if modes:
         mode += f"<label title='Run it both ways, side by side, and pick one to ship'>Compare with <select name=compare><option value=''>Nothing</option>{modes}</select></label>"
+    release = (
+        "<label title='Staged: a preview on the live site, for you only, until you promote it. YOLO: straight to the live site.'>Ship "
+        f"<select name=release><option value=staged{'' if project.yolo else ' selected'}>Staged</option>"
+        f"<option value=live{' selected' if project.yolo else ''}>YOLO: straight to live</option></select></label>"
+    )
     return (
         f"<form method=post action='/p/{escape(project.slug)}/ask' class='card ask-form' data-send>"
         "<label class=ask-label for=ask-text>Ask for…</label>"
@@ -97,6 +102,7 @@ def ask_form(project: Project, picks: Picks) -> str:
         "<div class=ask-row>"
         f"<label>Workflow <select name=workflow><option value=''>Auto</option>{flows}</select></label>"
         + mode
+        + release
         + "<button class=primary>Ask</button></div></form>"
     )
 

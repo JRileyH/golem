@@ -81,7 +81,8 @@ def test_the_panel_shows_a_trials_arms_lets_the_site_show_either_and_picks_one(g
     asyncio.run(golem.finish())
 
     html = app.get(f"/widget/{SITE}").text
-    assert "role=tab data-tab=trials aria-selected=true>Trials</button>" in html  # tabs, so it can do more
+    assert "role=tab data-tab=staged aria-selected=true>Staged</button>" in html  # tabs, so it can do more
+    assert "role=tab data-tab=trials aria-selected=false>Trials <span class=count>1</span></button>" in html
     assert "Trial 1: Quiz Mode" in html and "<b>A</b> Claude power" in html and "<b>B</b> OpenCode free" in html
     assert "<button class='view on' data-view=''>Live</button>" in html  # no cookie: the live site
     assert "data-view='t1a'>A · Claude power</button>" in html and "data-view='t1b'>B · OpenCode free</button>" in html

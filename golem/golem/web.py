@@ -41,7 +41,7 @@ from starlette.routing import Host, Route, Router
 
 from . import brand, config, conversation, gallery, home, insights, intake, ledger, options, pages, plan, pwa, turns
 from . import now as now_page
-from . import jobhistory, modes, newproject, projectpage, reports, reportspage, stepreport, trials, trialspage, triage, widget
+from . import jobhistory, modes, newproject, projectpage, reports, reportspage, staged, stepreport, trials, trialspage, triage, widget
 from .cards import fallback
 from .config import Settings
 from .control import Control, ControlError
@@ -423,6 +423,20 @@ def create_app(
         return respond(request, f"Trial {trial.id}", pages.region("trial", part), signed, here="trials", up=("/trials", "Trials"),
                        parts={"trial": part})  # fmt: skip
 
+    async def staged_view(request: Request) -> Response:
+        """See a staged change's preview (or with ?live, the live site again): the cookie that says
+        which, for the project's address on the domain golem's sites share, then the site (staged.py)."""
+        job = store.job(request.path_params["job_id"])
+        if job is None or not job.staged or visible_project(job.slug) is None:
+            return HTMLResponse("No such staged change.", 404)
+        response = RedirectResponse(settings.project_url(job.slug), 303)
+        domain = settings.base_domain if "." in settings.base_domain else None  # localhost: the browser's own rules
+        if "live" in request.query_params:
+            response.delete_cookie(trials.cookie(job.slug), domain=domain, path="/")
+        else:
+            response.set_cookie(trials.cookie(job.slug), staged.variant(job), max_age=7 * 86400, domain=domain, path="/", samesite="lax", secure=secure)
+        return response
+
     async def trial_view(request: Request) -> Response:
         """See an arm's preview, or the live site: the cookie that says which, for the project's
         address (on the whole domain golem's sites share), then the site. Not a secret: anyone
@@ -587,7 +601,9 @@ def create_app(
         if not bot:
             return _back(form, "golem can't take that here.")
         text = form.get("text", "").strip()[:8000]
-        mode, compare = form.get("mode", "auto"), form.get("compare", "")
+        mode, compare, release = form.get("mode", "auto"), form.get("compare", ""), form.get("release", "")
+        if release not in ("", "staged", "live"):
+            return _back(form, "Ship it staged or straight to live.")
         if not text:
             return _back(form, "Write something first.")
         if mode not in ("auto", "") and mode not in modes.load():
@@ -596,7 +612,7 @@ def create_app(
             return _back(form, f"There's no mode called {compare}.")
         if compare and (going := trials.open_trial(store, project.slug)):
             return _back(form, f"Trial {going.id} on {project.name} is waiting for your pick: one trial at a time on a project.")
-        job = await bot.ask(project, text, workflow=form.get("workflow", ""), mode=None if mode == "auto" else mode, compare=compare)
+        job = await bot.ask(project, text, workflow=form.get("workflow", ""), mode=None if mode == "auto" else mode, compare=compare, release=release)
         if job.trial:
             arms = store.arms(job.trial)
             return _back({"back": f"/trials/{job.trial}"}, f"Started trial {job.trial}: jobs {' and '.join(f'#{j.id}' for j in arms)}.")
@@ -817,15 +833,19 @@ def create_app(
         slug = widget.slug_of(site, settings.base_domain)
         project = visible_project(slug) if slug else None
         signed = signed_in(request)
-        trial, sides, viewing = None, [], ""
+        trial, sides, viewing, items = None, [], "", []
         if signed and project:
             trial = trials.open_trial(store, project.slug)
             if trial:
                 now = datetime.now(UTC)
                 sides = [trials.side(j, store.steps(j.id), store.runs(j.id), now) for j in store.arms(trial.id)]
             viewing = request.cookies.get(trials.cookie(project.slug), "")
+            items = [staged.item(j, store.steps(j.id)) for j in store.staged_jobs(project.slug)]
+            for i in items:  # the one this browser's looking at: the Architect's seen this build of it
+                if i.ready and viewing == staged.variant(i.job) and i.unseen:
+                    i.job, i.unseen = store.update_job(i.job.id, seen=i.preview), False
         parent = f"{'https' if secure else 'http'}://{site}"
-        body = widget.page(parent, shared or "", secure, project, signed, trial, sides, viewing, request.query_params.get("msg", "")[:300], site)
+        body = widget.page(parent, shared or "", secure, project, signed, trial, sides, viewing, request.query_params.get("msg", "")[:300], site, items)
         headers = {"Content-Security-Policy": widget.frame_ancestors(settings.base_domain, secure), "Cache-Control": "no-store",
                    "X-Content-Type-Options": "nosniff"}  # fmt: skip
         response = HTMLResponse(body, headers=headers)
@@ -881,6 +901,10 @@ def create_app(
                     message = await control.note(job, value, step, position)
                 case "trial-pick":
                     message = await control.pick_arm(_int(form.get("trial")), value, form.get("note", ""))
+                case "staged-promote":
+                    message = await control.promote(job)
+                case "staged-drop":
+                    message = await control.drop(job)
                 case "rename":
                     message = control.rename(slug, value)
                 case "project-slug" | "project-delete":
@@ -973,6 +997,7 @@ def create_app(
             Route("/trials/{trial_id:int}", trial_page),
             Route("/trials/{trial_id:int}/csv", trial_csv),
             Route("/trials/{trial_id:int}/view/{which}", trial_view),
+            Route("/staged/{job_id:int}/view", staged_view),
             Route("/reports/proposals/{proposal_id:int}", fix_page),
             Route("/login", login, methods=["POST"]),
             Route("/logout", logout, methods=["POST"]),

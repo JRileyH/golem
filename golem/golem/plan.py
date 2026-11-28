@@ -25,6 +25,7 @@ LABELS = {
     "checkin": "your check-in",
     "choose": "your pick",
     "pick": "trial pick",
+    "promote": "promote",
     "alert": "done",
     "refresh": "catch up",
     "answer": "your answer",
@@ -36,7 +37,7 @@ LABELS = {
 }
 TITLE_CHARS = 60  # a job's title (title)
 # Golem's steps that wait for the Architect's reply: the time they take is the Architect's, not the work's.
-ASKS = ("checkin", "choose", "pick")
+ASKS = ("checkin", "choose", "pick", "promote")
 # What each kind of step does to a project, by golem's step kind or an agent step's name: changes
 # on one project take turns at "build" (writing the code) and "ship" (push to deploy), and
 # overlap at the rest (turns.py). plan: specs, options, a design round, setup. finish: review,
@@ -46,7 +47,7 @@ CLASSES = {
     "scaffold": "build", "mvp": "build", "buildout": "build", "build": "build", "change": "build", "adopt": "build",
     "guide": "build", "apply": "build",
     "review": "finish", "second-pass": "finish", "docs": "finish", "alert": "finish", "test": "finish",
-    "checkin": "wait", "choose": "wait", "pick": "wait",
+    "checkin": "wait", "choose": "wait", "pick": "wait", "promote": "wait",
     "lint": "ship", "push": "ship", "pr": "ship", "checks": "ship", "merge": "ship", "deploy": "ship",
     "refresh": "look", "examine": "look", "answer": "look", "propose": "look", "proposals": "look", "triage": "look", "report": "look",
 }  # fmt: skip
@@ -160,6 +161,10 @@ def preview(settings: Settings, store: Store, job: Job) -> dict | None:
         from .trials import with_pick
 
         snap = with_pick(snap)
+    elif job.staged:  # a staged change's: it waits for the Architect to promote it (staged.py)
+        from .staged import with_promote
+
+        snap = with_promote(snap)
     return snap
 
 

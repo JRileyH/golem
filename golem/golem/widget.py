@@ -15,8 +15,10 @@ both remembered on that site. The panel's inside is golem's own page, /widget/<t
   the panel only ever tells the script to resize it, reload the page or go: what the app's page
   could say to golem is nothing. (When the panel takes the page's word for something, such as an
   element the Architect highlights, it will only ever show it, for them to send or not.)
-- It has tabs, so it can do more without taking more room. Its first: Trials, to see a trial's
-  arms at the site's own address (each one's preview, by its cookie: trials.py) and pick one.
+- It has tabs, so it can do more without taking more room: Staged, to see each staged change's
+  preview at the site's own address and promote or drop it (staged.py), and Trials, to see a
+  trial's arms the same way and pick one (trials.py). Both switch what the site shows by the
+  project's cookie, so one preview shows at a time.
 """
 
 from __future__ import annotations
@@ -24,13 +26,15 @@ from __future__ import annotations
 import json
 from html import escape
 
-from . import plan, trials
+from . import plan, staged, trials
 from .pages import TOKENS, _count, _hidden, _money
+from .staged import Item
 from .store import ACTIVE, Job, Project, Trial
 from .trials import Side
 
 COOKIE = "golem-widget"  # on a browser where the Architect is signed in to golem: the apps load the panel
-TABS = (("trials", "Trials"),)  # (key, name): what the panel can do, a tab each
+TABS = (("staged", "Staged"), ("trials", "Trials"))  # (key, name): what the panel can do, a tab each
+SHOWN = ("ready", "promoting")  # a staged change whose preview is up to look at
 
 
 def slug_of(site: str, base_domain: str) -> str:
@@ -52,9 +56,10 @@ def frame_ancestors(base_domain: str, secure: bool) -> str:
 
 
 def page(parent: str, cookie_domain: str, secure: bool, project: Project | None, signed_in: bool,
-         trial: Trial | None, sides: list[Side], viewing: str, flash: str, site: str) -> str:  # fmt: skip
+         trial: Trial | None, sides: list[Side], viewing: str, flash: str, site: str, items: list[Item] = ()) -> str:  # fmt: skip
     """The panel's inside. `parent`: the origin of the site it's on, the only one it speaks to;
-    `viewing`: the variant that site's cookie says this browser sees ("" for the live site)."""
+    `viewing`: the variant that site's cookie says this browser sees ("" for the live site);
+    `items`: the project's staged changes."""
     config = {"parent": parent, "domain": cookie_domain, "secure": secure, "signedIn": signed_in,
               "cookie": trials.cookie(project.slug) if project else "", "stale": False, "acted": bool(flash)}  # fmt: skip
     if not signed_in:
@@ -63,19 +68,69 @@ def page(parent: str, cookie_domain: str, secure: bool, project: Project | None,
         body = "<p class=empty>This isn't one of golem's projects.</p>"
     else:
         up = {trials.variant(s.job) for s in sides if s.preview == "up" and s.job.state in ACTIVE} if trial and not trial.pick else set()
-        config["stale"] = bool(viewing) and viewing not in up  # its preview is gone: the live site again
+        shown = {staged.variant(i.job) for i in items if i.where in SHOWN}
+        config["stale"] = bool(viewing) and viewing not in up | shown  # its preview is gone: the live site again
+        now = "" if config["stale"] else viewing
+        counts = {"staged": len(items), "trials": 1 if trial else 0}
         tabs = "".join(
-            f"<button role=tab data-tab={key} aria-selected={'true' if i == 0 else 'false'}>{escape(name)}</button>" for i, (key, name) in enumerate(TABS)
-        )
+            f"<button role=tab data-tab={key} aria-selected={'true' if i == 0 else 'false'}>{escape(name)}"
+            + (f" <span class=count>{counts[key]}</span>" if counts[key] else "") + "</button>"
+            for i, (key, name) in enumerate(TABS)
+        )  # fmt: skip
         body = (
             f"<nav class=tabs role=tablist>{tabs}</nav>"
             + (f"<p class=flash>{escape(flash)}</p>" if flash else "")
-            + f"<section data-panel=trials role=tabpanel>{_trials(project, trial, sides, '' if config['stale'] else viewing, up, site)}</section>"
+            + f"<section data-panel=staged role=tabpanel>{_staged(project, items, now, shown, site)}</section>"
+            + f"<section data-panel=trials role=tabpanel>{_trials(project, trial, sides, now, up, site)}</section>"
         )
     return (
         "<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width, initial-scale=1'>"
         f"<title>golem</title><style>{TOKENS}{STYLE}</style><body>{body}"
         f"<script>const GOLEM = {json.dumps(config)};{PANEL_JS}</script></body></html>"
+    )
+
+
+WHERE = {"building": "being built", "ready": "ready to look at", "rebuilding": "being built again on top of what went live",
+         "promoting": "going live"}  # fmt: skip
+
+
+def _staged(project: Project, items: list[Item], viewing: str, shown: set[str], site: str) -> str:
+    """The project's staged changes: which the site shows, each change in a line with what's new,
+    and promoting or dropping it."""
+    if not items:
+        way = "YOLO is on here: its changes go straight to the live site." if project.yolo else "Its changes show here as previews to promote."
+        return f"<p class=empty>Nothing staged on {escape(project.name)}. {way}</p>"
+    views = [("", "Live")] + [(staged.variant(i.job), plan.title(i.job)) for i in items]
+    buttons = "".join(
+        f"<button class='view{' on' if key == viewing else ''}' data-view='{escape(key)}'"
+        + ("" if key == "" or key in shown else " disabled title='No preview up yet'")
+        + f">{escape(name)}</button>"
+        for key, name in views
+    )
+    back = f"/widget/{site}"
+    rows = []
+    for i in items:
+        job = i.job
+        notes = [WHERE[i.where]]
+        if i.unseen and i.rebuilt:
+            notes.append("rebuilt since you looked")
+        elif i.unseen:
+            notes.append("new: you haven't looked yet")
+        acts = ""
+        if i.ready:
+            acts += f"<form method=post action=/act>{_hidden(action='staged-promote', job=job.id, back=back)}<button class=primary>Promote</button></form>"
+        if i.where != "promoting":
+            confirm = escape(json.dumps(f"Drop {plan.title(job)}? Its PR closes and its preview goes."))
+            acts += (f"<form method=post action=/act onsubmit='return confirm({confirm})'>{_hidden(action='staged-drop', job=job.id, back=back)}"
+                     "<button>Drop</button></form>")  # fmt: skip
+        rows.append(
+            f"<li><b>{escape(plan.title(job))}</b> <a href='/jobs/{job.id}' target=_blank rel=noopener title='Open in golem'>#{job.id} ↗</a>"
+            f"<span class=sub>{escape(' · '.join(notes))}</span><div class=row>{acts}</div></li>"
+        )
+    return (
+        f"<div class=views role=group aria-label='What this site shows you'>{buttons}</div><ul class=arms>{''.join(rows)}</ul>"
+        "<p class=sub>Each is the live site with that one change on top, on its own copy of the live data, until you promote or "
+        "drop it. Promoting one rebuilds the others on top of it.</p>"
     )
 
 
@@ -142,7 +197,8 @@ button.primary { background:var(--accent); color:var(--accent-ink); border-color
 .arms { list-style:none; padding:0; margin:0 0 .5rem; } .arms li { padding:.25rem 0; border-top:1px solid var(--line); }
 .arms li:first-child { border-top:0; } .sub { display:block; color:var(--muted); font-size:.8rem; }
 .pick textarea { width:100%; box-sizing:border-box; font:inherit; padding:.35rem; border-radius:var(--radius); border:1px solid var(--line); background:var(--bg); color:var(--ink); }
-.row { display:flex; gap:.3rem; flex-wrap:wrap; margin-top:.35rem; }
+.row { display:flex; gap:.3rem; flex-wrap:wrap; margin-top:.35rem; } .row form { margin:0; }
+.count { display:inline-block; min-width:1.1em; padding:0 .3em; border-radius:999px; background:var(--accent); color:var(--accent-ink); font-size:.7rem; }
 """
 
 # The panel's own script: its size, its tabs, and switching which arm the site shows, by the

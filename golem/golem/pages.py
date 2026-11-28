@@ -53,6 +53,9 @@ DOES = {
     "answer": "Sends you the answer. A question changes nothing: no commits, pushes or deploys.",
     "sync": "Brings the job's branch up to date with main where its turn at building or shipping begins, when "
     "changes on a project take turns. If what shipped since conflicts with it, a resolve step goes in to merge them.",
+    "promote": "A staged change, its preview up at the live site's address for you only, waits for you to promote it (it "
+    "ships to the live site from its push on) or drop it (its PR closes). Should anything else go live first, its preview is "
+    "built again on top, on a fresh copy of the live data, so what you promote is what you saw.",
     "pick": "A trial's arm, its work on its PR, waits for your pick on the Trials page. The arm you pick ships from "
     "its push on; the other closes its PR.",
 }
@@ -252,7 +255,8 @@ def headline(lane: LaneData, now: datetime) -> str:
         return "Paused: nothing starts until it's resumed."
     if job.state == "waiting":
         step = plan.current(lane.steps)
-        asks = {"checkin": "Waiting for you to try it.", "choose": "Waiting for your pick.", "pick": "Done: waiting for your pick in its trial."}
+        asks = {"checkin": "Waiting for you to try it.", "choose": "Waiting for your pick.", "pick": "Done: waiting for your pick in its trial.",
+                "promote": "Staged: waiting for you to promote it or drop it."}  # fmt: skip
         return asks.get(step.kind if step else "", "Has a question for you." if job.resume_session else "Needs a hint from you.")
     piece = progress.current(progress.pieces(lane.steps))
     if piece is None:
@@ -329,6 +333,14 @@ def ask_card(lane: LaneData, signed_in: bool, back: str, reply: bool) -> str:
         body = f"<p>{escape(plan.last_said(lane.steps) or 'It’s live: have a look.')}</p><div class=row-form><a class=button href='{escape(lane.site)}' target=_blank rel=noopener>Try it ↗</a>"
         body += (skip_button(job, step, "Looks good, carry on", back=back) if signed_in else "") + "</div>"
         hint, placeholder = "Or say what to change.", "Looks good, or what to change…"
+    elif step.kind == "promote":  # a staged change: look at its preview on the live site, then promote or drop it
+        view = f"/staged/{job.id}/view"
+        buttons = (action_form("staged-promote", "Promote to live", job=job.id, back=back) + action_form("staged-drop", "Drop it", job=job.id, back=back,
+                   confirm=f"Drop {plan.title(job)}? Its PR closes and its preview goes.")) if signed_in else ""  # fmt: skip
+        body = (f"<p>Staged: only you see it, at the live site's address. Look at it there (golem's widget switches between it and the live "
+                f"site), then promote it to go live, or drop it.</p><div class=row-form><a class=button href='{view}' target=_blank rel=noopener>See it ↗</a>"
+                f"{buttons}</div>")  # fmt: skip
+        return f"<section class='ask c{lane.color}'>{body}</section>"
     elif step.kind == "pick":  # a trial's arm: picked on the Trials page, side by side with the other
         body = (f"<p>{escape(trials.label(job, first=True))} is done: compare it with the other arm and pick one to ship.</p>"
                 f"<div class=row-form><a class=button href='/trials/{job.trial}'>Compare them</a></div>")  # fmt: skip
@@ -858,7 +870,8 @@ def _doing(lane: LaneData, s: Step, now: datetime) -> str:
     return {"checks": "waiting for CI", "deploy": "deploying", "merge": "merging", "pr": "opening a PR",
             "lint": "checking golem's rules", "push": "pushing", "setup": "setting up",
             "checkin": "waiting for you to try it", "choose": "waiting for your pick",
-            "pick": "waiting for your pick of its trial's arms"}.get(s.kind, plan.label(s))  # fmt: skip
+            "pick": "waiting for your pick of its trial's arms",
+            "promote": "staged, waiting for you to promote it"}.get(s.kind, plan.label(s))  # fmt: skip
 
 
 def _waiting_words(lane: LaneData) -> str:
@@ -869,6 +882,8 @@ def _waiting_words(lane: LaneData) -> str:
         return "is waiting for you to pick an option"
     if step and step.kind == "pick":
         return "is waiting for you to pick one of its trial's arms"
+    if step and step.kind == "promote":
+        return "is staged, waiting for you to promote it or drop it"
     return "has a question for you" if lane.job.resume_session else "needs a hint from you"
 
 

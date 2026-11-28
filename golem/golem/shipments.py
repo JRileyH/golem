@@ -37,9 +37,10 @@ def cap(project: Project | None) -> int:
 
 def together(store: Store, job: Job) -> bool:
     """Whether the job's changes can ship with others: in a tree of its own, on a project that
-    allows more than one change at once."""
+    allows more than one change at once. A staged change never does (staged.py): its preview is
+    its alone, and promoted, it ships what the Architect saw and nothing else."""
     project = store.project(job.slug)
-    return bool(job.worktree) and project is not None and project.parallel_jobs > 1
+    return bool(job.worktree) and not job.staged and project is not None and project.parallel_jobs > 1
 
 
 def shipment_of(store: Store, job: Job) -> Shipment | None:
@@ -64,7 +65,7 @@ def ready(store: Store, job: Job) -> bool:
 def on_its_way(store: Store, job: Job) -> bool:
     """Whether a change under way is still working towards shipping: not at a ship step yet, not
     waiting on the Architect, and not waiting to start (turns.behind)."""
-    if job.state not in ACTIVE or job.state == "waiting" or turns.behind(store, job) is not None:
+    if job.state not in ACTIVE or job.state == "waiting" or not together(store, job) or turns.behind(store, job) is not None:
         return False
     want = turns.wants(store, job)
     if want is not None and want.kind == "ship":
