@@ -13,4 +13,4 @@ The work since the job last shipped: `git log --oneline c98714408e76..HEAD` and 
 What each step since said:
 - buildout: (what buildout said)
 
-Hold it to: Riggy's request (above); `docs/brief.md`; `docs/specs/mvp.md`; what he picked, with its files in `docs/design/rounds/` (under "Done so far"), and what he said about it; `docs/design.md`.
+Hold it to: the Architect's request (above); `docs/brief.md`; `docs/specs/mvp.md`; what the Architect picked, with its files in `docs/design/rounds/` (under "Done so far"), and what they said about it; `docs/design.md`.

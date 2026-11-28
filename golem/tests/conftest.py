@@ -174,10 +174,10 @@ class Golem:
         return await self.bot.ask(self.store.project(slug), text, **more)
 
     async def reply(self, slug: str, text: str, job: int = 0) -> str:
-        """An answer to what a project's job is waiting on him for, from its pane or Now (control.note)."""
+        """An answer to what a project's job is waiting on the Architect for, from its pane or Now (control.note)."""
         if not job:
             waiting = [j for j in self.store.jobs(("waiting",), limit=1000) if j.slug == slug]
-            assert waiting, f"nothing on {slug} is waiting on him"
+            assert waiting, f"nothing on {slug} is waiting on the Architect"
             job = waiting[0].id
         return await self.control.note(job, text)
 

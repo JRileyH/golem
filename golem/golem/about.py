@@ -7,13 +7,13 @@ out from where the job has been, by rules a person would use.
   `plan` part). The
   range is a commit to diff from (the job's branch's head after that step, steps.head), so the
   worker sees exactly that work, merges squashed or not; with none recorded, all that isn't on
-  main yet. A Review holds it to Riggy's request and what earlier blocks left for that (a spec,
-  the design guide, his pick), but for the plan it's reviewing.
-- A Build step is about Riggy's reply to a check-in that sends its reply there, wherever the
+  main yet. A Review holds it to the Architect's request and what earlier blocks left for that (a spec,
+  the design guide, their pick), but for the plan it's reviewing.
+- A Build step is about the Architect's reply to a check-in that sends its reply there, wherever the
   check-in was (the buildout, past a design pass); else the nearest real block before it:
-  Riggy's pick (its `pick` part), his reply to a check-in (which comes first), the plan, or
-  else his request. Past an earlier Build (the skeleton, say), only a plan is still its own.
-- A Design step that writes the guide is about his pick.
+  the Architect's pick (its `pick` part), their reply to a check-in (which comes first), the plan, or
+  else their request. Past an earlier Build (the skeleton, say), only a plan is still its own.
+- A Design step that writes the guide is about the Architect's pick.
 - A Fix step is about what failed (its problem, which golem adds anyway).
 - A block can say which earlier block it's about (`about`), and then it's that block's work.
 
@@ -29,7 +29,7 @@ from .store import Step
 
 SHIPPED = ("push",)  # the work up to here went out
 LOOK_PAST = ("review", "docs")  # what a Build looks past for what it's building from: a plan's review, say
-REPLIED = "Riggy tried it, and his reply is under \"Riggy's feedback\": what he asked for comes first."
+REPLIED = "The Architect tried it, and their reply is under \"The Architect's feedback\": what they asked for comes first."
 
 
 @dataclass
@@ -98,11 +98,11 @@ def _built_from(nodes: dict, done: list[Step], stage: str, node_id: str) -> Abou
     built = False  # past an earlier Build: only a plan before it is still this one's
     for s in reversed(done):
         if s.kind == "choose" and s.state == "skipped" and not built:
-            return About("Riggy left the pick to you.", "pick")  # what to do then is the stage's own text
+            return About("The Architect left the pick to you.", "pick")  # what to do then is the stage's own text
         if s.state != "done":
             continue
         if s.kind == "choose" and not built:
-            return About(f"What Riggy picked: {_line(s.summary or 'his pick')}" + (" Build that, from its files." if stage == "build" else ""), "pick")
+            return About(f"What the Architect picked: {_line(s.summary or 'their pick')}" + (" Build that, from its files." if stage == "build" else ""), "pick")
         if s.kind == "checkin" and not built and not _reply_to(nodes, s):
             return About(REPLIED)
         if s.kind != "agent":
@@ -114,11 +114,11 @@ def _built_from(nodes: dict, done: list[Step], stage: str, node_id: str) -> Abou
             built = True
         elif _stage(nodes, s) not in LOOK_PAST:
             break  # other work before it: nothing more to say than the request
-    return About("Riggy's request (above).")
+    return About("The Architect's request (above).")
 
 
 def _reply_to(nodes: dict, checkin: Step) -> str:
-    """The block a check-in sends Riggy's reply to, if it names one (`reply_to`)."""
+    """The block a check-in sends the Architect's reply to, if it names one (`reply_to`)."""
     to = (nodes.get(checkin.node_id) or {}).get("reply_to") or ""
     return _sibling(checkin.node_id, to) if to else ""
 
@@ -132,10 +132,10 @@ def _their_work(nodes: dict, done: list[Step], visit: Step) -> str:
 
 
 def _hold(nodes: dict, done: list[Step], request: str, skip: list[Step] = ()) -> str:
-    held = ["Riggy's request (above)"]
+    held = ["the Architect's request (above)"]
     for s in [s for s in done if s not in skip]:
         if s.kind == "choose" and s.state == "done":
-            held.append(f"what he picked, with its files{_picked_from(nodes, done, s)} (under \"Done so far\"), and what he said about it")
+            held.append(f"what the Architect picked, with its files{_picked_from(nodes, done, s)} (under \"Done so far\"), and what they said about it")
         for made in _produces(nodes, s) if s.state == "done" else []:
             if made not in held:
                 held.append(_named(made))

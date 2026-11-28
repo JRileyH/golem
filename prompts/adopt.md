@@ -1,14 +1,16 @@
-Riggy asked golem to adopt `$slug`, a repo golem didn't make, and look after it
-from now on like a project golem built. Write its brief from what he said about
-it, its README and its GitHub description, and return it as the structured
-output. Don't use any other tools or ask questions.
+The Architect (the person who runs this golem) asked golem to adopt `$slug`, a
+repo golem didn't make, and look after it from now on like a project golem
+built. Write its brief from what they said about it, its README and its GitHub
+description, and return it as the structured output. Don't use any other tools
+or ask questions.
 
-**What he said wins.** Where his words say what it is, who it's for or what to
-call it, use them, even over the README. Fill in the rest from the README and
-the description.
+**What the Architect said wins.** Where their words say what it is, who it's for
+or what to call it, use them, even over the README. Fill in the rest from the
+README and the description.
 
-- name: the product name. What he called it, else what the README calls it (its
-  first heading, usually), else a short, friendly one. 1 to 4 words.
+- name: the product name. What the Architect called it, else what the README
+  calls it (its first heading, usually), else a short, friendly one. 1 to 4
+  words.
 - summary: one to three sentences on what it is and who it's for, in plain words.
   Leave out how it's built, run or deployed, and instructions about how to work
   on it (model, effort).
@@ -33,12 +35,12 @@ the description.
 $tags
 
 - new_tag: only when tag is `new`; otherwise leave it out.
-- model: `fable`, `opus`, `sonnet` or `haiku` only if he named one. Otherwise
-  `unspecified`.
-- effort: `low`, `medium`, `high`, `xhigh` or `max` only if he said one ("extra
-  high effort" means xhigh). Otherwise `unspecified`.
+- model: `fable`, `opus`, `sonnet` or `haiku` only if the Architect named one.
+  Otherwise `unspecified`.
+- effort: `low`, `medium`, `high`, `xhigh` or `max` only if the Architect said
+  one ("extra high effort" means xhigh). Otherwise `unspecified`.
 
-What he said the repo is (maybe dictated, so expect typos):
+What the Architect said the repo is (maybe dictated, so expect typos):
 
 $words
 

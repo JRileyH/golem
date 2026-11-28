@@ -67,13 +67,13 @@ def test_an_incident_counts_up_on_its_report_at_its_worst(store):
     assert other.id != first.id
 
 
-def test_once_riggy_took_a_fix_the_same_incident_again_is_news(store):
+def test_once_the_architect_took_a_fix_the_same_incident_again_is_news(store):
     first = store.file_incident("f1", "environment", "costly", "merging failed")
     store.db.execute("UPDATE reports SET state = 'accepted' WHERE id = ?", (first.id,))
     again = store.file_incident("f1", "environment", "costly", "merging failed")
     assert again.id != first.id and again.count == 1 and again.state == "new"
     store.db.execute("UPDATE reports SET state = 'dismissed' WHERE id = ?", (again.id,))
-    assert store.file_incident("f1", "environment", "costly", "merging failed").id == again.id  # he said it's not worth it
+    assert store.file_incident("f1", "environment", "costly", "merging failed").id == again.id  # the Architect said it's not worth it
 
 
 def test_reports_are_listed_latest_first_and_new_ones_oldest_first(store):

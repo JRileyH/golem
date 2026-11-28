@@ -42,7 +42,7 @@ def current(golem: Golem, job_id: int):
 # --- new projects -------------------------------------------------------------
 
 
-def test_a_new_project_is_named_by_riggy_and_starts_at_once(golem):
+def test_a_new_project_is_named_by_the_architect_and_starts_at_once(golem):
     async def go():
         room = await new_project(golem, [])
         project = golem.store.project("tree-cards")
@@ -51,7 +51,7 @@ def test_a_new_project_is_named_by_riggy_and_starts_at_once(golem):
         # No grace: the form said everything it was for.
         assert (job.kind, job.workflow, job.mode, job.state, job.title) == ("new", "web_app", "", "queued", "Tree Flashcard Game")
         assert job.request == "a flashcard game for identifying northeastern us trees"
-        assert [m.text for m in golem.store.job_messages(job.id)] == [job.request]  # its activity starts with what he said
+        assert [m.text for m in golem.store.job_messages(job.id)] == [job.request]  # its activity starts with what the Architect said
         # golem only writes the summary and the job's title: a cheap structured call.
         call = golem.harness.calls[0]
         assert (call.model, call.label) == ("haiku", "summary") and "GOLEM_WEB_PASSWORD" not in call.env
@@ -60,12 +60,12 @@ def test_a_new_project_is_named_by_riggy_and_starts_at_once(golem):
     run(go())
 
 
-def test_a_new_project_takes_the_workflow_mode_and_tag_riggy_picked(golem, careful):
+def test_a_new_project_takes_the_workflow_mode_and_tag_the_architect_picked(golem, careful):
     async def go():
         golem.harness.script = [TREES]
         job = await golem.new_project("trees, carefully", workflow="web_app", mode=careful, tag="Game")
         project = golem.store.project("tree-cards")
-        assert (job.workflow, job.mode, project.tag, project.mode) == ("web_app", careful, "Game", "")  # its default is Riggy's to set
+        assert (job.workflow, job.mode, project.tag, project.mode) == ("web_app", careful, "Game", "")  # its default is the Architect's to set
         golem.harness.script = [{"summary": "s", "title": "t"}]
         other = await golem.new_project("birds", name="Birds", mode="", tag="Nope")
         assert other.mode == "" and golem.store.project("birds").tag == ""  # no mode, and only a tag there is
@@ -95,7 +95,7 @@ def test_standard_steps_walk_to_the_mvp_checkin_and_on_to_a_deployed_done(golem)
                 verdict("done", "Try the quiz: ten trees per round."),
             ],
         )
-        await golem.finish()  # until the check-in, which waits on Riggy
+        await golem.finish()  # until the check-in, which waits on the Architect
         job = golem.store.active_job("tree-cards")
         assert job.state == "waiting"
         assert golem.labels(job.id) == CHECKIN
@@ -126,7 +126,7 @@ def test_standard_steps_walk_to_the_mvp_checkin_and_on_to_a_deployed_done(golem)
         # Progress is posted as notices (no push); the check-in as a message (push).
         assert [n for r, _, n in golem.chat.sent if r == room][-1] is False
 
-        # Nothing runs while the job waits on Riggy.
+        # Nothing runs while the job waits on the Architect.
         assert golem.store.next_job(at="9999") is None
 
         assert await golem.reply(room, "looks good but make the photos bigger") == "Sent. Picking the job back up."
@@ -135,11 +135,11 @@ def test_standard_steps_walk_to_the_mvp_checkin_and_on_to_a_deployed_done(golem)
             "design": [three_looks], "pick": [{"decision": "pick", "picked": ["A"]}],
             "docs": [verdict("done", "Ten trees a round, with streaks.")],
         })  # fmt: skip
-        await golem.finish()  # the design pass's first round, up for his pick
+        await golem.finish()  # the design pass's first round, up for the Architect's pick
         design = next(c for c in golem.harness.calls if c.label == "design")
         assert "# Your step: design" in design.prompt and "skills/design.md" in design.prompt
         assert "- your check-in: You said: “looks good but make the photos bigger”" in design.prompt
-        assert "> looks good but make the photos bigger" not in design.prompt  # his reply is for the buildout
+        assert "> looks good but make the photos bigger" not in design.prompt  # the Architect's reply is for the buildout
         assert golem.store.job(job.id).state == "waiting" and plan.label(current(golem, job.id)) == "your pick"
         await golem.reply(room, "A")
         await golem.finish()
@@ -153,7 +153,7 @@ def test_standard_steps_walk_to_the_mvp_checkin_and_on_to_a_deployed_done(golem)
         assert "GOLEM_WEB_PASSWORD" not in buildout.env
         assert buildout.env["GOLEM_SLUG"] == "tree-cards"
         # The reply was delivered once; the next step doesn't see it again.
-        assert "make the photos bigger\n" not in review.prompt.split("# Riggy's feedback")[1]
+        assert "make the photos bigger\n" not in review.prompt.split("# The Architect's feedback")[1]
 
         job = golem.store.job(job.id)
         assert job.state == "done"
@@ -327,13 +327,13 @@ def test_no_ci_at_all_is_something_to_fix(golem, monkeypatch):
 
 
 def tire_after(golem, fixes: int) -> None:
-    """Ship's fix loop asks Riggy for a hint after this many fixes: its file, edited (an `own` golem's)."""
+    """Ship's fix loop asks the Architect for a hint after this many fixes: its file, edited (an `own` golem's)."""
     yml = golem.settings.process_dir / "workflows" / "ship.yml"
     assert yml.parent != REPO / "workflows" and '[[counter, fixes, ">=", 4]]' in yml.read_text()
     yml.write_text(yml.read_text().replace('[[counter, fixes, ">=", 4]]', f'[[counter, fixes, ">=", {fixes}]]'))
 
 
-def test_fixing_in_circles_asks_riggy_for_a_hint(own):
+def test_fixing_in_circles_asks_the_architect_for_a_hint(own):
     golem = own
     tire_after(golem, 1)
 
@@ -344,7 +344,7 @@ def test_fixing_in_circles_asks_riggy_for_a_hint(own):
         await golem.step()
         await golem.until("deploy")
         await golem.step()
-        await golem.step()  # Ship's hint block asks him
+        await golem.step()  # Ship's hint block asks the Architect
         job = golem.store.jobs()[0]
         assert job.state == "waiting"
         assert golem.chat.texts(room)[-1].startswith("I've tried to fix deploy 1 times and it still fails")
@@ -404,16 +404,16 @@ def test_a_change_goes_by_the_title_the_request_call_gave_it(golem):
         golem.harness.script = by_label({"request": [{"workflow": "change", "title": "“Library View Redesign.”"}]})
         await golem.ask(room, words)
         job = golem.store.active_job("tree-cards")
-        assert (job.title, job.request) == ("Library View Redesign", words)  # tidied; his words kept as they were
+        assert (job.title, job.request) == ("Library View Redesign", words)  # tidied; the Architect's words kept as they were
         ask = next(c for c in golem.harness.calls if c.label == "request")
         assert ask.schema["required"] == ["workflow", "title"] and words in ask.prompt
         assert ask.schema["properties"]["workflow"]["enum"] == ["change", "design", "options", "question"]
-        assert "- `question` (only looks: builds nothing): He wants to know something" in ask.prompt
-        assert "mode" not in ask.schema["properties"]  # golem doesn't guess a mode: Riggy picks one
+        assert "- `question` (only looks: builds nothing): The Architect wants to know something" in ask.prompt
+        assert "mode" not in ask.schema["properties"]  # golem doesn't guess a mode: the Architect picks one
 
         await golem.step()
         assert golem.chat.texts(room)[-1] == "Working on it: Library View Redesign"
-        assert golem.workspace.issues[-1] == ("tree-cards", "Library View Redesign")  # its body still quotes his words
+        assert golem.workspace.issues[-1] == ("tree-cards", "Library View Redesign")  # its body still quotes the Architect's words
         await golem.finish()
         assert any(a.startswith("open PR #1: Library View Redesign: ") for a in golem.workspace.actions)
         assert plan.title(golem.store.job(job.id)) == "Library View Redesign" and golem.store.job(job.id).state == "done"
@@ -458,7 +458,7 @@ def test_blocked_resumes_the_same_session_with_the_answer(golem):
         await golem.step()
         call = golem.harness.calls[-1]
         assert call.resume == "s-1"
-        assert call.prompt.startswith("Riggy has replied to your question:\n\n> photos")
+        assert call.prompt.startswith("The Architect has replied to your question:\n\n> photos")
         job = golem.store.job(job.id)
         assert (plan.label(current(golem, job.id)), job.resume_session) == ("scaffold", None)
 
@@ -565,9 +565,9 @@ def test_asking_to_see_options_shows_them_then_builds_the_pick(golem):
         said = f"You picked B (Pastel). You said: “b but bigger eyes”. Files: docs/options/job-{job.id}/b/."
         assert golem.chat.texts(room)[-1] == f"✓ your pick: {said}\nNext: change."
 
-        await golem.step()  # builds it, with the pick and his words
+        await golem.step()  # builds it, with the pick and the Architect's words
         prompt = golem.harness.calls[-1].prompt
-        assert f"- your pick: {said}" in prompt and "> b but bigger eyes" in prompt and "Build what Riggy picked" in prompt
+        assert f"- your pick: {said}" in prompt and "> b but bigger eyes" in prompt and "Build what the Architect picked" in prompt
         await golem.finish()
         assert golem.labels(job.id) == [
             "set up", "options", "your pick", "change", "review", "docs", "push", "PR", "CI", "merge", "deploy", "done"
@@ -595,7 +595,7 @@ def test_asking_for_other_options_makes_another_round(golem):
         assert golem.chat.texts(room)[-1] == (
             "✓ your pick: You asked for other options: “none of these, try something more pastel”\nNext: options."
         )
-        await golem.step()  # the second round, with what he said about the first
+        await golem.step()  # the second round, with what the Architect said about the first
         prompt = golem.harness.calls[-1].prompt
         assert golem.harness.calls[-1].label == "options" and "> none of these, try something more pastel" in prompt
         await golem.step()
@@ -615,7 +615,7 @@ def test_options_picked_on_the_ask_box_and_never_beside_another_job(golem):
         room = await idle_project(golem)
         golem.harness.script = by_label({"request": [{"workflow": "change", "title": "New Logo"}]})
         job = await golem.ask(room, "a new logo", workflow="options")
-        assert (job.playbook, job.request, job.title) == ("options", "a new logo", "New Logo")  # his pick over the call's
+        assert (job.playbook, job.request, job.title) == ("options", "a new logo", "New Logo")  # the Architect's pick over the call's
         font = await golem.ask(room, "a new font", workflow="options")
         assert font.state == "queued" and turns.behind(golem.store, font).id == job.id  # it waits its turn
         assert golem.scheduler.pick(at="9999").id == job.id
@@ -670,7 +670,7 @@ def test_a_design_round_keeps_its_doc_pages_questions_and_pick(golem):
 
 
 async def design_up(golem: Golem, picks: list[dict]) -> tuple[str, object]:
-    """A design pass on the idle trees project, its first round up for Riggy to pick from."""
+    """A design pass on the idle trees project, its first round up for the Architect to pick from."""
     room = await idle_project(golem)
     golem.harness.script = by_label({"design": [three_looks, three_looks], "pick": picks})
     job = golem.store.add_job("tree-cards", "change", "make it feel like an old field guide", "design")
@@ -716,7 +716,7 @@ def test_a_design_pass_shows_its_doc_and_builds_the_pick(golem):
     run(go())
 
 
-def test_another_design_round_keeps_what_he_settled(golem):
+def test_another_design_round_keeps_what_the_architect_settled(golem):
     async def go():
         room, job = await design_up(golem, [{"decision": "more", "picked": ["A"]}, {"decision": "pick", "picked": ["B"]}])
         await golem.reply(room, "a but show me more icons")
@@ -725,7 +725,7 @@ def test_another_design_round_keeps_what_he_settled(golem):
             f"✓ your pick: You settled on A (Field guide) (docs/design/rounds/job-{job.id}/round-1/a/) "
             "and asked for another round: “a but show me more icons”\nNext: design."
         )
-        await golem.step()  # the second round, with what he said about the first
+        await golem.step()  # the second round, with what the Architect said about the first
         call = golem.harness.calls[-1]
         assert call.label == "design" and "> a but show me more icons" in call.prompt and "options" in call.schema["properties"]
         assert "You settled on A (Field guide)" in call.prompt
@@ -744,7 +744,7 @@ def test_a_design_pass_with_nothing_to_design_builds_nothing(golem):
     async def go():
         await idle_project(golem)
         job = golem.store.add_job("tree-cards", "change", "keep the look, just tidy it", "design")
-        golem.harness.script = by_label({"design": [{**verdict("done", "He likes the look as it is."), "skip": "He said keep the look."}]})
+        golem.harness.script = by_label({"design": [{**verdict("done", "They like the look as it is."), "skip": "They said keep the look."}]})
         await golem.finish()
         steps = {s.name: s for s in golem.store.steps(job.id)}
         assert steps["design"].port == "nothing" and golem.store.job(job.id).state == "done"
@@ -869,7 +869,7 @@ def test_a_question_picked_on_the_ask_box_and_its_question_back(golem):
         assert question.playbook == "question"
         await golem.finish()
         assert golem.store.job(question.id).state == "waiting" and "Which score" in golem.chat.texts(room)[-1]
-        await golem.reply(room, "the streak one")  # his reply to it, not a change
+        await golem.reply(room, "the streak one")  # the Architect's reply to it, not a change
         assert golem.store.job(question.id).state == "queued" and golem.store.active_job("tree-cards", questions=False) is None
         await golem.finish()
         assert golem.chat.texts(room)[-1] == "The streak." and golem.harness.calls[-1].resume == "s"
@@ -895,7 +895,7 @@ def long_ago(golem: Golem) -> None:
     golem.store.db.execute("UPDATE jobs SET created_at = '2026-01-01T00:00:00+00:00' WHERE playbook = 'proposals'")
 
 
-def test_with_nothing_else_to_do_golem_proposes_and_riggy_decides(golem):
+def test_with_nothing_else_to_do_golem_proposes_and_the_architect_decides(golem):
     from golem import proposals
     from golem.control import Control, ControlError
 
@@ -920,7 +920,7 @@ def test_with_nothing_else_to_do_golem_proposes_and_riggy_decides(golem):
         assert golem.chat.texts(room)[-2] == "Nothing else on, so I'm looking at its features for things to propose."
         assert golem.workspace.issues[-1] == ("tree-cards", "Proposal: Offline mode") and offline.issue == len(golem.workspace.issues)
         said = golem.chat.sent[-1]
-        assert said[0] == room and not said[2]  # it notifies him
+        assert said[0] == room and not said[2]  # it notifies the Architect
         assert said[1].startswith("I looked at its features and have a proposal for you:\n\nOffline mode (medium)\nCards work on hikes with no signal.\n\n")
         assert "service worker" not in said[1]  # the card's headline only: the rest is on its page
         assert said[1].endswith("Thumbs up or down (and why) on its page: https://golem.unlaunched.dev/p/tree-cards")
@@ -938,14 +938,14 @@ def test_with_nothing_else_to_do_golem_proposes_and_riggy_decides(golem):
         assert await control.decide(bigger.id, True, "") == f"Accepted “Bigger cards”: job {second.id + 1} builds it."
         built = golem.store.active_job("tree-cards")
         assert (built.workflow, built.request.splitlines()[0]) == ("change", "Bigger cards")
-        assert "Riggy accepted it." in built.request and "Fill the screen on phones." in built.request
+        assert "the Architect accepted it." in built.request and "Fill the screen on phones." in built.request
         assert golem.store.proposal(bigger.id).built_by == built.id and built.issue == bigger.issue  # its PR closes it
         assert golem.workspace.comments == [
             ("tree-cards", offline.issue, "👎 Turned down: “it's a web app, always online”", True),
             ("tree-cards", bigger.issue, "👍 Accepted. golem builds it next; its PR closes this.", False),
         ]
         assert golem.chat.sent[-1] == (room, f"Building the proposal you accepted: Bigger cards (job {built.id}).", True)
-        heard = [m.text for m in golem.store.messages(room) if m.who == "riggy"]
+        heard = [m.text for m in golem.store.messages(room) if m.who == "architect"]
         assert heard[-2:] == ["👎 Offline mode: it's a web app, always online", "👍 Bigger cards"]
         with pytest.raises(ControlError, match="decided already"):
             await control.decide(bigger.id, False, "")
@@ -966,7 +966,7 @@ def test_with_nothing_else_to_do_golem_proposes_and_riggy_decides(golem):
     run(go())
 
 
-def test_riggy_dismisses_a_proposal_with_no_verdict_either_way(golem):
+def test_the_architect_dismisses_a_proposal_with_no_verdict_either_way(golem):
     from golem.control import Control, ControlError
     from golem.store import INTERNAL
 
@@ -978,7 +978,7 @@ def test_riggy_dismisses_a_proposal_with_no_verdict_either_way(golem):
         await golem.finish()
         [offline] = golem.store.proposals("tree-cards", ("open",))
         time_passes(golem, timedelta(hours=1))
-        assert golem.scheduler.propose() is None  # as many wait on him as he allows
+        assert golem.scheduler.propose() is None  # as many wait on the Architect as they allow
         said = len(golem.store.messages(room))
 
         control = Control(golem.store, golem.scheduler)
@@ -1010,7 +1010,7 @@ def test_riggy_dismisses_a_proposal_with_no_verdict_either_way(golem):
     run(go())
 
 
-def test_proposals_skip_the_kinds_riggy_turned_off(golem):
+def test_proposals_skip_the_kinds_the_architect_turned_off(golem):
     from golem import proposals
 
     async def go():
@@ -1049,10 +1049,10 @@ def test_proposals_wait_until_golem_and_the_project_are_free(golem):
         golem.store.add_project("other", "Other", "Something else.")
         other = golem.store.add_job("other", "new", "something else", "standard")
         assert golem.scheduler.propose() is None  # golem has other work
-        golem.store.update_job(other.id, state="waiting")  # waiting on Riggy doesn't hold the worker
+        golem.store.update_job(other.id, state="waiting")  # waiting on the Architect doesn't hold the worker
         assert golem.scheduler.propose() is not None
 
-        # Proposals are only made while fewer await him than the project allows: 5 unless he says.
+        # Proposals are only made while fewer await the Architect than the project allows: 5 unless they say.
         assert golem.store.project("tree-cards").proposals_max == 5
         golem.store.update_project("tree-cards", proposals_max=2)
         golem.harness.script = by_label({"propose": [proposing(OFFLINE), proposing(BIGGER)]})
@@ -1079,7 +1079,7 @@ def test_proposals_wait_until_golem_and_the_project_are_free(golem):
         assert golem.store.job(change.id).state == "done"
         await golem.scheduler.build_accepted()
         built = golem.store.active_job("tree-cards")
-        assert built.id != change.id and built.request.endswith("Riggy accepted it: “yes please”)")
+        assert built.id != change.id and built.request.endswith("the Architect accepted it: “yes please”)")
 
     run(go())
 
@@ -1125,9 +1125,9 @@ def test_proposals_come_one_a_turn_and_a_turn_at_the_limit_passes(golem):
             assert golem.scheduler.propose() is None  # not its turn yet
             time_passes(golem, timedelta(hours=1))
         assert [p.title for p in waiting()] == ["Sound", "Bigger cards", "Offline mode"]
-        assert golem.scheduler.propose() is None  # three wait on him: this turn passes
+        assert golem.scheduler.propose() is None  # three wait on the Architect: this turn passes
         time_passes(golem, timedelta(days=2, minutes=30))
-        assert golem.scheduler.propose() is None  # and so do the turns he missed while away
+        assert golem.scheduler.propose() is None  # and so do the turns the Architect missed while away
 
         await Control(golem.store, golem.scheduler).decide(waiting()[-1].id, False, "")
         assert golem.scheduler.propose() is None  # the next comes at the next turn, not at once
@@ -1139,7 +1139,7 @@ def test_proposals_come_one_a_turn_and_a_turn_at_the_limit_passes(golem):
     run(go())
 
 
-def test_a_proposals_job_never_asks_riggy_anything(golem):
+def test_a_proposals_job_never_asks_the_architect_anything(golem):
     async def go():
         room = await idle_project(golem)
         golem.store.update_project("tree-cards", proposals="weekly")
@@ -1153,7 +1153,7 @@ def test_a_proposals_job_never_asks_riggy_anything(golem):
         job = golem.scheduler.propose()
         golem.harness.script = lambda call: RunResult("error", error="boom")
         await golem.finish()
-        assert golem.store.job(job.id).state == "failed"  # not waiting on him: nobody asked for it
+        assert golem.store.job(job.id).state == "failed"  # not waiting on the Architect: nobody asked for it
         assert golem.chat.texts(room)[-1] == "I couldn't finish looking for proposals: boom"
 
     run(go())
@@ -1202,7 +1202,7 @@ def test_usage_limit_parks_the_job_and_says_so_once(golem):
     run(go())
 
 
-def test_repeated_errors_wait_longer_each_time_then_ask_riggy_for_help(golem):
+def test_repeated_errors_wait_longer_each_time_then_ask_the_architect_for_help(golem):
     async def go():
         room = await new_project(golem, [])
         await golem.until("spec")
@@ -1799,12 +1799,12 @@ def test_everything_said_is_kept_by_project_and_job(golem):
     async def go():
         room = await new_project(golem, [])
         first = golem.store.active_job("tree-cards")
-        assert [(m.who, m.job_id) for m in golem.store.messages(room)] == [("riggy", first.id)]  # the idea, the job's first words
+        assert [(m.who, m.job_id) for m in golem.store.messages(room)] == [("architect", first.id)]  # the idea, the job's first words
         golem.store.update_job(first.id, state="done")
         golem.harness.script = by_label({"request": [{"workflow": "change"}]})
         job = await golem.ask(room, "make the cards bigger")
         said = golem.store.messages("tree-cards")[-1]
-        assert (said.who, said.text, said.job_id) == ("riggy", "make the cards bigger", job.id)
+        assert (said.who, said.text, said.job_id) == ("architect", "make the cards bigger", job.id)
         assert job.request == "make the cards bigger"
         assert [m.text for m in golem.store.job_messages(job.id)] == ["make the cards bigger"]
 
@@ -2013,7 +2013,7 @@ def test_a_job_works_in_a_tree_of_its_own_and_a_question_in_another(golem):
         await golem.until("change")
         await golem.step()
         assert golem.store.job(job.id).state == "waiting"
-        await golem.reply(room, "oaks and maples")  # his answer resumes the same session, in the same tree
+        await golem.reply(room, "oaks and maples")  # the Architect's answer resumes the same session, in the same tree
         await golem.step()
         runs = [c for c in golem.harness.calls if c.label == "change"]
         assert [c.cwd for c in runs] == [golem.workspace.tree_path(job.id)] * 2 and runs[1].resume == "s"
@@ -2257,10 +2257,10 @@ def test_a_change_asked_for_before_a_shipment_starts_joins_it_and_one_after_wait
     run(go())
 
 
-def test_a_change_waiting_on_riggy_doesnt_hold_up_the_others_shipping(golem):
+def test_a_change_waiting_on_the_architect_doesnt_hold_up_the_others_shipping(golem):
     async def go():
         a, b, c = side_by_side(golem, changes=3)
-        golem.store.update_job(c.id, state="waiting")  # asked him something: it could be days
+        golem.store.update_job(c.id, state="waiting")  # asked the Architect something: it could be days
         await golem.finish()
         assert [golem.store.job(j.id).state for j in (a, b, c)] == ["done", "done", "waiting"]
         [shipment] = golem.store.shipments_of(b.id)
@@ -2353,7 +2353,7 @@ def test_a_change_catches_up_with_main_before_it_builds_and_ships_and_merges_con
     run(go())
 
 
-def test_merging_in_circles_asks_riggy_for_a_hint(golem):
+def test_merging_in_circles_asks_the_architect_for_a_hint(golem):
     async def go():
         [job] = side_by_side(golem, changes=2)[:1]
         golem.store.update_job(job.id + 1, state="killed")

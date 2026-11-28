@@ -7,7 +7,7 @@ another; its other outputs name theirs by block id.
     key: change
     name: Change
     start: change
-    ingest: He's asking for a feature, a fix or a change to be made.
+    ingest: The Architect is asking for a feature, a fix or a change to be made.
     md: change.md                  # the intro, and a `## <name>` section per agent block
     blocks:
       - setup
@@ -219,7 +219,7 @@ def parts_for(node: dict, prompts: modes.Prompts) -> dict[str, str]:
 
 class Library:
     """Golem's workflows as its image has them (`workflows/`, read-only): what new jobs copy. And
-    the stage blocks' texts, which Riggy can change (Settings → Blocks)."""
+    the stage blocks' texts, which the Architect can change (Settings → Blocks)."""
 
     def __init__(self, store: Store, folder: Path, secret: str):
         self.folder = folder

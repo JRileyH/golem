@@ -1,4 +1,4 @@
-"""Proposals: golem's own ideas for a project, for Riggy to say yes or no to.
+"""Proposals: golem's own ideas for a project, for the Architect to say yes or no to.
 
 A project's settings say how often golem looks (off, the default; hourly, daily or weekly).
 When nothing is queued, running or parked anywhere, the scheduler starts a proposals job on
@@ -11,27 +11,27 @@ is committed, pushed or deployed.
 Each job looks through one lens (features, security, polish…), the next in LENSES each time,
 so that over time every side of the project gets a fresh look rather than the same kind of
 idea again. The project's settings list every lens as a kind of proposal to turn off (a site
-with no code worth tidying, a game that needs no new features…); all are on until he does,
-and the turn skips the ones he turned off. The worker sees every earlier proposal with what
-Riggy decided and why: to keep from repeating them and to learn what he values, not as a
+with no code worth tidying, a game that needs no new features…); all are on until the Architect does,
+and the turn skips the ones they turned off. The worker sees every earlier proposal with what
+the Architect decided and why: to keep from repeating them and to learn what they value, not as a
 template.
 
-Each proposal is a card he can decide on in seconds: a title, what it gets him, up to four
+Each proposal is a card the Architect can decide on in seconds: a title, what it gets them, up to four
 lines on what changes, what golem saw, what it costs and how big it is, with the plan the
 worker who builds it starts from folded away (SCHEMA). Its body is all of that as plain
-text, for its issue and the change job it becomes; his chat gets only its headline.
+text, for its issue and the change job it becomes; the Architect's chat gets only its headline.
 
-He gives each a thumbs up or down on the project's page, with a reason if he likes. A thumbs
+The Architect gives each a thumbs up or down on the project's page, with a reason if they like. A thumbs
 up becomes a change job (the fallback workflow for changes), as soon as the project has no other change
-under way, and that job's PR closes the proposal's issue; a thumbs down closes it with his
-reason. Or he dismisses it, to clear it off his list without a verdict: no reason, its issue
+under way, and that job's PR closes the proposal's issue; a thumbs down closes it with their
+reason. Or they dismiss it, to clear it off their list without a verdict: no reason, its issue
 closed, and workers never see it, so the same idea is free to come back. The issues are only a
 record: golem never reads anything back from GitHub.
 
-One at a time, so he gets a steady trickle to decide on rather than a pile: a project's turn
+One at a time, so the Architect gets a steady trickle to decide on rather than a pile: a project's turn
 comes round every interval after its last proposals job (`turn`), and while as many proposals
-await him as its settings allow (5 unless he says), its turns pass. Deciding on one brings the
-next at the following turn, not straight away, and turns missed while he was away never pile up.
+await them as its settings allow (5 unless they say), its turns pass. Deciding on one brings the
+next at the following turn, not straight away, and turns missed while the Architect was away never pile up.
 """
 
 from __future__ import annotations
@@ -47,9 +47,9 @@ from .store import Job, Project, Proposal, Store
 
 REQUEST = "Look at its {} for things to propose"  # a proposals job's request, naming its lens
 INTERVALS = {"hourly": timedelta(hours=1), "daily": timedelta(days=1), "weekly": timedelta(days=7)}
-PRIORITY = -1000  # behind anything Riggy asks for, from the next step boundary
+PRIORITY = -1000  # behind anything the Architect asks for, from the next step boundary
 MAX_PER_RUN = 1  # a proposal a turn, the best the worker found
-WAITING = (1, 2, 3, 4, 5, 6, 8, 10, 15, 20)  # how many may await Riggy, to pick from in a project's settings
+WAITING = (1, 2, 3, 4, 5, 6, 8, 10, 15, 20)  # how many may await the Architect, to pick from in a project's settings
 PAST_SHOWN = 60  # earlier proposals in the worker's prompt, newest first
 SIZES = ("small", "medium", "large")
 
@@ -80,7 +80,7 @@ MAX_CHANGES = 4  # lines of what changes on a proposal's card
 # Each field's most characters kept: the card's are a line or two on a phone, the plan is folded away.
 CAPS = {"title": 100, "gain": 240, "saw": 360, "change": 140, "tradeoff": 200, "plan": 4000}
 
-# The propose step's verdict: a step verdict, and when it's done, the proposals. Each is a card he
+# The propose step's verdict: a step verdict, and when it's done, the proposals. Each is a card the Architect
 # decides from at a glance (title, gain, changes, saw, tradeoff, size) and, folded, the plan the
 # worker who builds it starts from.
 SCHEMA = {
@@ -94,17 +94,17 @@ SCHEMA = {
                 "type": "object",
                 "properties": {
                     "title": {"type": "string", "description": "The change in at most 8 words, starting with a verb"},
-                    "gain": {"type": "string", "description": "What it gets him or its users, in one sentence of at most 20 words"},
+                    "gain": {"type": "string", "description": "What it gets the Architect or its users, in one sentence of at most 20 words"},
                     "changes": {
                         "type": "array",
                         "maxItems": MAX_CHANGES,
                         "items": {"type": "string"},
-                        "description": "What will be different, as he'd notice it: one to four lines of at most 12 words",
+                        "description": "What will be different, as the Architect would notice it: one to four lines of at most 12 words",
                     },
                     "saw": {"type": "string", "description": "What you found in this project that prompted it, with a file, screen or number: one sentence"},
-                    "tradeoff": {"type": "string", "description": "The main cost or risk in a few words; empty if none is worth his attention"},
+                    "tradeoff": {"type": "string", "description": "The main cost or risk in a few words; empty if none is worth the Architect's attention"},
                     "size": {"enum": list(SIZES)},
-                    "plan": {"type": "string", "description": "For the worker who builds it, not him: files, approach, how to check it works"},
+                    "plan": {"type": "string", "description": "For the worker who builds it, not the Architect: files, approach, how to check it works"},
                 },
                 "required": ["title", "gain", "changes", "saw", "tradeoff", "size", "plan"],
                 "additionalProperties": False,
@@ -115,7 +115,7 @@ SCHEMA = {
 
 
 def kinds(project: Project) -> tuple[Lens, ...]:
-    """The kinds of proposal the project gets: every lens Riggy hasn't turned off."""
+    """The kinds of proposal the project gets: every lens the Architect hasn't turned off."""
     off = set(project.proposals_off.split(","))
     return tuple(x for x in LENSES if x.name not in off)
 
@@ -131,7 +131,7 @@ def lens(store: Store, job: Job) -> Lens:
 
 def next_lens(store: Store, project: Project) -> Lens | None:
     """The first kind still on after the lens the project's last proposals job looked through,
-    in LENSES order; None if he turned them all off."""
+    in LENSES order; None if the Architect turned them all off."""
     on, earlier = kinds(project), store.proposal_jobs(project.slug)
     after = LENSES.index(lens(store, earlier[-1])) + 1 if earlier else 0
     return next((x for x in LENSES[after:] + LENSES[:after] if x in on), None)
@@ -149,7 +149,7 @@ def due(store: Store, at: datetime, spare: bool = False) -> Project | None:
     """The project most overdue for proposals, when golem has nothing else to do: nothing
     queued or parked anywhere, and nothing running either unless a worker is `spare`. Only
     live, unpaused projects with no job of their own under way, a kind of proposal on and their
-    turn come round count, and only if fewer proposals awaited Riggy at that turn than its
+    turn come round count, and only if fewer proposals awaited the Architect at that turn than its
     settings allow, and still do: a turn at the limit passes, and the next is one later."""
     if store.jobs(("queued", "parked"), limit=1) or (not spare and store.jobs(("running",), limit=1)):
         return None
@@ -170,7 +170,7 @@ def due(store: Store, at: datetime, spare: bool = False) -> Project | None:
 
 def start(store: Store, project: Project) -> Job:
     """A proposals job for the project, through the next kind in turn (`due` checked one is on), in
-    the mode its proposals run in (its setting), else its own default mode. Building one Riggy
+    the mode its proposals run in (its setting), else its own default mode. Building one the Architect
     accepts is a change like any other, in its default mode: that's what ships."""
     request = REQUEST.format(next_lens(store, project).name)
     job = store.add_job(project.slug, "change", request, "proposals", priority=PRIORITY, start="propose")
@@ -221,7 +221,7 @@ def card(p: Proposal) -> dict:
 
 
 def past(proposals: list[Proposal]) -> str:
-    """Earlier proposals for the worker's prompt: what each was and what Riggy made of it."""
+    """Earlier proposals for the worker's prompt: what each was and what the Architect made of it."""
     said = {"open": "not decided yet", "accepted": "accepted", "rejected": "turned down"}
     lines = []
     for p in proposals[:PAST_SHOWN]:
@@ -233,20 +233,20 @@ def past(proposals: list[Proposal]) -> str:
 def request(p: Proposal) -> str:
     """The change job an accepted proposal becomes: its first line is the job's title."""
     why = f": “{p.reason}”" if p.reason else "."
-    return f"{p.title}\n\n{p.body}\n\n(golem proposed this while looking at {p.lens}; Riggy accepted it{why})"
+    return f"{p.title}\n\n{p.body}\n\n(golem proposed this while looking at {p.lens}; the Architect accepted it{why})"
 
 
 def issue(p: Proposal, page: str) -> tuple[str, str]:
     """The title and body of the proposal's issue: a record on its repo of what golem proposed."""
     body = (
         f"{p.body}\n\n---\nProposed by golem (job {p.job_id}) while looking at the project's {p.lens}. "
-        f"Riggy decides on it in golem: {page}. Nothing said here is read back."
+        f"The Architect decides on it in golem: {page}. Nothing said here is read back."
     )
     return f"Proposal: {p.title}", body
 
 
 def decision(p: Proposal) -> str:
-    """Riggy's decision, for the proposal's issue."""
+    """The Architect's decision, for the proposal's issue."""
     if p.state == "dismissed":
         return "Dismissed, with no feedback: golem may propose it again."
     said = "👍 Accepted" if p.state == "accepted" else "👎 Turned down"
@@ -264,6 +264,6 @@ def announcement(name: str, made: list[Proposal], page: str) -> str:
 
 
 def headline(p: Proposal) -> str:
-    """The proposal in two lines: its title and size, and what it gets him. The rest is on its card."""
+    """The proposal in two lines: its title and size, and what it gets the Architect. The rest is on its card."""
     c = card(p)
     return f"{p.title}" + (f" ({c['size']})" if c.get("size") else "") + f"\n{c.get('gain') or p.body}"

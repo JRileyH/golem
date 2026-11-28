@@ -54,7 +54,7 @@ BANNED = {
     "triage": ("setup", "vet", "refresh", *engine.SHIPS, "answer", "proposals", "checkin", "choose"),
 }
 STARTS_WITH = {"new": ["setup"], "change": ["setup"], "adopt": ["vet", "setup"], "look": ["refresh"], "propose": ["refresh"], "triage": []}
-ENDS_WITH = {"look": "answer", "propose": "proposals"}  # the block that tells Riggy, on every way through
+ENDS_WITH = {"look": "answer", "propose": "proposals"}  # the block that tells the Architect, on every way through
 
 
 def _guarantees(snap: dict, start: str) -> None:
@@ -109,7 +109,7 @@ def test_each_builtin_goes_its_usual_way_taking_its_turns(builtins, key):
 
 @pytest.mark.parametrize("key", sorted(HAPPY))
 def test_failures_go_to_a_fix_and_back_to_the_last_push(builtins, key):
-    """A fix, then the steps from the last push again; after four, a hint asked of Riggy."""
+    """A fix, then the steps from the last push again; after four, a hint asked of the Architect."""
     snap = snapshot(builtins, key)
     nodes, edges = snap["nodes"], snap["edges"]
     path = engine.happy_path(snap)

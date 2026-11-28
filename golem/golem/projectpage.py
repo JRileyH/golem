@@ -4,7 +4,7 @@ On the left, the way to ask for something (always a job of its own, with its wor
 picked or left to golem), golem's proposals for the project while there are some, and its latest
 jobs and any still under way, newest first, each drawn by its route; the rest are on its All jobs
 page, to search (jobhistory.py). On the right, the job: where it is, what it's cost and what it
-needs from Riggy (answered right there), a note for its next step, its steps as a list, its
+needs from the Architect (answered right there), a note for its next step, its steps as a list, its
 activity (what each block did, notes, questions and replies), and the request and its runs.
 
 On a phone it's one side at a time: the list at /p/<slug>, the job at /p/<slug>/jobs/<id>. The
@@ -42,7 +42,7 @@ def href(job: Job) -> str:
 
 
 def chosen(jobs: list[Job]) -> Job | None:
-    """The job a project's page opens on: one waiting on Riggy, else one running, else the next
+    """The job a project's page opens on: one waiting on the Architect, else one running, else the next
     to run, else the latest that changed it (else the latest). `jobs`: newest first."""
     for want in ("waiting", "running"):
         if found := next((j for j in jobs if j.state == want), None):
@@ -153,7 +153,7 @@ def workflow_words(job: Job, project: Project | None, flows: dict[str, str]) -> 
 
 def head_part(lane: LaneData, flows: dict[str, str], signed_in: bool, now: datetime, cost: Row | None = None) -> str:
     """Where the job is and what it needs: its title and state, what it's cost (ledger.py), what
-    the running step is doing, what it's waiting on Riggy for (answered here), a note for its next
+    the running step is doing, what it's waiting on the Architect for (answered here), a note for its next
     step, and its controls."""
     job, back = lane.job, href(lane.job)
     active = job.state in ACTIVE

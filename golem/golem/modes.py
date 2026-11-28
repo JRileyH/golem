@@ -36,7 +36,7 @@ from .store import EFFORTS, MODELS
 
 FOLDER = Path(__file__).resolve().parents[2] / "modes"  # in a checkout; Settings.process_dir / "modes" in the image
 HARNESSES = ("claude", "opencode")
-DEFAULT = "claude-power"  # golem's default mode, until Riggy picks another (Settings)
+DEFAULT = "claude-power"  # golem's default mode, until the Architect picks another (Settings)
 MASTER = "golem"  # the prompt set that's golem's own texts: no folder, nothing changed
 FREE = "free"  # an OpenCode model: whichever of OpenCode Zen's free models is offered when the job starts
 MODE_KEYS = {"name", "about", "harness", "models", "prompts", "workflows"}
@@ -105,7 +105,7 @@ class Mode:
 
 def chosen(asked: str = "", project_default: str = "", golems: str = "") -> Mode:
     """The mode a job runs in: the one asked for, else its project's default, else golem's
-    (Riggy's setting), else DEFAULT; a key golem doesn't have (any more) is passed over."""
+    (the Architect's setting), else DEFAULT; a key golem doesn't have (any more) is passed over."""
     found = load()
     for key in (asked, project_default, golems, DEFAULT):
         if key in found:
@@ -236,12 +236,12 @@ def _prompts(folder: Path) -> Prompts:
                    instructions.read_text().strip() if instructions.exists() else "", parts)  # fmt: skip
 
 
-# --- what Riggy set before modes, as a mode's files ---------------------------------------------
+# --- what the Architect set before modes, as a mode's files ---------------------------------------------
 
 
 def export(store) -> str:
-    """The model defaults and stage texts Riggy set in Settings before modes, written as a model
-    config and a prompt set's stage files, to save in modes/ (and name a mode for). "" if he set
+    """The model defaults and stage texts the Architect set in Settings before modes, written as a model
+    config and a prompt set's stage files, to save in modes/ (and name a mode for). "" if they set
     nothing golem's own mode doesn't already say."""
     own = load()[DEFAULT].models.steps
     steps = {k: Choice(m, e) for k, (m, e) in store.defaults().items() if m or e}
@@ -250,17 +250,17 @@ def export(store) -> str:
     if changed:
         merged = {**{k: [c.model, c.effort] for k, c in own.items()}, **{k: [c.model or own.get(k, own["*"]).model, c.effort] for k, c in changed.items()}}
         lines = "\n".join(f'  "{k}": {{model: {m}{", effort: " + e if e else ""}}}' for k, (m, e) in merged.items())
-        out.append(f"# modes/models/riggy.yml\nname: Riggy's\nabout: The model defaults Riggy set in Settings before modes.\nharness: claude\nsteps:\n{lines}\n")
+        out.append(f"# modes/models/architect.yml\nname: The Architect's\nabout: The model defaults the Architect set in Settings before modes.\nharness: claude\nsteps:\n{lines}\n")
     edited: dict[str, list[str]] = {}
     for (stage, part), row in sorted(store.stage_texts().items()):
         if row["edited"]:
             edited.setdefault(stage, []).append(f"## {part}\n\n{row['text'].strip()}\n")
     for stage, parts in edited.items():
-        out.append(f"# modes/prompts/riggy/stages/{stage}.md\n" + "\n".join(parts))
+        out.append(f"# modes/prompts/architect/stages/{stage}.md\n" + "\n".join(parts))
     return "\n".join(out)
 
 
-if __name__ == "__main__":  # python -m golem.modes export <golem.db>: what Riggy set before modes
+if __name__ == "__main__":  # python -m golem.modes export <golem.db>: what the Architect set before modes
     import sys
 
     from .store import Store

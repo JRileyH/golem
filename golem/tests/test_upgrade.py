@@ -110,20 +110,20 @@ def test_upgrading_automatically_only_when_idle_and_never_retrying_a_failed_comm
     async def go():
         golem.deployer.versions = [behind(1)]
         await ups.check()
-        assert ups.state == ""  # off unless he says
+        assert ups.state == ""  # off unless the Architect says
         golem.store.put("auto_upgrade", "1")
         golem.store.add_project("trees", "Trees", "Flashcards")
         job = golem.store.add_job("trees", "new", "a flashcard game", "standard")
         await ups.check()
         assert ups.state == ""  # work is queued
-        golem.store.update_job(job.id, state="waiting")  # waiting on Riggy holds nothing up
+        golem.store.update_job(job.id, state="waiting")  # waiting on the Architect holds nothing up
         await ups.check()
         assert ups.state == "pending"
 
         golem.store.put("upgrade", "")
         golem.deployer.versions = [{**behind(1), "upgrade": {"state": "failed", "from": OLD, "to": NEW, "started": "x", "detail": "build"}}]
         await ups.check()
-        assert ups.state == ""  # that commit failed already: it waits for a newer one, or for Riggy
+        assert ups.state == ""  # that commit failed already: it waits for a newer one, or for the Architect
         golem.deployer.versions = [{**behind(2, latest="c" * 40), "upgrade": {"state": "failed", "from": OLD, "to": NEW, "started": "x"}}]
         await ups.check()
         assert ups.state == "pending"

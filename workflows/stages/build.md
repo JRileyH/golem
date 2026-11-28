@@ -8,10 +8,10 @@ fix what looks wrong or feels clumsy.
 
 ## builds.auto
 
-Build what this step is about (below): Riggy's pick, his reply, the plan, or
-his request.
+Build what this step is about (below): the Architect's pick, their reply, the plan, or
+their request.
 
-1. Work out what Riggy wants. If it's a bug, reproduce it first.
+1. Work out what the Architect wants. If it's a bug, reproduce it first.
 2. For anything bigger than a small fix, with no plan before this step, write a
    short mini-spec in `docs/specs/` (what changes, what doesn't, how you'll know
    it works).
@@ -19,22 +19,22 @@ his request.
 
 ## pick
 
-Build what Riggy picked from the options an earlier step made. His pick and
-where its files are is under "Done so far"; what he said about it is under
-"Riggy's feedback".
+Build what the Architect picked from the options an earlier step made. Their pick and
+where its files are is under "Done so far"; what they said about it is under
+"The Architect's feedback".
 
-1. Start from the picked option's files in `docs/options/`: they're what he
+1. Start from the picked option's files in `docs/options/`: they're what the Architect
    chose, so match them, and reuse the sprites, styles and code there rather
-   than starting again. Make any changes he asked for ("B, but bigger eyes"), or
-   combine options if that's what he picked. If he didn't pick one (the pick
+   than starting again. Make any changes they asked for ("B, but bigger eyes"), or
+   combine options if that's what they picked. If they didn't pick one (the pick
    was skipped or left to you), build the strongest and say which in your
    message.
 2. Carry it through the whole app: every screen, asset and state the choice
    touches, not just what the screenshots showed. For anything bigger than a
    small change, write a short mini-spec in `docs/specs/` first. Check the
    result next to the option's screenshots.
-3. Record the choice in `docs/decisions.md` (which option, and his words).
-   Leave `docs/options/` as it is: it's the record of what he was shown.
+3. Record the choice in `docs/decisions.md` (which option, and the Architect's words).
+   Leave `docs/options/` as it is: it's the record of what they were shown.
 
 ## builds.skeleton
 
@@ -49,15 +49,15 @@ A skeleton that deploys, so hosting is proven before features are built.
 ## builds.first-version
 
 Build the first version, the MVP, from the plan (`docs/specs/mvp.md`), with
-tests for its core paths. Riggy tries it on the live site next: this is what he
-sees first.
+tests for its core paths. The Architect tries it on the live site next: this is what they
+see first.
 
 Message: what to try and, briefly, what's deliberately not there yet.
 
 ## builds.rest
 
-1. If Riggy asked for changes (under "Riggy's feedback"), make those first,
-   ahead of the rest of the plan. Update the plan if his feedback changed it.
+1. If the Architect asked for changes (under "The Architect's feedback"), make those first,
+   ahead of the rest of the plan. Update the plan if their feedback changed it.
 2. Build out the rest of the plan: the spec's "after the MVP" list that's worth
    doing, with tests for core paths.
 3. Polish: go through every screen in the browser at phone size and fix rough
@@ -66,13 +66,13 @@ Message: what to try and, briefly, what's deliberately not there yet.
 ## builds.everything
 
 1. Write a short spec paragraph in `README.md` (what it is, what it does), under
-   the live URL. Put Riggy's request word for word in `docs/brief.md`.
+   the live URL. Put the Architect's request word for word in `docs/brief.md`.
 2. Set the repo up with skills/new-repo.md.
 3. Build the whole thing in one pass, and fix what's broken or ugly in the
    browser at phone size.
 
-Message: one or two sentences on what Riggy can do on the site. It's what he
-reads when golem tells him it's done.
+Message: one or two sentences on what the Architect can do on the site. It's what they
+read when golem tells them it's done.
 
 ## care.quick
 

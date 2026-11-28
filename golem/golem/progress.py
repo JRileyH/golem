@@ -3,7 +3,7 @@ it, build the rest, review, docs.
 
 Golem's shipping steps (push, PR, CI, merge, deploy) belong to the piece of work they ship:
 it's live once its deploy is done, and while they run the piece says what it's waiting on
-("waiting for CI"). Setting up and the closing alert aren't work Riggy asked for: setting up
+("waiting for CI"). Setting up and the closing alert aren't work the Architect asked for: setting up
 shows only while it runs or if it fails (as does bringing a question's checkout up to date),
 and the alert not at all.
 """
@@ -50,7 +50,7 @@ SHIPPING = {"push": "pushing", "pr": "opening a PR", "checks": "waiting for CI",
 
 @dataclass
 class Piece:
-    step: Step  # the work: an agent step, Riggy's turn, or setting up
+    step: Step  # the work: an agent step, the Architect's turn, or setting up
     ship: list[Step] = field(default_factory=list)  # the steps that ship it, in order
     state: str = "todo"  # done | now | waiting | failed | skipped | todo
 

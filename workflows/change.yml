@@ -3,11 +3,11 @@ name: Change
 start: change
 fallback: true
 ingest: >-
-  He's asking for a feature, a fix or a change to be made ("add a quiz mode",
-  "make it more chibi", "the score is broken"), including when he says to just go
-  ahead ("just build it", "you pick"). Golem makes it straight away and tells him
-  when it's live. If he's both asking and requesting ("why is it slow? speed it
-  up"), it's this.
+  The Architect is asking for a feature, a fix or a change to be made ("add a quiz
+  mode", "make it more chibi", "the score is broken"), including when they say to
+  just go ahead ("just build it", "you pick"). Golem makes it straight away and
+  tells them when it's live. If they're both asking and requesting ("why is it
+  slow? speed it up"), it's this.
 md: change.md
 blocks:
   - setup

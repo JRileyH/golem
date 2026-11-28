@@ -8,7 +8,7 @@ A project's job shows as a card: where it is in a line of words, what the runnin
 doing, and its pieces of work as a checklist (progress.py). Each piece opens a sheet: what
 it did (with its runs and transcript), what it's doing (a live tail), or, before it starts,
 when it should and what it will run on, with the changes allowed (control.py). What golem
-is waiting on Riggy for shows as an ask: try the site, pick an option (side by side, a
+is waiting on the Architect for shows as an ask: try the site, pick an option (side by side, a
 button each), or answer. The insights page shows where the time and Claude usage go.
 """
 
@@ -66,8 +66,8 @@ class LaneData:
     state: str  # a few words: "working", "waiting for CI", "waiting for you"…
     live: list[Line]  # the running agent step's latest lines
     notes: list[str]  # the worker's progress notes, latest last
-    skippable: set[int]  # positions of the steps Riggy can skip
-    restorable: set[int]  # and of those whose skip he can undo
+    skippable: set[int]  # positions of the steps the Architect can skip
+    restorable: set[int]  # and of those whose skip the Architect can undo
     position: int | None  # place in the queue, 1 = next to run
     site: str
     repo: str
@@ -85,7 +85,7 @@ class NavProject:
     slug: str
     name: str
     color: int
-    state: str  # "waiting" (needs Riggy), "running" or ""
+    state: str  # "waiting" (needs the Architect), "running" or ""
 
 
 @dataclass
@@ -100,7 +100,7 @@ class SheetData:
     does: str  # what the step does, in a sentence or two
     runs: list[dict]  # its runs, oldest first
     transcripts: dict[int, list[Line]]  # by run id, for finished runs
-    notes: list[str]  # context Riggy gave this step
+    notes: list[str]  # context the Architect gave this step
     configurable: bool
 
 
@@ -311,7 +311,7 @@ def working(lane: LaneData, signed_in: bool, now: datetime) -> str:
 
 
 def ask_card(lane: LaneData, signed_in: bool, back: str, reply: bool) -> str:
-    """What golem is waiting on Riggy for, with what answers it: try the site and say how it
+    """What golem is waiting on the Architect for, with what answers it: try the site and say how it
     is, pick an option, or answer a question. `reply` adds a box to answer in (the project's
     own page has its composer for that)."""
     job, step = lane.job, plan.current(lane.steps)
@@ -723,7 +723,7 @@ def skip_button(job: Job, step: Step, label: str = "Skip", back: str = "") -> st
 
 def options_html(job: Job, shown: list[options.Option], pick: bool, back: str) -> str:
     """Options side by side, each with its pictures (tap one for the whole thing) and, while
-    Riggy's pick is awaited, a button to pick it: the same as replying with its letter."""
+    the Architect's pick is awaited, a button to pick it: the same as replying with its letter."""
     items = []
     for o in shown:
         urls = [option_image(job, name) for name in o.images]
@@ -963,7 +963,7 @@ TOKENS = """
 """
 # Ember, the app icon's gradient, recurs at its angle (135deg, lit from the top-left): --ember
 # itself on golem's own face and the toast, --band (slate warming into it) along the header and
-# down the sidebar, and --rust, brick lit the same way, on the main buttons and what Riggy says.
+# down the sidebar, and --rust, brick lit the same way, on the main buttons and what the Architect says.
 TOKENS += f":root {{ --ember:{brand.gradient(brand.EMBER)}; --ember-ink:{brand.EMBER_INK}; }}\n"
 
 STYLE = TOKENS + """
@@ -1309,12 +1309,12 @@ textarea[rows="1"]::placeholder { white-space:nowrap; overflow:hidden; text-over
 .messages li { display:flex; flex-direction:column; align-items:flex-start; max-width:min(34rem, 88%); }
 .messages li[data-day]::before { content:attr(data-day); align-self:center; margin:.9rem 0 .4rem; font-size:.75rem; font-weight:600;
   color:var(--muted); text-transform:uppercase; letter-spacing:.06em; }
-.messages li.riggy { align-self:flex-end; align-items:flex-end; }
-.messages li[data-day].riggy::before { align-self:flex-end; }
+.messages li.architect { align-self:flex-end; align-items:flex-end; }
+.messages li[data-day].architect::before { align-self:flex-end; }
 .bubble { background:var(--card); padding:.5rem .8rem; overflow-wrap:anywhere; clip-path:polygon(0 0, 100% 0, 100% 100%, 10px 100%, 0 calc(100% - 10px)); }
 .bubble p { margin:0; } .bubble img { display:block; max-width:100%; max-height:22rem; border-radius:1px; margin:.1rem 0 .4rem; }
-.riggy .bubble { background:var(--accent) var(--rust); color:var(--accent-ink); clip-path:polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%); }
-.riggy .bubble a { color:var(--accent-ink); text-decoration:underline; }
+.architect .bubble { background:var(--accent) var(--rust); color:var(--accent-ink); clip-path:polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%); }
+.architect .bubble a { color:var(--accent-ink); text-decoration:underline; }
 .notify .bubble { border-left:4px solid var(--warning); }
 .news .bubble { background:transparent; clip-path:none; border:1px dashed var(--edge); color:var(--muted); font-size:.9em; }
 .messages time { font-size:.7rem; color:var(--muted); margin:.15rem .4rem .35rem; }

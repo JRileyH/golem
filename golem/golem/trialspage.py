@@ -3,7 +3,7 @@
 Each arm shows what it ran in (its mode, and its model for most steps), where it is, its PR and
 CI, what its work came to (its last word), and its numbers: how long it took to be ready (from
 its first step to its pick), how long its agents ran, what it cost at API prices, its tokens,
-runs and fixes. Of each pair, the lower is marked. Signed in, Riggy picks one, or neither, with a
+runs and fixes. Of each pair, the lower is marked. Signed in, the Architect picks one, or neither, with a
 note: the trial's verdict, kept with it. The arms' every step, run and message download as
 compare.py's CSV.
 """
@@ -121,7 +121,7 @@ def _better(mine: float | None, theirs: float | None, show) -> str:
 
 
 def _verdict(trial: Trial, sides: list[Side], signed_in: bool) -> str:
-    """Riggy's pick and note, once made; before, the form to make it (signed in)."""
+    """The Architect's pick and note, once made; before, the form to make it (signed in)."""
     if trial.pick:
         which = f"arm {trial.pick.upper()}" if trial.pick in trials.ARMS else "neither"
         when = escape((trial.decided_at or "")[:16].replace("T", " "))

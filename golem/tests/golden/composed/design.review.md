@@ -15,4 +15,4 @@ What each step since said:
 - guide: (what guide said)
 - apply: (what apply said)
 
-Hold it to: Riggy's request (above); what he picked, with its files in `docs/design/rounds/` (under "Done so far"), and what he said about it; `docs/design.md`.
+Hold it to: the Architect's request (above); what the Architect picked, with its files in `docs/design/rounds/` (under "Done so far"), and what they said about it; `docs/design.md`.

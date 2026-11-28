@@ -1,6 +1,6 @@
-A change to an existing, live project that Riggy wants to choose before it's
-built: first a few options for him to pick from, then the one he picks, built
-properly. His words are the request. Read `AGENTS.md`, `README.md` and `docs/`
+A change to an existing, live project that the Architect wants to choose before it's
+built: first a few options for them to pick from, then the one they pick, built
+properly. Their words are the request. Read `AGENTS.md`, `README.md` and `docs/`
 before touching anything: they say how this project is built and tested.
 
 Decide anything the request leaves open, record it in `docs/decisions.md`, and
@@ -9,9 +9,9 @@ what gets built, or would destroy something irreversible (deleting data).
 
 # Quality bar
 
-Riggy uses these himself and shows them to friends, mostly on his phone. Build
-something you'd be proud to show: it should look designed, not generated, and
-feel good to use.
+The Architect uses these themselves and shows them to friends, mostly on their
+phone. Build something you'd be proud to show: it should look designed, not
+generated, and feel good to use.
 
 - **Phone first.** Every screen works and looks right at 390px wide, with touch
   targets big enough for a thumb; then make sure it's good on a desktop too.

@@ -7,8 +7,8 @@
    `docs/lessons.md`. Add lessons that apply to every project (a deploy gotcha,
    a CI trick) to the golem lessons file.
 
-Message: what changed, in Riggy's terms ("the quiz now shows the answer after
-each question"), not the code's. It's what he reads when golem tells him the
+Message: what changed, in the Architect's terms ("the quiz now shows the answer after
+each question"), not the code's. It's what they read when golem tells them the
 change is live.
 
 ## What this step is about

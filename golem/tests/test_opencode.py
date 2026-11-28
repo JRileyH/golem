@@ -72,7 +72,7 @@ def test_a_run_is_logged_as_claude_codes_so_glance_tail_and_compare_read_it(tmp_
     (call,) = calls  # the verdict was there: no second call
     assert call["argv"] == ["run", "--format", "json", "--auto", "-m", "opencode/mimo-free", "--variant", "high"]
     assert call["prompt"].startswith("build it\n\n## Your verdict") and json.dumps(VERDICT_SCHEMA) in call["prompt"]
-    assert '{"verdict": "done", "message": "One or two sentences for Riggy, plain text", "link": "URL the message is about, if any"}' in call["prompt"]
+    assert '{"verdict": "done", "message": "One or two sentences for the Architect, plain text", "link": "URL the message is about, if any"}' in call["prompt"]
     assert call["config"]["agent"]["build"]["steps"] == 3 and call["config"]["instructions"] == ["CLAUDE.md"]
     assert call["data"] == str(tmp_path / "tmp" / "opencode" / "data") and call["claude"] == "1"
     assert [e["type"] for e in events] == ["system", "assistant", "user", "assistant", "user", "assistant", "assistant", "assistant", "result"]

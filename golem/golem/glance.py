@@ -1,6 +1,6 @@
 """A run at a glance: where its time went and what went wrong, read from its log.
 
-Riggy should be able to tell what a worker is doing, and what's slowing it, without reading its
+The Architect should be able to tell what a worker is doing, and what's slowing it, without reading its
 log: its time in a few buckets (tests, waiting, after its verdict, the rest of its work), what
 it's on now, and a short list of things that shouldn't happen (a tool that isn't installed, a
 command that hit its time limit, a run that went on after its verdict). Worked out once a run

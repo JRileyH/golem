@@ -1,4 +1,4 @@
-"""What Riggy can change from the status page, with the rules that keep a job sound.
+"""What the Architect can change from the status page, with the rules that keep a job sound.
 
 - Skip an upcoming step its workflow marks optional (a review, docs, the MVP check-in,
   picking between options), or undo that while nothing after it has started. The work itself and golem's
@@ -18,7 +18,7 @@
 - Check for a new version of golem, upgrade to it (once the running step is done), and
   turn upgrading automatically on or off (upgrade.py).
 - Turn golem's triage of the reports about itself on or off, and take each fix it proposes
-  to golem (a prompt for Riggy to paste into a session in golem's repo) or turn it down, with
+  to golem (a prompt for the Architect to paste into a session in golem's repo) or turn it down, with
   why (triage.py). Or clear all the reports and triage at once, once they're out of date.
 
 Each change to a project is posted in its conversation, so it stays the record of the job.
@@ -57,7 +57,7 @@ class Control:
         return job, self.store.project(job.slug)
 
     def _project(self, slug: str) -> Project:
-        project = self.store.project(slug) if slug != INTERNAL else None  # golem's own isn't his to change
+        project = self.store.project(slug) if slug != INTERNAL else None  # golem's own isn't the Architect's to change
         if project is None:
             raise ControlError(f"No project called {slug}.")
         return project
@@ -74,7 +74,7 @@ class Control:
         return step
 
     def _block_settings(self, job: Job, step: Step, **changes: object) -> None:
-        """Riggy's settings for a block of the job's workflow still to come: kept with the job, and
+        """The Architect's settings for a block of the job's workflow still to come: kept with the job, and
         given to its step when it's written (engine.advance). None unsets one."""
         vars = plan.vars_of(job)
         mine = {**vars["nodes"].get(step.node_id, {}), **changes}
@@ -185,10 +185,10 @@ class Control:
 
     async def setting(self, slug: str, name: str, value: str) -> str:
         """A project's tag, "" for none; its default mode (modes.py), "" for golem's; how often golem looks for improvements to propose, ""
-        for never; how many proposals may await Riggy before it stops; or how many changes may be
+        for never; how many proposals may await the Architect before it stops; or how many changes may be
         under way at once (turns.py). The page's flash says what changed."""
         project = self._project(slug)
-        if name == "mode":  # what its requests run in unless they ask for another: only Riggy sets it
+        if name == "mode":  # what its requests run in unless they ask for another: only the Architect sets it
             found = modes.load()
             if value and value not in found:
                 raise ControlError(f"There's no mode called {value}.")
@@ -320,13 +320,13 @@ class Control:
         return f"Deleted the {tag.name} tag." + (f" {n} project{'s have' if n != 1 else ' has'} none now." if n else "")
 
     async def decide(self, proposal_id: int, accepted: bool, reason: str) -> str:
-        """Riggy's thumbs up or down on a proposal, with why if he says. Up queues it as a change
+        """The Architect's thumbs up or down on a proposal, with why if they say. Up queues it as a change
         once its project has room for one (one at a time, unless it allows more)."""
         p = self.store.proposal(proposal_id)
         if p is None or p.state != "open":
             raise ControlError("That proposal has been decided already.")
         reason = " ".join(reason.split())[:1000]
-        if p.slug == INTERNAL:  # a fix to golem itself (triage.py): Riggy makes it, so nothing's built
+        if p.slug == INTERNAL:  # a fix to golem itself (triage.py): the Architect makes it, so nothing's built
             if not accepted and not reason:
                 raise ControlError("Say why you're turning it down: golem's triage learns from it.")
             p = self.store.decide_proposal(p.id, accepted, reason)
@@ -348,8 +348,8 @@ class Control:
         return f"Accepted “{p.title}”: it's built once {project.name}'s current job is done."
 
     async def dismiss(self, proposal_id: int) -> str:
-        """Riggy clears a proposal off his list without a thumbs up or down: it stops waiting on
-        him, and workers never see it, so it tells golem nothing and the idea is free to come back."""
+        """The Architect clears a proposal off their list without a thumbs up or down: it stops waiting on
+        them, and workers never see it, so it tells golem nothing and the idea is free to come back."""
         p = self.store.proposal(proposal_id)
         if p is None or p.state != "open":
             raise ControlError("That proposal has been decided already.")
@@ -389,7 +389,7 @@ class Control:
         return "golem keeps the reports about itself, and doesn't triage them."
 
     async def clear_reports(self) -> str:
-        """Riggy wipes the reports about golem and its triage of them (Store.clear_reports), once a
+        """The Architect wipes the reports about golem and its triage of them (Store.clear_reports), once a
         big change to golem has made most of them out of date. Not while a triage is under way:
         it would propose fixes from reports that are gone."""
         if any(j.state in ACTIVE for j in self.store.jobs_from(TRIAGE)):
@@ -410,7 +410,7 @@ class Control:
         return "golem only upgrades when you say."
 
     async def pick_arm(self, trial_id: int, pick: str, note: str = "") -> str:
-        """Riggy's pick of a trial's arm, or neither (trials.py)."""
+        """The Architect's pick of a trial's arm, or neither (trials.py)."""
         trial = self.store.trial(trial_id)
         if trial is None:
             raise ControlError("No such trial.")
@@ -444,7 +444,7 @@ class Control:
 
 
 def _tag_name(name: str) -> str:
-    """A tag's name: a few words of letters and digits, as Riggy typed them."""
+    """A tag's name: a few words of letters and digits, as the Architect typed them."""
     name = " ".join(name.split())
     if not TAG_RE.fullmatch(name):
         raise ControlError("A tag is a word or two: letters, digits and spaces, at most 20 characters.")

@@ -24,7 +24,7 @@ make it deploy through golem (skills/deploy.md), fixing each gap golem's checks 
 3. Run its tests here, and look at it in the browser (skills/browser.md) as far as you
    can without Docker.
 
-Use `blocked` only if a gap can't be fixed without something only Riggy can give (a
+Use `blocked` only if a gap can't be fixed without something only the Architect can give (a
 secret, an account, a decision about what the project is), and say what.
 
-Message: what you changed to bring it in, in Riggy's terms, in a sentence or two.
+Message: what you changed to bring it in, in the Architect's terms, in a sentence or two.

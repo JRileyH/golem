@@ -7,8 +7,8 @@ don't trust earlier reasoning, read the diff and use the app.
 ## plan
 
 You are a fresh pair of eyes on the plan this step is about (below), with only
-`docs/brief.md` for context. Check it against Riggy's request: does it deliver
-what he asked for, is anything important missing, is anything there he didn't
+`docs/brief.md` for context. Check it against the Architect's request: does it deliver
+what they asked for, is anything important missing, is anything there they didn't
 want, is the quality bar specific enough to build against, is each later item
 small enough to build in one go? If you change the plan, note the significant
 changes at the end of it under "Review notes".

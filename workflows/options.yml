@@ -2,11 +2,11 @@ key: options
 name: Options
 start: change
 ingest: >-
-  He wants to see a few alternatives and choose between them before anything is
-  built: "show me three art styles", "I'd like to decide on a new color scheme,
-  give me some options", "mock up a couple of layouts and I'll pick", "what could
-  the logo look like?". Golem then makes options for him to pick from and builds
-  the one he picks.
+  The Architect wants to see a few alternatives and choose between them before
+  anything is built: "show me three art styles", "I'd like to decide on a new
+  color scheme, give me some options", "mock up a couple of layouts and I'll
+  pick", "what could the logo look like?". Golem then makes options for them to
+  pick from and builds the one they pick.
 md: options.md
 blocks:
   - setup

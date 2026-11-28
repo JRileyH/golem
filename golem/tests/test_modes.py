@@ -110,7 +110,7 @@ def test_a_mode_can_run_a_workflow_of_its_own_in_place_of_golems(own):
     asyncio.run(go())
 
 
-def test_what_riggy_set_before_modes_comes_out_as_a_modes_files(golem):
+def test_what_the_architect_set_before_modes_comes_out_as_a_modes_files(golem):
     store = golem.store
     store.db.execute("INSERT INTO defaults (name, model, effort) VALUES ('docs', 'haiku', 'low'), ('spec', 'opus', 'xhigh')")
     store.db.execute(
@@ -118,9 +118,9 @@ def test_what_riggy_set_before_modes_comes_out_as_a_modes_files(golem):
         "('review', 'care.quick', 'Only what would break it.', 'x', 1, '', 's', 'now'), ('docs', 'base', 'golem''s', 'x', 0, '', 's', 'now')"
     )
     out = modes.export(store)
-    assert "# modes/models/riggy.yml" in out and '"docs": {model: haiku, effort: low}' in out
+    assert "# modes/models/architect.yml" in out and '"docs": {model: haiku, effort: low}' in out
     assert '"spec": {model: opus, effort: xhigh}' in out  # golem's own: there anyway, in the whole config
-    assert "# modes/prompts/riggy/stages/review.md\n## care.quick\n\nOnly what would break it." in out and "docs.md" not in out
+    assert "# modes/prompts/architect/stages/review.md\n## care.quick\n\nOnly what would break it." in out and "docs.md" not in out
     store.db.execute("DELETE FROM defaults")
     store.db.execute("DELETE FROM stage_texts")
     assert modes.export(store) == ""
@@ -132,7 +132,7 @@ def test_golems_image_has_the_modes(tmp_path):
     assert set(modes.load(tmp_path / "modes")) == set(modes.load(REPO / "modes"))
 
 
-def test_proposals_and_triage_run_in_their_own_mode_if_riggy_sets_one(golem, careful):
+def test_proposals_and_triage_run_in_their_own_mode_if_the_architect_sets_one(golem, careful):
     from golem import proposals, triage
 
     async def go():

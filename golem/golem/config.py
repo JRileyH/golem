@@ -20,7 +20,7 @@ class Settings:
     state_dir: Path  # SQLite, run logs, lessons.md
     workspace_dir: Path  # a checkout per project, and a worktree per job in .jobs/ (workspace.TREES)
     process_dir: Path  # built-in workflows, skills and prompts, read-only
-    # Signs Riggy in on the web app. No default: it's set in .env or golem won't start.
+    # Signs the Architect in on the web app. No default: it's set in .env or golem won't start.
     web_password: str
     # What a new project gets unless the dictation or a command says otherwise.
     default_model: str = "opus"

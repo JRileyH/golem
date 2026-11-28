@@ -1,6 +1,6 @@
 """Conversations, and a project's settings, phone first.
 
-A conversation is messages oldest first, Riggy's on the right (thread): golem's own (the
+A conversation is messages oldest first, the Architect's on the right (thread): golem's own (the
 inbox, where new ideas are written, with its golem-wide news), a project's history (what was
 said before jobs had their own activity), and each job's activity on its pane
 (projectpage.py). golem's proposals for a project are here too, each to thumbs up or down
@@ -30,7 +30,7 @@ def settings_page(project: Project, lane: LaneData, jobs: list[Job], tags: list[
 
 
 def proposals_card(waiting: list[Proposal], back: str) -> str:
-    """golem's proposals awaiting Riggy, oldest first, each with a thumbs up (build it) or down and room for why."""
+    """golem's proposals awaiting the Architect, oldest first, each with a thumbs up (build it) or down and room for why."""
     if not waiting:
         return ""
     items = "".join(
@@ -50,7 +50,7 @@ def proposals_card(waiting: list[Proposal], back: str) -> str:
 
 
 def _proposal(p: Proposal) -> str:
-    """A proposal's card, to take in at a glance: its kind and size, what it gets him, what changes,
+    """A proposal's card, to take in at a glance: its kind and size, what it gets the Architect, what changes,
     what golem saw and what it costs, with the worker's plan folded away. One from before cards
     has only its body."""
     c = proposals.card(p)
@@ -67,8 +67,8 @@ def _proposal(p: Proposal) -> str:
 
 
 def proposals_settings(project: Project, decided: list[Proposal], modes: list[tuple[str, str]] = ()) -> str:
-    """How often golem looks for improvements to propose, how many may wait on Riggy, the mode they
-    run in (its default mode unless he says), and what he made of the latest."""
+    """How often golem looks for improvements to propose, how many may wait on the Architect, the mode they
+    run in (its default mode unless the Architect says), and what the Architect made of the latest."""
     slug, back = project.slug, f"/p/{project.slug}/settings"
     names = dict(modes)
     own = f"Its default ({names[project.mode]})" if project.mode in names else "Its default mode"
@@ -111,7 +111,7 @@ def proposals_settings(project: Project, decided: list[Proposal], modes: list[tu
 
 
 def thread(said: list[Said], empty: str, earlier: str = "") -> str:
-    """Messages oldest first, Riggy's on the right; the page's script dates them on the viewer's clock.
+    """Messages oldest first, the Architect's on the right; the page's script dates them on the viewer's clock.
     Only the latest are shown; `earlier`, when there are more, is the address that shows more of them."""
     if not said:
         return f"<section class=talk><p class=empty>{escape(empty)}</p></section>"
@@ -130,7 +130,7 @@ def thread(said: list[Said], empty: str, earlier: str = "") -> str:
 
 def settings_html(project: Project, tags: list[str], modes: list[tuple[str, str]] = ()) -> str:
     """How golem works on it, and its tag. Its default mode is the mode its requests run in unless
-    they ask for another: only Riggy sets it."""
+    they ask for another: only the Architect sets it."""
     slug, back = project.slug, f"/p/{project.slug}/settings"
     mode = select_form("mode", project.mode, tuple(k for k, _ in modes), "golem's default", dict(modes), action="setting", slug=slug, back=back) if modes else ""
     return (

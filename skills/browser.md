@@ -40,12 +40,13 @@ dark`), for anything with a dark theme: four screenshots, `-dark` in the names.
 golem-render-doc docs/design/rounds/job-$GOLEM_JOB/round-1/doc.html docs/design/rounds/job-$GOLEM_JOB/round-1/pages
 ```
 
-Renders a design round's doc the way golem shows it to Riggy, in the same
-sandbox, and saves a picture of each `<section class=page>` as `page-01.png`,
-`page-02.png`… It prints each picture's path with the page's heading, the fonts
-that loaded, and anything the doc tried to load or run (golem blocks those, so
-he wouldn't see them either). `--width` sets the page width in CSS pixels (820),
-`--scale` the pixel density (2). How to make the doc: `skills/design.md`.
+Renders a design round's doc the way golem shows it to the Architect, in the
+same sandbox, and saves a picture of each `<section class=page>` as
+`page-01.png`, `page-02.png`… It prints each picture's path with the page's
+heading, the fonts that loaded, and anything the doc tried to load or run (golem
+blocks those, so the Architect wouldn't see them either). `--width` sets the
+page width in CSS pixels (820), `--scale` the pixel density (2). How to make the
+doc: `skills/design.md`.
 
 ## Driving a flow: write a Playwright script
 

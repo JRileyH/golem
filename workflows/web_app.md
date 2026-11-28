@@ -1,18 +1,18 @@
 A new project: a spec, a skeleton deployed to prove hosting, an MVP
-that Riggy tries, a design pass he picks the look in, the rest of the spec, a
+that the Architect tries, a design pass they pick the look in, the rest of the spec, a
 review with fresh eyes, and docs.
 
-Riggy is the product manager, not a reviewer of details. Decide names,
+The Architect is the product manager, not a reviewer of details. Decide names,
 libraries, layouts and similar yourself and record the choice in
-`docs/decisions.md` (one line each: decision, why). The look is his to pick: until
+`docs/decisions.md` (one line each: decision, why). The look is theirs to pick: until
 the design pass after the MVP, keep it simple and tidy; from then on, anything
 visible follows `docs/design.md`.
 
 # Quality bar
 
-Riggy uses these himself and shows them to friends, mostly on his phone. Build
-something you'd be proud to show: it should look designed, not generated, and
-feel good to use.
+The Architect uses these themselves and shows them to friends, mostly on their
+phone. Build something you'd be proud to show: it should look designed, not
+generated, and feel good to use.
 
 - **Phone first.** Every screen works and looks right at 390px wide, with touch
   targets big enough for a thumb; then make sure it's good on a desktop too.

@@ -1,7 +1,7 @@
 """Keeping golem itself up to date, from the web app (the deployer's upgrade.py does the work).
 
 Every CHECK_EVERY golem asks the deployer what's running and what GitHub's `main` has, and
-keeps the answer for the Settings tab (marked while golem is behind). Riggy presses
+keeps the answer for the Settings tab (marked while golem is behind). The Architect presses
 "Upgrade now", or turns on upgrading automatically (when golem is behind and has no work
 queued or running). Either way the upgrade waits for the running steps to finish, so no
 agent's work is thrown away, and no new step starts meanwhile. The deployer then
@@ -10,7 +10,7 @@ back if the new one won't build or come up healthy. golem says how it went in it
 conversation once it's back (or, if nothing about golem itself changed, when it's done).
 
 An automatic upgrade never retries a commit that failed or was rolled back: that waits for
-a newer one, or for Riggy.
+a newer one, or for the Architect.
 """
 
 from __future__ import annotations
@@ -79,7 +79,7 @@ class Upgrades:
     # --- asking the deployer -----------------------------------------------------
 
     async def check(self, fetch: bool = True) -> dict | None:
-        """Ask what's running and what's new; tell Riggy how an upgrade went; start an automatic one."""
+        """Ask what's running and what's new; tell the Architect how an upgrade went; start an automatic one."""
         try:
             v = await self.deployer.version(fetch)
         except DeployerError as e:
@@ -117,7 +117,7 @@ class Upgrades:
                 await self.chat.send(STATUS, "The upgrade never finished or came back, so work carries on. Check the box: docker compose logs deployer.")
 
     def request(self) -> str:
-        """Riggy pressed "Upgrade now": it starts at the next step boundary."""
+        """The Architect pressed "Upgrade now": it starts at the next step boundary."""
         v = self.version()
         if v is None:
             return "golem hasn't checked for a new version yet: check first."

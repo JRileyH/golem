@@ -1,5 +1,5 @@
-1. If Riggy asked for changes (under "Riggy's feedback"), make those first,
-   ahead of the rest of the plan. Update the plan if his feedback changed it.
+1. If the Architect asked for changes (under "The Architect's feedback"), make those first,
+   ahead of the rest of the plan. Update the plan if their feedback changed it.
 2. Build out the rest of the plan: the spec's "after the MVP" list that's worth
    doing, with tests for core paths.
 3. Polish: go through every screen in the browser at phone size and fix rough
@@ -13,4 +13,4 @@ fix what looks wrong or feels clumsy.
 
 ## What this step is about
 
-Riggy tried it, and his reply is under "Riggy's feedback": what he asked for comes first.
+The Architect tried it, and their reply is under "The Architect's feedback": what they asked for comes first.

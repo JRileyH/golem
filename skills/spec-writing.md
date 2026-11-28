@@ -1,6 +1,6 @@
 # Writing a spec
 
-A spec is for the next worker (who has none of your context) and for Riggy, who
+A spec is for the next worker (who has none of your context) and for the Architect, who
 reads it on a phone. Keep it short: one screen is ideal, two is the limit.
 
 ```markdown

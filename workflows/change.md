@@ -1,7 +1,7 @@
 A change to an existing, live project: a feature, a fix, or "I don't like how X
-works, make it do Y". Riggy asked for it in the project's conversation; his words are the
-request. Read `AGENTS.md`, `README.md` and `docs/` before touching code: they say
-how this project is built and tested.
+works, make it do Y". The Architect asked for it in the project's conversation;
+their words are the request. Read `AGENTS.md`, `README.md` and `docs/` before
+touching code: they say how this project is built and tested.
 
 Decide anything the request leaves open, record it in `docs/decisions.md`, and
 carry on. Use `blocked` only if the request is ambiguous in a way that changes
@@ -9,9 +9,9 @@ what gets built, or would destroy something irreversible (deleting data).
 
 # Quality bar
 
-Riggy uses these himself and shows them to friends, mostly on his phone. Build
-something you'd be proud to show: it should look designed, not generated, and
-feel good to use.
+The Architect uses these themselves and shows them to friends, mostly on their
+phone. Build something you'd be proud to show: it should look designed, not
+generated, and feel good to use.
 
 - **Phone first.** Every screen works and looks right at 390px wide, with touch
   targets big enough for a thumb; then make sure it's good on a desktop too.

@@ -1,12 +1,12 @@
 """The web app at golem.<base domain>, and the health check.
 
-Three tabs: Now, every job and what needs Riggy (now.py); Projects, a card each, each opening
+Three tabs: Now, every job and what needs the Architect (now.py); Projects, a card each, each opening
 its page of jobs beside the one being looked at (projectpage.py); and Settings (home.py), with
 golem's modes (modes.py). Anyone can look at what's under way: each project's
-jobs, each job's route and steps, each step's details (with the pictures of any options Riggy is
+jobs, each job's route and steps, each step's details (with the pictures of any options the Architect is
 picking from), and where the time and usage go (insights.py).
 
-Signed in with GOLEM_WEB_PASSWORD, it's how Riggy works with golem: asking for something on a
+Signed in with GOLEM_WEB_PASSWORD, it's how the Architect works with golem: asking for something on a
 project's page (always a job of its own: bot.ask), replying to what a job asks and adding
 notes, and the web app's own controls (control.py): skipping optional steps, reordering the
 queue, pausing, stopping, a step's own model and effort, and modes (a request's, a project's
@@ -15,7 +15,7 @@ conversation still takes new ideas (`/say`, bot.py), until the New project form.
 
 The sign-in cookie is an expiry signed with a key made from a random secret in the
 database and the password, so changing the password signs everyone out. It lasts 90
-days on a device Riggy says to keep, 24 hours otherwise. It's HttpOnly and SameSite=Lax
+days on a device the Architect says to keep, 24 hours otherwise. It's HttpOnly and SameSite=Lax
 (so a notification's link opens signed in), and changes must come from this site's own
 pages (Origin check).
 """
@@ -57,11 +57,11 @@ if TYPE_CHECKING:
 
 COOKIE = "golem_token"
 TOKEN_SECONDS = 24 * 3600
-KEEP_SECONDS = 90 * 24 * 3600  # on a device Riggy keeps signed in: his phone's home-screen app
+KEEP_SECONDS = 90 * 24 * 3600  # on a device the Architect keeps signed in: their phone's home-screen app
 MAX_FAILURES = 10  # wrong passwords in FAILURE_WINDOW before sign-in is refused for a while
 FAILURE_WINDOW = 15 * 60
 SHOWN = 40  # a conversation's latest messages on its page; "Show earlier messages" adds as many again
-# A design doc is a worker's HTML on golem's own site, where Riggy is signed in. In a sandbox its
+# A design doc is a worker's HTML on golem's own site, where the Architect is signed in. In a sandbox its
 # origin is no one's (a request from it says Origin: null, which _same_site refuses), and it can
 # run nothing and load nothing but what's in the file. golem-render-doc renders it the same way.
 DOC_POLICY = (
@@ -121,7 +121,7 @@ def create_app(
         return auth.valid(request.cookies.get(COOKIE))
 
     def visible_project(slug: str) -> Project | None:
-        """One of Riggy's projects by slug; never golem's own (INTERNAL), which has no pages."""
+        """One of the Architect's projects by slug; never golem's own (INTERNAL), which has no pages."""
         return store.project(slug) if slug != INTERNAL else None
 
     def colors() -> dict[str, int]:
@@ -249,7 +249,7 @@ def create_app(
         out = []
         for p in sorted(store.projects(), key=lambda p: p.name.lower()):
             job = store.active_job(p.slug)
-            if p.parallel_jobs > 1:  # several changes: one waiting on Riggy shows first, then one working
+            if p.parallel_jobs > 1:  # several changes: one waiting on the Architect shows first, then one working
                 changes = store.change_jobs(p.slug, arms=True)
                 job = next((j for j in changes if j.state == "waiting"), None) or next((j for j in changes if j.state == "running"), job)
             state = job.state if job and job.state in ("waiting", "running") and not p.paused else ""
@@ -302,7 +302,7 @@ def create_app(
         return now_page.News(conditions, store.messages(STATUS, limit=5))
 
     async def index(request: Request) -> Response:
-        """Now: every job golem has, what needs Riggy first."""
+        """Now: every job golem has, what needs the Architect first."""
         signed = signed_in(request)
         now = datetime.now(UTC)
         active, finished = job_lanes(signed, now)
@@ -403,7 +403,7 @@ def create_app(
         return respond(request, "Trials", trialspage.index(rows, signed), signed, here="trials", up=("/settings", "Settings"))
 
     async def trial_page(request: Request) -> Response:
-        """A trial's arms side by side, and Riggy's pick (trialspage.py)."""
+        """A trial's arms side by side, and the Architect's pick (trialspage.py)."""
         trial = store.trial(request.path_params["trial_id"])
         if trial is None:
             return HTMLResponse("No such trial.", 404)
@@ -455,7 +455,7 @@ def create_app(
         )
 
     async def fix_page(request: Request) -> Response:
-        """A fix to golem Riggy took from its triage: the prompt for a Claude Code session in golem's repo."""
+        """A fix to golem the Architect took from its triage: the prompt for a Claude Code session in golem's repo."""
         p = store.proposal(request.path_params["proposal_id"])
         if p is None or p.slug != INTERNAL:
             return HTMLResponse("No such proposal.", 404)
@@ -651,7 +651,7 @@ def create_app(
         return new_page(request)
 
     async def new_create(request: Request) -> Response:
-        """The New project form: a project as Riggy named it, and its first job (bot.new_project)."""
+        """The New project form: a project as the Architect named it, and its first job (bot.new_project)."""
         form = await _form(request)
         if not signed_in(request) or not _same_site(request):
             return _back({"back": "/new"}, "Sign in first.")

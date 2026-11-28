@@ -31,7 +31,7 @@ CODE = {
     "setup": ("next",), "vet": ("next",), "refresh": ("next",), "push": ("next",),
     "pr": ("next",), "checks": ("pass", "fail"), "merge": ("next",), "deploy": ("pass", "fail"),
     "answer": ("next",), "proposals": ("next",), "test": ("pass", "fail"),
-    "pick": ("end", "ship"),  # a trial's arm waiting for Riggy's pick (trials.py): only golem puts one in
+    "pick": ("end", "ship"),  # a trial's arm waiting for the Architect's pick (trials.py): only golem puts one in
 }  # fmt: skip
 GOLEMS = ("pick",)  # golem's own blocks that only golem puts in a job's copy: no workflow file can
 # Golem's own blocks that ship: one change at a time per project goes from push to deploy (turns.py).
@@ -42,13 +42,13 @@ NEXT = "next"  # the one output of a block that doesn't choose
 # Agent blocks with a contract return more than a verdict, and some route by it.
 CONTRACTS = {"options": ("done",), "design": ("directions", "nothing"), "propose": ("done",)}
 TYPES = ("start", "end", "input", "output", "agent", "counter", "condition", "checkin", "choose", "container", *CODE)
-# Blocks Riggy may skip from the status page; they then leave by `skip_to` (their first output unless set).
+# Blocks the Architect may skip from the status page; they then leave by `skip_to` (their first output unless set).
 SKIPPABLE = ("agent", "checkin", "choose")
 OPERATORS = {">": operator.gt, ">=": operator.ge, "<": operator.lt, "<=": operator.le, "==": operator.eq, "!=": operator.ne}
 TURNS = ("build", "ship", "none")
-RESERVED = ("blocked",)  # an agent's verdict that isn't a way out: it asks Riggy and carries on
+RESERVED = ("blocked",)  # an agent's verdict that isn't a way out: it asks the Architect and carries on
 INLINE_LIMIT = 200  # counters and conditions passed in one go before golem calls it a loop
-GUARD_VISITS = 8  # visits to one block before a job stops and asks Riggy whether to go on
+GUARD_VISITS = 8  # visits to one block before a job stops and asks the Architect whether to go on
 GUARD_RUNS = 40  # agent runs in one job before the same
 
 
@@ -216,7 +216,7 @@ def flatten(root: Sub, start: str, resolve: Resolver, outputs_ok: bool = False) 
 
 
 def blank_vars() -> dict:
-    """What a job keeps besides its trace: its counters, Riggy's settings for blocks that haven't
+    """What a job keeps besides its trace: its counters, the Architect's settings for blocks that haven't
     run yet, what the last block found for the next agent (`context`), and the loop guard."""
     return {"counters": {}, "nodes": {}, "context": "", "guard": {"rounds": 0, "hit": ""}}
 
@@ -309,7 +309,7 @@ class Advanced:
 def advance(snap: dict, vars: dict, trace: list[Step], node_id: str | None, port: str | None, job_id: int = 0,
             guard: tuple[int, int] = (GUARD_VISITS, GUARD_RUNS)) -> Advanced:  # fmt: skip
     """Walk on from block `node_id` by its output `port` (from the start, with None): through
-    counters, conditions and blocks Riggy skipped, to the next block to do, or the end."""
+    counters, conditions and blocks the Architect skipped, to the next block to do, or the end."""
     vars = copy.deepcopy(vars)
     trace = list(trace)
     rows: list[Step] = []
@@ -366,7 +366,7 @@ SKIPPED = "Skipped from the status page."  # control.SKIPPED's words, for a bloc
 
 def predict(snap: dict, vars: dict, trace: list[Step], node_id: str | None) -> list[str]:
     """The blocks likely to come after `node_id` (from the start, with None), in order: each
-    block's first output (its `skip_to`, if Riggy skipped it), conditions as they'd be now.
+    block's first output (its `skip_to`, if the Architect skipped it), conditions as they'd be now.
     Stops at the end or a block already predicted: loops show once."""
     seen: set[str] = set()
     path: list[str] = []
@@ -393,7 +393,7 @@ def predict(snap: dict, vars: dict, trace: list[Step], node_id: str | None) -> l
 
 
 def _first(snap: dict, vars: dict, node_id: str) -> str | None:
-    """Where a block usually goes: its first output, or `skip_to` if Riggy skipped it."""
+    """Where a block usually goes: its first output, or `skip_to` if the Architect skipped it."""
     node = snap["nodes"][node_id]
     outs = ports(node)
     if not outs:

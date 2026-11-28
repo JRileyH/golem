@@ -64,7 +64,7 @@ def test_github_is_checked_first_and_a_blocked_repo_makes_nothing(golem):
     run(go())
 
 
-def test_an_adopted_repo_becomes_a_project_with_his_words_and_picks(golem, careful):
+def test_an_adopted_repo_becomes_a_project_with_the_architects_words_and_picks(golem, careful):
     async def go():
         said = await adopt(golem, "cards for my table", mode=careful, tag="Game")
         assert said == "Adopting Mimic: first golem checks it over."
@@ -76,7 +76,7 @@ def test_an_adopted_repo_becomes_a_project_with_his_words_and_picks(golem, caref
         assert [m.text for m in golem.store.job_messages(job.id)] == ["cards for my table"]
         [triage] = golem.harness.calls
         assert (triage.model, triage.label) == ("haiku", "adopt") and "Tabletop data in, visual outputs out." in triage.prompt
-        assert "What he said the repo is" in triage.prompt and "!adopt" not in triage.prompt
+        assert "What the Architect said the repo is" in triage.prompt and "!adopt" not in triage.prompt
 
         await golem.control.setting("mimic", "mode", "")  # not started yet: it takes the project's change too
         assert (golem.store.job(job.id).workflow, golem.store.job(job.id).mode) == ("adopt", "")
@@ -86,7 +86,7 @@ def test_an_adopted_repo_becomes_a_project_with_his_words_and_picks(golem, caref
     run(go())
 
 
-def test_without_his_words_the_brief_comes_from_the_repo(golem):
+def test_without_the_architects_words_the_brief_comes_from_the_repo(golem):
     async def go():
         await adopt(golem, name="Mimic Cards")
         job = golem.store.active_job("mimic")
@@ -151,9 +151,9 @@ def test_gaps_go_to_a_worker_and_ship_like_any_change(golem):
         assert golem.deployer.validated == []  # no deploy/compose.yml to ask about
 
         survey, work = golem.harness.calls[1], golem.harness.calls[-1]
-        # What he said goes to the survey: something he's said he gives it himself isn't a need.
-        assert "What Riggy said when he asked golem to adopt it:\n\n> cards for my table\n" in survey.prompt
-        assert '"Riggy makes the API key on the box" is his choice' in " ".join(survey.prompt.split())
+        # What the Architect said goes to the survey: something they've said they give it themselves isn't a need.
+        assert "What the Architect said when they asked golem to adopt it:\n\n> cards for my table\n" in survey.prompt
+        assert '"The Architect makes the API key on the box" is their choice' in " ".join(survey.prompt.split())
         assert "# Your step: adopt" in work.prompt and "Job: adopting a repo golem didn't make" in work.prompt
         found = work.prompt.split("## What golem's checks found\n\n", 1)[1]
         assert found.startswith("- build workflow: There's no GitHub Actions workflow")
@@ -163,7 +163,7 @@ def test_gaps_go_to_a_worker_and_ship_like_any_change(golem):
 
         brief = (golem.workspace.tree_path(job.id) / "docs" / "brief.md").read_text()  # on the job's branch, in its tree
         assert brief.startswith("# Mimic\n\nPrintable cards for a D&D table.\n\n## Where it came from\n\nAdopted by golem on ")
-        assert brief.endswith("Riggy said:\n\n> cards for my table\n")
+        assert brief.endswith("The Architect said:\n\n> cards for my table\n")
         assert "open PR #1: Mimic: adopt" in golem.workspace.actions
         assert golem.chat.texts("mimic")[-1] == "Done: It deploys through golem now.\nhttps://mimic.unlaunched.dev/"
         assert golem.workspace.closed == []  # its PR closed the issue

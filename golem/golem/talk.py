@@ -1,9 +1,9 @@
-"""The conversation: everything Riggy and golem say to each other, kept in one place.
+"""The conversation: everything the Architect and golem say to each other, kept in one place.
 
 Each message is recorded by channel: a project's slug (and its job and step, for each job's
 activity), or "status" for golem-wide news ("inbox" was golem's own conversation, before the
-New project form). The web app shows them, and the ones that want Riggy's attention (a
-question, a check-in, "done") are pushed to his devices (push.py).
+New project form). The web app shows them, and the ones that want the Architect's attention (a
+question, a check-in, "done") are pushed to their devices (push.py).
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from .store import Said, Store
 log = logging.getLogger(__name__)
 
 INBOX, STATUS = "inbox", "status"
-# Called with each message that wants Riggy's attention.
+# Called with each message that wants the Architect's attention.
 Notify = Callable[[Said], Awaitable[None]]
 
 
@@ -27,11 +27,11 @@ class Talk:
         self.notify = notify
 
     async def heard(self, channel: str, text: str, job: int | None = None, step: int | None = None) -> Said:
-        """Something Riggy said: to a job (a reply, a note) if `job`."""
-        return self.store.add_message(channel, "riggy", text, job_id=job, step_id=step)
+        """Something the Architect said: to a job (a reply, a note) if `job`."""
+        return self.store.add_message(channel, "architect", text, job_id=job, step_id=step)
 
     async def send(self, channel: str, text: str, notice: bool = False, job: int | None = None, step: int | None = None) -> Said:
-        """Not a notice, it wants Riggy's attention (it's pushed); a notice is news he can read later.
+        """Not a notice, it wants the Architect's attention (it's pushed); a notice is news they can read later.
         About a job (`job`, and the step it's about, `step`), it's that job's activity."""
         return await self._record(self.store.add_message(channel, "golem", text, notify=not notice, job_id=job, step_id=step))
 

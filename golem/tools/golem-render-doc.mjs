@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // golem-render-doc <doc.html> <out-dir> [--width 820] [--scale 2]: renders a design doc the way
-// golem serves it to Riggy (in the same sandbox, web.DOC_POLICY), and saves a picture of each
+// golem serves it to the Architect (in the same sandbox, web.DOC_POLICY), and saves a picture of each
 // `section.page` as page-01.png, page-02.png… Prints the fonts that loaded and every problem:
 // anything the doc tries to load or run, a font that failed. Exits 1 if there were any.
 // For workers making a design round (skills/design.md).

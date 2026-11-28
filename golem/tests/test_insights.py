@@ -75,7 +75,7 @@ def test_estimates_and_the_forecast(golem):
     b_steps = steps_of(store, b, ("agent", "spec"), ("alert", "alert"))
     now = T0 + timedelta(minutes=110)
     etas = insights.forecast([(store.job(a.id), store.steps(a.id)), (b, b_steps)], known, now)
-    # spec has 20 of its usual 30 minutes left, then CI; at the check-in A waits for Riggy and B goes.
+    # spec has 20 of its usual 30 minutes left, then CI; at the check-in A waits for the Architect and B goes.
     assert {p: (e.start - now, e.end - now) for p, e in etas[a.id].items()} == {
         1: (timedelta(0), timedelta(minutes=20)),
         2: (timedelta(minutes=20), timedelta(minutes=26)),
@@ -108,7 +108,7 @@ def test_a_pick_between_options_waits_like_a_check_in(golem):
     job = store.add_job("trees", "change", "show me logos", "options")
     made, choose, change = steps_of(store, job, ("agent", "options"), ("choose", "choose"), ("agent", "change"))
     etas = insights.forecast([(job, [made, choose, change])], {}, T0)
-    assert list(etas[job.id]) == [1, 2] and etas[job.id][2].start == etas[job.id][2].end  # then it's up to Riggy
+    assert list(etas[job.id]) == [1, 2] and etas[job.id][2].start == etas[job.id][2].end  # then it's up to the Architect
     store.update_step(made.id, state="done", started_at=at(0), ended_at=at(10))
     store.update_step(choose.id, state="done", started_at=at(10), ended_at=at(70))
     r = insights.report(store)

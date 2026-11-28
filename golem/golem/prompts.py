@@ -83,7 +83,7 @@ class Prompts:
 
     def question(self, project: Project, job: Job, intro: str, instructions: str, step: Step, branch: str, busy: bool,
                  jobs: list[str], said: list[str], feedback: list[str]) -> str:  # fmt: skip
-        """A question's step: what the project is, what's happened lately, and what he asked."""
+        """A question's step: what the project is, what's happened lately, and what the Architect asked."""
         s = self.settings
         more = "\n\n".join(feedback)
         return self.render(
@@ -96,7 +96,7 @@ class Prompts:
             branch=branch,
             where=" (a job is under way: this is its work so far, not yet live)" if busy else " (what's live)",
             request=job.request,
-            feedback=f"He added:\n\n{format_feedback(feedback)}" if more else "",
+            feedback=f"They added:\n\n{format_feedback(feedback)}" if more else "",
             jobs="\n".join(jobs) or "(none yet)",
             said="\n".join(said) or "(nothing yet)",
             step=step.name,
@@ -109,7 +109,7 @@ class Prompts:
     def proposals(self, project: Project, job: Job, intro: str, instructions: str, step: Step, branch: str, lens: Lens,
                   jobs: list[str], said: list[str], earlier: list[Proposal]) -> str:  # fmt: skip
         """A proposals job's step: the project, what's happened lately, the lens to look through,
-        and every earlier proposal with what Riggy made of it."""
+        and every earlier proposal with what the Architect made of it."""
         s = self.settings
         return self.render(
             "proposals",
@@ -134,7 +134,7 @@ class Prompts:
 
     def survey(self, project: Project, branch: str, said: str) -> str:
         """The survey an adoption's check runs (adopt.py): build and test it here, and say what it
-        needs that golem can't give. `said`: what Riggy said the repo is."""
+        needs that golem can't give. `said`: what the Architect said the repo is."""
         s = self.settings
         return self.render(
             "survey",
@@ -153,7 +153,7 @@ class Prompts:
                most: int) -> str:  # fmt: skip
         """golem's triage of the reports about itself (triage.py): the new reports, where golem's
         source, process files and job logs are, and every earlier proposal for golem with what
-        Riggy made of it."""
+        the Architect made of it."""
         s = self.settings
         return self.render(
             "triage",

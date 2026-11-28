@@ -1,6 +1,6 @@
 """Now: everything golem is doing, across projects, a job at a time.
 
-What needs Riggy first (a job waiting on him, answered right there; golem's proposals, thumbed
+What needs the Architect first (a job waiting on them, answered right there; golem's proposals, thumbed
 right there), then what's running, what's up next, and what finished lately. Each job is drawn
 by its route through its workflow (route.py). golem's own news, what's true right now (out of
 usage, paused, upgrading), sits on top.

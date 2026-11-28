@@ -2,7 +2,7 @@
 
 How golem works through each kind of request: a list of blocks from Start to End, each
 block's first output going to the next, with a few jumps where something can fail or
-Riggy picks. These files are golem's: baked read-only into the golem image and read by
+the Architect picks. These files are golem's: baked read-only into the golem image and read by
 `golem/golem/workflows.py`. To change how golem works, change them here (with the tests
 in `golem/tests/test_workflows.py`) and upgrade. A job runs a copy of its workflow taken
 when it starts, so an upgrade never changes work under way, and keeps the copy as its
@@ -24,7 +24,7 @@ another workflow in place of one of these.
 - **What it's for** (`ingest`): a request left on Auto is read for which of the
   workflows for a project's page it's for, by these. One of each start type is the
   `fallback`, for when golem can't tell, and the one the New project form picks.
-  Riggy can pick one himself in the Ask box, or on the form.
+  The Architect can pick one themselves in the Ask box, or on the form.
 
 ## Blocks
 
@@ -36,7 +36,7 @@ the usual way on.
   mini-spec), Build (what it's about, a skeleton, the first version, the rest of the
   plan, or everything in one pass), Review (fixes what it finds, or reports `pass` or
   `fail`, its findings going on to the next block), Docs (says what changed, or what
-  Riggy can do now), Design (directions to pick from, the guide, or a restyle), Fix
+  the Architect can do now), Design (directions to pick from, the guide, or a restyle), Fix
   (what failed, or an adopted repo's gaps), Look (answers, or proposes) and Options.
   Plan, Build, Review and Docs have a care setting (quick, usual, thorough). Each can
   add instructions of its own (`extra`), and say which earlier block it's about
@@ -44,17 +44,18 @@ the usual way on.
   is about the work since the last of its stage, else since the job last shipped, else
   the whole job (right after a Review, that review's fixes; after only planning, the
   plan), and a Review holds it to the request and what earlier blocks made; a Build is
-  about his reply to a check-in that sends it there, else Riggy's pick, his reply, the
-  plan, or else the request. The text for each stage, setting and care is in
+  about the Architect's reply to a check-in that sends it there, else their pick, their
+  reply, the plan, or else the request. The text for each stage, setting and care is in
   `stages/<stage>.md` (golem's own: a mode's prompt set can change any part), and a job
   keeps the text it started with. Contracts: Options and a Design round make things
   for a choose block to show (a design round finding nothing to design leaves by
   `nothing`); Look's `propose` makes proposals.
 - **Test** (`do: test`) runs the project's `bin/test`: `pass` on exit 0, else `fail`
   with what it printed.
-- **Ask Riggy** (`checkin`): posts a message and waits; his reply goes to `reply_to`
-  (or the next agent). With several outputs, a cheap call reads which he means.
-- **Riggy picks** (`choose`): shows the options the maker before it made; `more`
+- **Ask the Architect** (`checkin`): posts a message and waits; their reply goes to
+  `reply_to` (or the next agent). With several outputs, a cheap call reads which the
+  Architect means.
+- **Architect picks** (`choose`): shows the options the maker before it made; `more`
   goes back for another round.
 - **Counter** and **Condition**: a count kept for the job (each container's its own),
   and true or false from counts or a block's visits. Ship's fix loop is the one that
@@ -62,13 +63,13 @@ the usual way on.
 - **Golem's own** (a bare name, or `do:`): setup, vet, refresh, push, pr, checks, merge,
   deploy, answer, proposals. `checks` and `deploy` pass or fail (the failure goes on
   to the next agent). A trial's arm also gets a `pick` before End, where it waits for
-  Riggy's pick (`golem/golem/trials.py`); only golem puts one in, never a workflow file.
+  the Architect's pick (`golem/golem/trials.py`); only golem puts one in, never a workflow file.
 - **Container** (`use:`): a whole sub-workflow as one block, its outputs the
   sub-workflow's Output blocks. One can't contain itself.
-- **End** tells Riggy it's done; a sub-workflow ends at its **Outputs** instead.
+- **End** tells the Architect it's done; a sub-workflow ends at its **Outputs** instead.
 
 Agent blocks with instructions of their own (not a stage) are for workflows golem builds
-in code, like triage's (`golem/golem/triage.py`). A loop guard asks Riggy before a job
+in code, like triage's (`golem/golem/triage.py`). A loop guard asks the Architect before a job
 goes round too often.
 
 Golem's guarantees for each start type (a job that changes a project starts with setup;
@@ -91,7 +92,7 @@ usuals; `stages/<stage>.md` their text, a `## <part>` per part.
   first, a design pass.
 - `question.yml`, `proposals.yml`, `adopt.yml`.
 - `ship.yml`: push, PR, CI, merge and deploy, with the fix loop inside (a hint asked of
-  Riggy after four fixes). `design_round.yml`: a design round and his pick.
+  the Architect after four fixes). `design_round.yml`: a design round and their pick.
 
 `golem/tests/golden/composed/` is what each block is told, so a change to it shows as a
 diff (`just compose-builtins`).

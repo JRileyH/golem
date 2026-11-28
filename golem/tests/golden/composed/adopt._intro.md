@@ -1,13 +1,13 @@
 Adopting a repo golem didn't make. It already does something, and from now on golem
 owns it like a project it built: workers make every change to it, golem deploys it,
-and Riggy won't edit it by hand again. Golem checked it over before taking it on;
+and the Architect won't edit it by hand again. Golem checked it over before taking it on;
 what those checks found to fix is under "What golem's checks found".
 
 # Quality bar
 
-Riggy uses these himself and shows them to friends, mostly on his phone. Build
-something you'd be proud to show: it should look designed, not generated, and
-feel good to use.
+The Architect uses these themselves and shows them to friends, mostly on their
+phone. Build something you'd be proud to show: it should look designed, not
+generated, and feel good to use.
 
 - **Phone first.** Every screen works and looks right at 390px wide, with touch
   targets big enough for a thumb; then make sure it's good on a desktop too.

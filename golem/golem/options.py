@@ -1,11 +1,11 @@
-"""Options rounds: Riggy sees a few takes on something and picks one before it's built.
+"""Options rounds: the Architect sees a few takes on something and picks one before it's built.
 
 A request on a project's page that asks to see options ("I want a new art style, show me
 three that are more chibi") starts a job on the Options workflow instead of the Change
 one; so does picking the Options workflow. Its `options` step mocks each option up for real (screenshots,
 and the files behind them, in docs/options/ on the job's branch) and returns them with
 its verdict. The `choose` step, golem's own, posts them in the project's conversation as A, B,
-C… with their pictures and waits for his reply. His pick, with where its files are, goes
+C… with their pictures and waits for the Architect's reply. Their pick, with where its files are, goes
 to the next step, which builds it. Asking for other options instead runs another round.
 
 Whether a message wants options (prompts/request.md) and what a reply to them says
@@ -140,8 +140,8 @@ class Option:
 
 @dataclass
 class Reply:
-    more: bool  # he wants other options instead
-    picked: list[str]  # the letters he chose, in his order; none leaves it to the worker
+    more: bool  # the Architect wants other options instead
+    picked: list[str]  # the letters the Architect chose, in their order; none leaves it to the worker
 
 
 @dataclass
@@ -244,7 +244,7 @@ def design_of(step: Step | None) -> Design | None:
 
 
 def makes(step: Step) -> bool:
-    """Whether a step makes options for Riggy to pick from: an options or design block's (its
+    """Whether a step makes options for the Architect to pick from: an options or design block's (its
     contract, engine.CONTRACTS), known once it's run by what it made, or by golem's names for them."""
     return step.kind == "agent" and (step.name in MAKERS or bool(step.options) or bool(step.design))
 
@@ -285,8 +285,8 @@ def picked(reply: Reply, found: list[Option], said: str) -> str:
 
 
 def again(reply: Reply, found: list[Option], said: str, design: bool) -> str:
-    """What the pick step says when he wants another round: what he said, and what he settled
-    on if he did ("B, but more icons"), for the next round's step."""
+    """What the pick step says when the Architect wants another round: what they said, and what
+    they settled on if they did ("B, but more icons"), for the next round's step."""
     quote = f"“{_first_line(said)}”"
     chosen = [o for letter in reply.picked for o in found if o.letter == letter]
     if chosen:
@@ -301,7 +301,7 @@ def _first_line(text: str, limit: int = 200) -> str:
     return line if len(line) <= limit else line[: limit - 1] + "…"
 
 
-# --- reading Riggy --------------------------------------------------------------------
+# --- reading the Architect --------------------------------------------------------------------
 
 
 def asks_for_options(text: str) -> bool:
@@ -329,13 +329,13 @@ class Request:
     """What a request on a project's page asks for, and the title of the job it starts."""
 
     workflow: str  # the workflow it's for, by key
-    title: str  # "" without a model: plan.title falls back to his words
+    title: str  # "" without a model: plan.title falls back to the Architect's words
 
 
 @dataclass(frozen=True)
 class Kind:
     """A workflow a project's message can be for: its key, whether it only looks (a question:
-    builds nothing), and what it's for in Riggy's words."""
+    builds nothing), and what it's for in the Architect's words."""
 
     key: str
     looks: bool
@@ -367,8 +367,8 @@ async def read_request(harness: Harness, settings: Settings, text: str, kinds: l
 
 
 async def read_reply(harness: Harness, settings: Settings, text: str, found: list[Option], questions: list[str] = ()) -> Reply:
-    """What Riggy's reply to some options says: a pick, or a wish for other options (another
-    round). A design round's `questions` are what else it asked: his answers ride along."""
+    """What the Architect's reply to some options says: a pick, or a wish for other options (another
+    round). A design round's `questions` are what else it asked: the Architect's answers ride along."""
     letters = [o.letter for o in found]
     if settings.harness != "fake" and text.strip():
         listed = "\n".join(f"{o.letter}: {o.title}. {o.description}" for o in found)
@@ -381,7 +381,7 @@ async def read_reply(harness: Harness, settings: Settings, text: str, found: lis
 
 
 async def read_choice(harness: Harness, settings: Settings, text: str, outputs: list[dict]) -> str:
-    """Which of a check-in block's outputs Riggy's reply means (prompts/classify.md): each has a
+    """Which of a check-in block's outputs the Architect's reply means (prompts/classify.md): each has a
     name and when to take it. The first if there's no model or the call fails."""
     names = [o["name"] for o in outputs]
     if settings.harness == "fake" or not text.strip():

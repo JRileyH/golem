@@ -12,7 +12,7 @@ git diff origin/main...HEAD
 
 Check, in this order:
 
-1. **Does it do what was asked?** Compare against the spec or Riggy's request.
+1. **Does it do what was asked?** Compare against the spec or the Architect's request.
    Run it: start the app or open the built files and walk the main flow.
    Missing behavior is the most important finding.
 2. **Is it broken?** Errors on load, unhandled empty states, things that fail on

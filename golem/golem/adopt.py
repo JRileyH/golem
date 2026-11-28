@@ -5,7 +5,7 @@ golem built. First golem checks it over, and each check passes, is fixable or is
 
 - fixable: a worker can change it in the repo. The adopt job's `adopt` step does, following
   the skills, then golem pushes, merges and deploys as usual. docs/brief.md golem writes itself.
-- blocking: it's outside the repo, something only Riggy can give or change: a secret, a GitHub
+- blocking: it's outside the repo, something only the Architect can give or change: a secret, a GitHub
   setting, a package in golem's own image. golem doesn't adopt it, and says what would change it.
 
 The bot's quick checks need only GitHub (`preflight`). The `vet` step's need the checkout
@@ -277,7 +277,7 @@ def needs_worker(checks: list[Check]) -> bool:
 
 
 def report(checks: list[Check]) -> str:
-    """The checklist, a line each, for Riggy's phone."""
+    """The checklist, a line each, for the Architect's phone."""
     return "\n".join(f"{MARKS[c.state]} {c.name}" + (f": {c.said}" if c.said else "") for c in checks)
 
 
@@ -299,7 +299,7 @@ def refusal(slug: str, checks: list[Check]) -> str:
 def brief(name: str, summary: str, said: str, repo: str, day: str) -> str:
     """docs/brief.md for an adopted repo without one: the brief, and where the project came from."""
     quoted = "\n".join(f"> {line}".rstrip() for line in said.strip().splitlines())
-    words = f"Riggy said:\n\n{quoted}" if quoted else "Riggy said nothing more, so the brief comes from its README and description."
+    words = f"The Architect said:\n\n{quoted}" if quoted else "The Architect said nothing more, so the brief comes from its README and description."
     return f"# {name}\n\n{summary}\n\n## Where it came from\n\nAdopted by golem on {day} from an existing repo, {repo}. {words}\n"
 
 

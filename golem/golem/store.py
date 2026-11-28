@@ -1,4 +1,4 @@
-"""SQLite: the project registry, the job queue and each job's steps, Riggy's notes to jobs,
+"""SQLite: the project registry, the job queue and each job's steps, the Architect's notes to jobs,
 run records, the conversation (talk.py), and reports about golem itself (reports.py).
 
 One process owns the database and every call is short, so a single connection is enough.
@@ -23,15 +23,15 @@ CREATE TABLE IF NOT EXISTS projects (
     slug TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     summary TEXT NOT NULL,
-    mode TEXT NOT NULL DEFAULT '',  -- the mode (modes.py) its requests run in unless they ask for another, '' for golem's: Riggy's setting
+    mode TEXT NOT NULL DEFAULT '',  -- the mode (modes.py) its requests run in unless they ask for another, '' for golem's: the Architect's setting
     model TEXT NOT NULL DEFAULT 'opus',
     effort TEXT NOT NULL DEFAULT 'high',
     paused INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     tag TEXT NOT NULL DEFAULT '',    -- what sort of project it is (tags), '' for none
     proposals TEXT NOT NULL DEFAULT 'off',  -- how often golem looks for improvements to propose (EVERY)
-    proposals_max INTEGER NOT NULL DEFAULT 5,  -- proposals awaiting Riggy before golem stops making more
-    proposals_off TEXT NOT NULL DEFAULT '',  -- kinds of proposal (proposals.LENSES) he turned off, comma-separated
+    proposals_max INTEGER NOT NULL DEFAULT 5,  -- proposals awaiting the Architect before golem stops making more
+    proposals_off TEXT NOT NULL DEFAULT '',  -- kinds of proposal (proposals.LENSES) the Architect turned off, comma-separated
     parallel_jobs INTEGER NOT NULL DEFAULT 1, -- changes that may be under way at once, taking turns (turns.py)
     vacuum INTEGER NOT NULL DEFAULT 0, -- 1: it runs as on a fresh golem, sharing nothing with other projects (Settings.lessons, job_claude)
     proposals_mode TEXT NOT NULL DEFAULT '' -- the mode its proposals jobs run in (proposals.py), '' for its own default mode
@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     id INTEGER PRIMARY KEY,
     slug TEXT NOT NULL REFERENCES projects(slug),
     kind TEXT NOT NULL,              -- new | change
-    request TEXT NOT NULL,           -- Riggy's words that started the job
+    request TEXT NOT NULL,           -- the Architect's words that started the job
     playbook TEXT NOT NULL,
     phase INTEGER NOT NULL DEFAULT 0,
     state TEXT NOT NULL DEFAULT 'queued',
@@ -77,7 +77,7 @@ CREATE TABLE IF NOT EXISTS notes (
     step_id INTEGER,                 -- for one step rather than the next
     node_id TEXT NOT NULL DEFAULT '' -- for one block of the workflow rather than the next (a check-in's reply_to)
 );
--- Unused since modes (modes.py): the stage blocks' texts as Riggy changed them in Settings → Blocks, kept for
+-- Unused since modes (modes.py): the stage blocks' texts as the Architect changed them in Settings → Blocks, kept for
 -- `python -m golem.modes export` to turn into a prompt set.
 CREATE TABLE IF NOT EXISTS stage_texts (
     stage TEXT NOT NULL,
@@ -85,7 +85,7 @@ CREATE TABLE IF NOT EXISTS stage_texts (
     text TEXT NOT NULL,
     seeded TEXT NOT NULL DEFAULT '', -- the digest of golem's text it came from
     edited INTEGER NOT NULL DEFAULT 0,
-    upstream TEXT NOT NULL DEFAULT '',  -- golem's newer text's digest, once he's changed his
+    upstream TEXT NOT NULL DEFAULT '',  -- golem's newer text's digest, once the Architect has changed theirs
     sig TEXT NOT NULL DEFAULT '',    -- golem's signature: changed outside the web app, golem's text is used
     updated_at TEXT NOT NULL,
     PRIMARY KEY (stage, part)
@@ -114,7 +114,7 @@ CREATE TABLE IF NOT EXISTS steps (
     kind TEXT NOT NULL,              -- agent, script, or one of golem's own (engine.CODE, checkin, choose, counter, condition, alert)
     name TEXT NOT NULL,
     max_turns INTEGER,
-    optional INTEGER NOT NULL DEFAULT 0,  -- Riggy may skip it
+    optional INTEGER NOT NULL DEFAULT 0,  -- the Architect may skip it
     state TEXT NOT NULL DEFAULT 'pending',
     summary TEXT,                    -- what it did, or what it's waiting for
     problem TEXT,                    -- a fix step's: what to fix
@@ -122,7 +122,7 @@ CREATE TABLE IF NOT EXISTS steps (
     links TEXT NOT NULL DEFAULT '{}',  -- JSON {label: url}: the PR, commit, CI run, site
     started_at TEXT,
     ended_at TEXT,
-    model TEXT,                      -- Riggy's choice for this step, over the defaults
+    model TEXT,                      -- the Architect's choice for this step, over the defaults
     effort TEXT,
     options TEXT NOT NULL DEFAULT '[]', -- JSON: an options step's options (options.py)
     design TEXT NOT NULL DEFAULT '{}',  -- JSON: a design round's doc, pages, questions and pick (options.Design)
@@ -142,20 +142,20 @@ CREATE TABLE IF NOT EXISTS cards (
     image TEXT,                      -- screenshot file name in <state>/cards, once one's taken
     updated_at TEXT NOT NULL
 );
--- Everything Riggy and golem say to each other (talk.py).
+-- Everything the Architect and golem say to each other (talk.py).
 CREATE TABLE IF NOT EXISTS messages (
     id INTEGER PRIMARY KEY,
     channel TEXT NOT NULL,           -- a project's slug, or inbox | status
-    who TEXT NOT NULL,               -- riggy | golem
+    who TEXT NOT NULL,               -- architect | golem
     text TEXT NOT NULL,
     image TEXT,                      -- a picture's URL on the status page
-    notify INTEGER NOT NULL DEFAULT 0,  -- golem wanted his attention: a question, a check-in, done
+    notify INTEGER NOT NULL DEFAULT 0,  -- golem wanted the Architect's attention: a question, a check-in, done
     at TEXT NOT NULL,
     job_id INTEGER,                  -- the job it's about: its activity (none for golem-wide news, or from before)
     step_id INTEGER                  -- and the step, if one: where a notification opens
 );
 CREATE INDEX IF NOT EXISTS messages_by_channel ON messages (channel, id);
--- Riggy's devices that get push notifications (push.py): each browser's Web Push subscription.
+-- The Architect's devices that get push notifications (push.py): each browser's Web Push subscription.
 CREATE TABLE IF NOT EXISTS subscriptions (
     endpoint TEXT PRIMARY KEY,
     keys TEXT NOT NULL,              -- JSON {p256dh, auth}
@@ -170,7 +170,7 @@ CREATE TABLE IF NOT EXISTS defaults (
     effort TEXT NOT NULL DEFAULT ''
 );
 -- Improvements golem proposed for a project while it had nothing else to do (proposals.py),
--- and what Riggy made of them. An accepted one becomes a change job.
+-- and what the Architect made of them. An accepted one becomes a change job.
 CREATE TABLE IF NOT EXISTS proposals (
     id INTEGER PRIMARY KEY,
     slug TEXT NOT NULL REFERENCES projects(slug),
@@ -178,9 +178,9 @@ CREATE TABLE IF NOT EXISTS proposals (
     lens TEXT NOT NULL,              -- the kind of improvement it was looking for (proposals.LENSES)
     title TEXT NOT NULL,
     body TEXT NOT NULL,              -- the whole of it as plain text: what, why, how big, how to build it
-    card TEXT NOT NULL DEFAULT '{}', -- JSON: its fields for the card he decides from (proposals.collect); {} before cards
-    state TEXT NOT NULL DEFAULT 'open',  -- open | accepted | rejected | dismissed (off his list with no feedback: workers never see it)
-    reason TEXT NOT NULL DEFAULT '', -- Riggy's why, if he gave one
+    card TEXT NOT NULL DEFAULT '{}', -- JSON: its fields for the card the Architect decides from (proposals.collect); {} before cards
+    state TEXT NOT NULL DEFAULT 'open',  -- open | accepted | rejected | dismissed (off the Architect's list with no feedback: workers never see it)
+    reason TEXT NOT NULL DEFAULT '', -- the Architect's why, if they gave one
     built_by INTEGER,                -- the change job an accepted one became, once it's queued
     created_at TEXT NOT NULL,
     decided_at TEXT,
@@ -197,16 +197,16 @@ CREATE TABLE IF NOT EXISTS shipments (
     ended_at TEXT
 );
 -- Requests run two ways (trials.py): each of its arms is a job, the same request in a mode of its
--- own, on a branch of its own, until Riggy picks one to ship.
+-- own, on a branch of its own, until the Architect picks one to ship.
 CREATE TABLE IF NOT EXISTS trials (
     id INTEGER PRIMARY KEY,
     slug TEXT NOT NULL,
-    request TEXT NOT NULL,           -- Riggy's words, as each arm was asked
+    request TEXT NOT NULL,           -- the Architect's words, as each arm was asked
     title TEXT NOT NULL DEFAULT '',
     base TEXT NOT NULL DEFAULT '',   -- the commit of main both arms start from, once the first has set up
     issue INTEGER,                   -- the issue both arms work on
-    pick TEXT NOT NULL DEFAULT '',   -- a | b | neither once Riggy has decided; '' until then
-    note TEXT NOT NULL DEFAULT '',   -- what he said about it as he picked
+    pick TEXT NOT NULL DEFAULT '',   -- a | b | neither once the Architect has decided; '' until then
+    note TEXT NOT NULL DEFAULT '',   -- what the Architect said about it as they picked
     created_at TEXT NOT NULL,
     decided_at TEXT
 );
@@ -227,7 +227,7 @@ CREATE TABLE IF NOT EXISTS reports (
     step_id INTEGER,
     run_id INTEGER,
     slug TEXT NOT NULL DEFAULT '',
-    label TEXT NOT NULL DEFAULT '',    -- the step, as Riggy sees it
+    label TEXT NOT NULL DEFAULT '',    -- the step, as the Architect sees it
     model TEXT NOT NULL DEFAULT '',    -- the run's engine, for a worker's
     version TEXT NOT NULL DEFAULT '',  -- golem's commit then
     state TEXT NOT NULL DEFAULT 'new', -- new | triaged | accepted | dismissed (reports.STATES)
@@ -288,7 +288,7 @@ DROPPED = {"messages": ("via",), "cards": ("tags",)}
 GAME = "Game"  # the one tag golem starts with
 TAG_COLOR = 7
 
-# Jobs in these states hold or want the worker slot, or wait on Riggy; anything else is finished.
+# Jobs in these states hold or want the worker slot, or wait on the Architect; anything else is finished.
 ACTIVE = ("queued", "running", "waiting", "parked")
 FINISHED = ("done", "failed", "killed")
 # Steps in these states are still to do: the first of them is the job's current step.
@@ -310,7 +310,7 @@ EVERY = ("off", "hourly", "daily", "weekly")  # how often a project gets proposa
 INTERNAL = "golem"
 MODELS = ("fable", "opus", "sonnet", "haiku")
 MAX_WORKERS = 8  # steps that can run at once, across projects (the workers setting, kv `workers`)
-# A job that isn't a trial's arm, or is the arm Riggy picked: one whose work goes to main (trials.py).
+# A job that isn't a trial's arm, or is the arm the Architect picked: one whose work goes to main (trials.py).
 ON_MAIN = " AND (trial IS NULL OR EXISTS (SELECT 1 FROM trials WHERE trials.id = jobs.trial AND trials.pick = jobs.arm))"
 CHANGES_AT_ONCE = (1, 2, 3, 4)  # what a project's parallel_jobs can be
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
@@ -336,9 +336,9 @@ class Project:
     created_at: str
     tag: str = ""  # a Tag's name, or "" for none
     proposals: str = "off"  # how often golem looks for improvements to propose (EVERY)
-    proposals_max: int = 5  # proposals awaiting Riggy before golem stops making more
-    # Kinds of proposal he turned off, comma-separated (proposals.LENSES): every kind is on
-    # until he turns it off, new ones too.
+    proposals_max: int = 5  # proposals awaiting the Architect before golem stops making more
+    # Kinds of proposal the Architect turned off, comma-separated (proposals.LENSES): every kind is on
+    # until they turn it off, new ones too.
     proposals_off: str = ""
     # Changes that may be under way at once; they take turns at building and ship together (turns.py, shipments.py).
     parallel_jobs: int = 1
@@ -350,7 +350,7 @@ class Project:
 
 @dataclass
 class Proposal:
-    """An improvement golem proposed for a project, and what Riggy made of it."""
+    """An improvement golem proposed for a project, and what the Architect made of it."""
 
     id: int
     slug: str
@@ -358,13 +358,13 @@ class Proposal:
     lens: str
     title: str
     body: str
-    state: str  # open | accepted | rejected | dismissed (off his list with no feedback: workers never see it)
+    state: str  # open | accepted | rejected | dismissed (off the Architect's list with no feedback: workers never see it)
     reason: str
     built_by: int | None  # the change job building it, once accepted and queued
     created_at: str
     decided_at: str | None
     issue: int | None = None  # its GitHub issue, a record of it there: golem never reads it back
-    card: str = "{}"  # JSON: its fields for the card he decides from (proposals.collect); {} before cards
+    card: str = "{}"  # JSON: its fields for the card the Architect decides from (proposals.collect); {} before cards
 
 
 @dataclass
@@ -408,7 +408,7 @@ class Trial:
     title: str
     base: str  # the commit of main both arms start from; "" until the first has set up
     issue: int | None  # the issue both arms work on
-    pick: str  # a | b | neither once Riggy has decided; "" until then
+    pick: str  # a | b | neither once the Architect has decided; "" until then
     note: str
     created_at: str
     decided_at: str | None = None
@@ -458,7 +458,7 @@ class Said:
 
     id: int
     channel: str
-    who: str  # riggy | golem
+    who: str  # architect | golem
     text: str
     image: str | None
     notify: bool
@@ -515,7 +515,7 @@ class Step:
     links: dict[str, str] = field(default_factory=dict)
     started_at: str | None = None
     ended_at: str | None = None
-    model: str | None = None  # Riggy's choice for this step; None for the defaults
+    model: str | None = None  # the Architect's choice for this step; None for the defaults
     effort: str | None = None
     options: list[dict] = field(default_factory=list)  # an options step's, as options.Option fields
     design: dict = field(default_factory=dict)  # a design step's round, as options.Design fields
@@ -569,28 +569,32 @@ class Store:
             )
             self.put("job_starts", "1")
         if self.get("project_modes") is None:
-            # Modes became Riggy's to make (workflows): "standard" was every workflow's default tab.
+            # Modes became the Architect's to make (workflows): "standard" was every workflow's default tab.
             self.db.execute("UPDATE projects SET mode = '' WHERE mode = 'standard'")
             self.put("project_modes", "1")
         if self.get("project_engines") is None:
-            # Projects used to always name a model and effort, opus and high unless Riggy said
+            # Projects used to always name a model and effort, opus and high unless the Architect said
             # otherwise. Those now come from each step's defaults, which start out the same.
             self.db.execute("UPDATE projects SET model = '' WHERE model = 'opus'")
             self.db.execute("UPDATE projects SET effort = '' WHERE effort = 'high'")
             self.put("project_engines", "1")
         if self.get("workflow_files") is None:
-            # Workflows were kept here, for Riggy to edit; now golem reads its own from its files.
+            # Workflows were kept here, for the Architect to edit; now golem reads its own from its files.
             self.db.execute("DROP TABLE IF EXISTS workflow_tabs")
             self.db.execute("DROP TABLE IF EXISTS workflows")
             for key in ("workflow_key", "modes_seeded", *(f"fallback_{s}" for s in STARTS)):
                 self.db.execute("DELETE FROM kv WHERE key = ?", (key,))
             self.put("workflow_files", "1")
         if self.get("golems_modes") is None:
-            # Modes were Riggy's to make, each a tab of a workflow; now they're golem's (plan.MODES),
+            # Modes were the Architect's to make, each a tab of a workflow; now they're golem's (plan.MODES),
             # and none of the old ones is among them.
             self.db.execute("DROP TABLE IF EXISTS modes")
             self.db.execute("UPDATE projects SET mode = ''")
             self.put("golems_modes", "1")
+        if self.get("architect_messages") is None:
+            # The person golem works for was named in its messages; they're the Architect now.
+            self.db.execute("UPDATE messages SET who = 'architect' WHERE who = 'riggy'")
+            self.put("architect_messages", "1")
 
     def _columns(self, table: str) -> set[str]:
         return {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})")}
@@ -623,7 +627,7 @@ class Store:
         return _project(row) if row else None
 
     def projects(self) -> list[Project]:
-        """Riggy's projects, the latest first: not golem's own (INTERNAL)."""
+        """The Architect's projects, the latest first: not golem's own (INTERNAL)."""
         return [_project(r) for r in self.db.execute("SELECT * FROM projects WHERE slug != ? ORDER BY created_at DESC", (INTERNAL,))]
 
     def internal_project(self) -> Project:
@@ -781,7 +785,7 @@ class Store:
         return self.messages(channel, after=cur.lastrowid - 1, limit=1)[0]
 
     def job_messages(self, job_id: int, limit: int = 200) -> list[Said]:
-        """A job's activity: what golem and Riggy said about it, oldest first (its latest `limit`)."""
+        """A job's activity: what golem and the Architect said about it, oldest first (its latest `limit`)."""
         rows = self.db.execute("SELECT * FROM messages WHERE job_id = ? ORDER BY id DESC LIMIT ?", (job_id, limit)).fetchall()[::-1]
         return [Said(**{**dict(r), "notify": bool(r["notify"])}) for r in rows]
 
@@ -843,7 +847,7 @@ class Store:
 
     def change_jobs(self, slug: str, arms: bool = False) -> list[Job]:
         """The project's unfinished jobs that change it (not questions or proposals), oldest first.
-        A trial's arms only change it once Riggy picks one (trials.py): until then they take no
+        A trial's arms only change it once the Architect picks one (trials.py): until then they take no
         turns and nothing waits for them, so they're left out unless `arms`."""
         marks, looks = ", ".join("?" * len(ACTIVE)), ", ".join("?" * len(LOOKS))
         rows = self.db.execute(
@@ -1091,7 +1095,7 @@ class Store:
         return [Job(**r) for r in self.db.execute("SELECT * FROM jobs WHERE trial = ? ORDER BY arm, id", (trial_id,))]
 
     def on_trial(self, job: Job) -> bool:
-        """Whether the job is a trial's arm Riggy hasn't picked (yet): its work stays on its own
+        """Whether the job is a trial's arm the Architect hasn't picked (yet): its work stays on its own
         branch and PR, and it takes no turns on its project (trials.py)."""
         if not job.trial:
             return False
@@ -1103,10 +1107,10 @@ class Store:
         self.db.execute("UPDATE shipments SET state = ?, ended_at = ? WHERE id = ?", (state, now(), shipment_id))
         return self.shipment(shipment_id)
 
-    # --- what Riggy set before modes (read by modes.py's export, to become a mode's files) -------
+    # --- what the Architect set before modes (read by modes.py's export, to become a mode's files) -------
 
     def stage_texts(self) -> dict[tuple[str, str], dict]:
-        """The stage blocks' texts Riggy changed in Settings → Blocks, before prompt sets (modes.py)."""
+        """The stage blocks' texts the Architect changed in Settings → Blocks, before prompt sets (modes.py)."""
         rows = self.db.execute("SELECT * FROM stage_texts").fetchall()
         return {(r["stage"], r["part"]): {**dict(r), "edited": bool(r["edited"])} for r in rows}
 
@@ -1133,7 +1137,7 @@ class Store:
 
     def proposals(self, slug: str, states: tuple[str, ...] | None = None, limit: int = 200) -> list[Proposal]:
         """A project's proposals, newest first; only those in `states` if given."""
-        states = states or ("open", "accepted", "rejected")  # not those he dismissed: as if never proposed
+        states = states or ("open", "accepted", "rejected")  # not those the Architect dismissed: as if never proposed
         marks = ", ".join("?" * len(states))
         rows = self.db.execute(
             f"SELECT * FROM proposals WHERE slug = ? AND state IN ({marks}) ORDER BY id DESC LIMIT ?", (slug, *states, limit)
@@ -1141,7 +1145,7 @@ class Store:
         return [Proposal(**r) for r in rows]
 
     def proposals_waiting(self, slug: str, at: str) -> int:
-        """How many of the project's proposals were awaiting Riggy at `at` (an ISO time): made by
+        """How many of the project's proposals were awaiting the Architect at `at` (an ISO time): made by
         then and not decided yet."""
         row = self.db.execute(
             "SELECT COUNT(*) FROM proposals WHERE slug = ? AND created_at <= ? AND (decided_at IS NULL OR decided_at > ?)",
@@ -1161,13 +1165,13 @@ class Store:
         return self.proposal(proposal_id)
 
     def dismiss_proposal(self, proposal_id: int) -> Proposal:
-        """Riggy cleared it away without a verdict. Kept as a record, but listed only when asked for by state."""
+        """The Architect cleared it away without a verdict. Kept as a record, but listed only when asked for by state."""
         self.db.execute("UPDATE proposals SET state = 'dismissed', reason = '', decided_at = ? WHERE id = ?", (now(), proposal_id))
         return self.proposal(proposal_id)
 
     def unbuilt_proposals(self) -> list[Proposal]:
         """Accepted proposals with no job yet (their project was busy), oldest first. Not golem's
-        for itself (INTERNAL): Riggy makes those."""
+        for itself (INTERNAL): the Architect makes those."""
         rows = self.db.execute(
             "SELECT * FROM proposals WHERE state = 'accepted' AND built_by IS NULL AND slug != ? ORDER BY decided_at, id", (INTERNAL,)
         )
@@ -1230,7 +1234,7 @@ class Store:
 
     def file_incident(self, fingerprint: str, kind: str, impact: str, summary: str, detail: str = "", **place) -> Report:
         """One of golem's own incidents: counted on its report if it's had one, the latest of where
-        and what it said kept, at its worst impact; a new report otherwise. Once Riggy took a fix
+        and what it said kept, at its worst impact; a new report otherwise. Once the Architect took a fix
         for one (accepted), it happening again is news: a new report."""
         with self.db:
             self.db.execute("BEGIN")

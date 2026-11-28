@@ -23,9 +23,9 @@ blocks:
     skip_to: nothing
     nothing: ship-3
     extra: |-
-      Riggy has tried the MVP; next, the project gets a look of its own. His reply
-      to the check-in is for the buildout step, not this one: don't act on it here,
-      but design for the project it describes.
+      The Architect has tried the MVP; next, the project gets a look of its own.
+      Their reply to the check-in is for the buildout step, not this one: don't
+      act on it here, but design for the project it describes.
   - {choose: choose, optional: true, more: design}
   - {stage: design, name: guide, makes: guide, turns: 200}
   - {stage: design, name: apply, makes: restyle, turns: 400}

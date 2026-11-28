@@ -1,13 +1,13 @@
-"""The New project page: Riggy names a project and says what it's for, and its first job starts.
+"""The New project page: the Architect names a project and says what it's for, and its first job starts.
 
-He picks its name and address (filled in from the name until he changes it), what it's for,
+They pick its name and address (filled in from the name until they change it), what it's for,
 which workflow for new projects it starts with (the fallback picked), the mode (when golem has
 modes.py), and its tag. golem only writes its summary
 and the first job's title (bot.new_project). A second form takes on a repo in the org that
 golem didn't make (bot.adopt): it's checked over first, and if something's in the way, nothing
 is made and the page says what.
 
-What's filled in comes back with what's wrong with it, so nothing he wrote is lost.
+What's filled in comes back with what's wrong with it, so nothing the Architect wrote is lost.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from html import escape
 @dataclass
 class Choices:
     workflows: list[tuple[str, str, str]]  # (key, name, what it's for): for new projects
-    fallback: str  # the workflow picked unless he picks another
+    fallback: str  # the workflow picked unless the Architect picks another
     modes: list[tuple[str, str]]  # (key, name): golem's modes (modes.py)
     tags: list[str]
     org: str

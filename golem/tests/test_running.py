@@ -121,8 +121,8 @@ def test_a_request_can_pick_its_workflow_and_mode(golem, careful):
         room = await idle_project(golem)
         golem.harness.script = by_label({"request": [{"workflow": "options", "title": "Typo Fixes"}]})
         job = await golem.ask(room, "fix the typo on the about page\nand the one in the footer", workflow="change", mode=careful)
-        assert (job.workflow, job.mode, job.title) == ("change", careful, "Typo Fixes")  # his picks over the call's
-        assert job.request == "fix the typo on the about page\nand the one in the footer"  # his lines kept
+        assert (job.workflow, job.mode, job.title) == ("change", careful, "Typo Fixes")  # the Architect's picks over the call's
+        assert job.request == "fix the typo on the about page\nand the one in the footer"  # the Architect's lines kept
         ask = next(c for c in golem.harness.calls if c.label == "request")
         assert ask.schema["properties"]["workflow"]["enum"] == ["change", "design", "options", "question"]
         golem.harness.script = by_label({"request": [{"workflow": "change"}]})
@@ -162,7 +162,7 @@ def test_a_second_change_waits_for_the_first_on_a_project_that_takes_one_at_a_ti
         first = change_job(golem, "change", "make the cards bigger")
         second = change_job(golem, "change", "add a timer")
         await golem.step()  # the first's setup
-        golem.store.update_job(first.id, state="waiting")  # asking Riggy something
+        golem.store.update_job(first.id, state="waiting")  # asking the Architect something
         assert golem.scheduler.pick(at="9999") is None  # the second waits its turn, in order
         from golem import turns
 

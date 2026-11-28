@@ -1,5 +1,5 @@
 """golem's triage of the reports about itself (triage.py): when it runs, what it reads, what it
-makes of them, and that it never troubles Riggy."""
+makes of them, and that it never troubles the Architect."""
 
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ def test_triage_waits_until_its_on_golem_is_idle_and_reports_are_due(golem):
     now = datetime.now(UTC)
     store = golem.store
     reports(golem, 4)
-    assert not triage.due(store, now)  # off until Riggy turns it on
+    assert not triage.due(store, now)  # off until the Architect turns it on
     store.put("triage", "on")
     assert not triage.due(store, now)  # four new, and fresh
     assert triage.due(store, now + triage.WAIT)  # the oldest has waited a day
@@ -65,7 +65,7 @@ def test_triage_waits_until_its_on_golem_is_idle_and_reports_are_due(golem):
     for i in range(triage.MAX_OPEN):
         store.db.execute("INSERT INTO proposals (slug, job_id, lens, title, body, created_at) VALUES (?, ?, 'code', ?, '', ?)",
                          (INTERNAL, job.id, f"p{i}", now.isoformat()))  # fmt: skip
-    assert not triage.due(store, now)  # it waits for him to decide on some
+    assert not triage.due(store, now)  # it waits for the Architect to decide on some
 
 
 def test_a_triage_reads_the_new_reports_and_proposes_fixes_to_golem(golem):
@@ -113,7 +113,7 @@ def test_a_triage_reads_the_new_reports_and_proposes_fixes_to_golem(golem):
     run(go())
 
 
-def test_why_riggy_turned_a_fix_down_goes_to_the_next_triage(golem):
+def test_why_the_architect_turned_a_fix_down_goes_to_the_next_triage(golem):
     async def go():
         made = reports(golem, 5)
         golem.store.put("triage", "on")
@@ -133,7 +133,7 @@ def test_why_riggy_turned_a_fix_down_goes_to_the_next_triage(golem):
     run(go())
 
 
-def test_a_triage_that_fails_or_asks_never_troubles_riggy(golem):
+def test_a_triage_that_fails_or_asks_never_troubles_the_architect(golem):
     async def go():
         reports(golem, 5)
         golem.store.put("triage", "on")

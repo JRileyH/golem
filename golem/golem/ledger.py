@@ -2,12 +2,12 @@
 
 A job's cost is its runs': what Claude Code says each would have cost at API prices, the fair
 weight for how much of the allowance it took (insights.py). Beside it, its tokens, how long its
-agents ran, how long it took from start to finish and how much of that was waiting on Riggy,
+agents ran, how long it took from start to finish and how much of that was waiting on the Architect,
 its cost by model, and what went round again (fixes after failed CI or deploys).
 
 compare.py lays any two projects' jobs side by side in a CSV, with these and more.
 
-Golem keeps no judgement of how good the work is: that's Riggy's to look at, on the sites.
+Golem keeps no judgement of how good the work is: that's the Architect's to look at, on the sites.
 
 Pure.
 """
@@ -30,7 +30,7 @@ class Row:
     runs: int = 0
     agent_seconds: float = 0.0  # how long its runs ran
     wall_seconds: float = 0.0  # from its first step to its last (to now, while it's under way)
-    waiting_seconds: float = 0.0  # of that, waiting on Riggy: check-ins and picks
+    waiting_seconds: float = 0.0  # of that, waiting on the Architect: check-ins and picks
     by_model: dict[str, float] = field(default_factory=dict)  # cost, by model (haiku, opus…)
     fixes: int = 0  # fix steps: failed CI or a refused deploy, mended
 

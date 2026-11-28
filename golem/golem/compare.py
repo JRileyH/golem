@@ -1,4 +1,4 @@
-"""Any two projects side by side in one CSV, for a model (or Riggy) to compare how they went.
+"""Any two projects side by side in one CSV, for a model (or the Architect) to compare how they went.
 
     python -m golem.compare A B [-o FILE]   the CSV
     python -m golem.compare --columns       what each column means, a line each
@@ -6,13 +6,13 @@
 `just compare A B` runs both on the server and writes them to compare/.
 
 There's a row per project, job, step, agent run and message (`level`), A's then B's: each job, then
-each of its steps followed by its runs and what golem and Riggy said about it. A step's runs are
+each of its steps followed by its runs and what golem and the Architect said about it. A step's runs are
 added up on its row, a job's on its row and a project's on its row. Besides what golem keeps on
 each run (cost at API prices, turns, tokens), each run's log says what the runs table doesn't, or
 has wrong: every stretch of a run that went on after background tasks (harness.merge_results),
 input from the cache and not, time waiting on the API, the tools it called and how many came back
 as errors, and the models Claude Code itself used. A job's row has its ledger
-(ledger.py): fixes and time waiting on Riggy. Each project's checkout gives the size of what it
+(ledger.py): fixes and time waiting on the Architect. Each project's checkout gives the size of what it
 built.
 
 Golem keeps no judgement of how good the work is: that's for whoever reads the CSV, and the sites.
@@ -53,10 +53,10 @@ COLUMNS = {
     "step": "golem's step id",
     "run": "golem's run id",
     "name": "project: its name; job: its title; step: its name (a stage, or one of golem's own steps); run: its label; "
-    "message: who said it, golem or riggy",
+    "message: who said it, golem or the architect",
     "kind": "project: its tag; job: where it came from (new, change, look = a question, propose, adopt); "
     "step: agent, or one of golem's own (setup, push, PR, CI, merge, deploy, checkin, choose…)",
-    "role": "step: ask (waiting on Riggy); blank for any other",
+    "role": "step: ask (waiting on the Architect); blank for any other",
     "mode": "the job's mode (golem's modes/, by key; usual or checklist from before modes); project: the mode its "
     "requests run in unless they ask for another",
     "vacuum": "project: 1 if it runs as on a fresh golem (lessons of its own starting empty, an empty Claude Code per job)",
@@ -64,9 +64,9 @@ COLUMNS = {
     "started": "ISO time: project made; job's first step began; step or run began; message said",
     "ended": "ISO time: job's last step ended; step or run ended",
     "wall_minutes": "job, step, run: from started to ended (a job still under way: to now)",
-    "waiting_minutes": "project, job: of the wall time, waiting on Riggy at a check-in or pick",
+    "waiting_minutes": "project, job: of the wall time, waiting on the Architect at a check-in or pick",
     "between_runs_minutes": "project, job, step: of the wall time, steps sitting between one run and the next: waiting on "
-    "Riggy's answer to a question a run asked (not in waiting_minutes), a usage limit, or a retry after a failure",
+    "The Architect's answer to a question a run asked (not in waiting_minutes), a usage limit, or a retry after a failure",
     "model": "project: its model/effort for every step ('' for each step's default); "
     "step: golem's choice of model/effort for each of its runs, in order; run: for it",
     "workflow": "job: the workflow it ran",
@@ -107,7 +107,7 @@ COLUMNS = {
     "claude_code": "Claude Code's version (from the run logs)",
     "jobs": "project: how many jobs",
     "fixes": "project, job: fix steps, after a failed CI run or a refused deploy",
-    "asks": "project, job: times it waited on Riggy",
+    "asks": "project, job: times it waited on the Architect",
     "repo_files": "project: files on its main (origin/main, as golem last fetched it)",
     "repo_mb": "project: their size in MB, photos and all",
     "repo_lines": "project: lines in them, lockfiles and binary files aside",
@@ -116,7 +116,7 @@ COLUMNS = {
     "repo_commits": "project: commits on its main",
     "repo_types": "project: tracked files by extension, most first",
     "url": "project: where it's hosted",
-    "text": "project: its summary; job: Riggy's request; step: what it did, or what it's waiting for; message: what was said",
+    "text": "project: its summary; job: the Architect's request; step: what it did, or what it's waiting for; message: what was said",
     "problem": "step: what a fix step was to fix",
     "error": "step: why its last attempt failed",
 }  # fmt: skip
@@ -370,7 +370,7 @@ def job_rows(store: Store, side: str, slug: str, n: int, job: Job) -> list[dict[
 
 def _job(store: Store, side: str, slug: str, n: int, job: Job, total: Sums) -> tuple[list[dict[str, object]], ledger.Row, int, float]:
     """A job's rows (job_rows), its runs added to `total` too, with its ledger, how many times it
-    asked Riggy, and how long its steps sat between runs."""
+    asked the Architect, and how long its steps sat between runs."""
     steps, runs = store.steps(job.id), store.runs(job.id)
     logs = {r["id"]: read_log(r["log_path"]) for r in runs}
     sums = Sums()

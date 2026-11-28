@@ -11,7 +11,7 @@ Every project repo has the same shape, so any worker can pick it up later.
 | `Dockerfile` | Builds the image CI pushes. |
 | `deploy/compose.yml` | What the deployer runs (rules in skills/deploy.md). |
 | `.github/workflows/build.yml` | Tests, then builds and pushes the image (a PR's too, with the `preview` label). |
-| `docs/brief.md` | Riggy's original request and the brief. |
+| `docs/brief.md` | The Architect's original request and the brief. |
 | `docs/specs/` | Specs: `mvp.md`, then one per bigger change. |
 | `docs/decisions.md` | One line per decision: what, and why. |
 | `docs/lessons.md` | What a future worker on this project should know. |

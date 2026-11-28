@@ -1,4 +1,4 @@
-"""Trials (trials.py): one request run two ways on one project, and the arm Riggy picks ships."""
+"""Trials (trials.py): one request run two ways on one project, and the arm the Architect picks ships."""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ def shipping(golem: Golem) -> list[str]:
     return [x for x in golem.workspace.actions if x.startswith(("push", "open PR", "merge PR", "close PR"))]
 
 
-def test_a_trial_runs_one_change_two_ways_and_ships_the_arm_riggy_picks(golem):
+def test_a_trial_runs_one_change_two_ways_and_ships_the_arm_the_architect_picks(golem):
     async def go():
         trees(golem)
         trial, (a, b) = await a_trial(golem)
@@ -242,7 +242,7 @@ def keeps_previews(golem: Golem, slug: str = "trees") -> None:
     path.write_text(BUILD)
 
 
-def test_each_arm_gets_a_preview_at_the_projects_address_which_goes_once_riggy_picks(golem, app):
+def test_each_arm_gets_a_preview_at_the_projects_address_which_goes_once_the_architect_picks(golem, app):
     trees(golem)
     keeps_previews(golem)
     sign_in(app)

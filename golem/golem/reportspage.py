@@ -1,9 +1,9 @@
 """The Reports page (/reports): what got in the way of golem's workers, about golem itself
-(reports.py), from both sources: their own reports and golem's incidents. Riggy reads it to see
+(reports.py), from both sources: their own reports and golem's incidents. The Architect reads it to see
 how many there are and whether they say anything, turns golem's triage of them on or off, and
 takes or turns down the fixes to golem it proposes (triage.py): taking one opens its prompt
 (/reports/proposals/<id>), to paste into a Claude Code session in golem's repo. Once a big
-change to golem has made most of them out of date, he clears them all, triage too, after an
+change to golem has made most of them out of date, the Architect clears them all, triage too, after an
 are-you-sure. Signed in only: they quote runs and errors.
 """
 
@@ -35,13 +35,13 @@ ABOUT = (
 @dataclass
 class Triage:
     """What the page says about golem's triage: whether it's on, its latest jobs with what each
-    cost, golem's proposals for itself awaiting Riggy, and those he's decided on."""
+    cost, golem's proposals for itself awaiting the Architect, and those they've decided on."""
 
     on: bool
     jobs: list[tuple[Job, float, int | None]]  # the latest first: each with its cost and its triage step
     waiting: list[Proposal]
     decided: list[Proposal]
-    mode: str = ""  # the mode it runs in (Riggy's setting), "" for golem's default
+    mode: str = ""  # the mode it runs in (the Architect's setting), "" for golem's default
     modes: tuple[tuple[str, str], ...] = ()  # (key, name): golem's modes, to pick from
 
 
@@ -53,7 +53,7 @@ def page(rows: list[Report], state: str, source: str, now: datetime, t: Triage) 
 
 
 def proposals_card(waiting: list[Proposal], back: str) -> str:
-    """golem's proposals for itself awaiting Riggy, oldest first: take one (its prompt opens) or
+    """golem's proposals for itself awaiting the Architect, oldest first: take one (its prompt opens) or
     turn it down, saying why."""
     if not waiting:
         return ""
@@ -118,7 +118,7 @@ def decided_card(decided: list[Proposal]) -> str:
 
 
 def fix_page(p: Proposal, prompt: str) -> str:
-    """A fix to golem Riggy took: its prompt, to copy into a Claude Code session in golem's repo."""
+    """A fix to golem the Architect took: its prompt, to copy into a Claude Code session in golem's repo."""
     copy = (
         "<button type=button class=primary onclick=\"navigator.clipboard.writeText(document.getElementById('fix').value)"
         ".then(() => this.textContent = 'Copied')\">Copy the prompt</button>"

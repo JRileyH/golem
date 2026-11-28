@@ -5,7 +5,7 @@
 # `<setting>.<option>`, `care.<level>` (quick, usual, thorough) and its `variants`, each used
 # `instead` of a part when what the step is about calls for it (golem/golem/about.py). `base:
 # after` puts the base after the setting's part. Golem puts the parts a block uses together, with a section saying what the step is
-# about (golem/golem/about.py) and the block's own extra instructions. Riggy can change any
+# about (golem/golem/about.py) and the block's own extra instructions. The Architect can change any
 # part's text in a mode's prompt set (modes/).
 #
 # `turns`, `turn`, `contract` and `outputs` are the stage's, or a map from `<setting>.<option>` to
@@ -37,12 +37,12 @@ build:
   care: true
   base: after  # what it builds, then how
   variants:
-    pick: {instead: builds.auto, when: "Building Riggy's pick, after a Riggy picks block"}
+    pick: {instead: builds.auto, when: "Building the Architect's pick, after an Architect picks block"}
   settings:
     builds:
       label: Builds
       options:
-        auto: "what it's about: his pick, his reply, the plan or his request"
+        auto: "what it's about: the Architect's pick, their reply, the plan or their request"
         skeleton: a skeleton that deploys
         first-version: the first version (an MVP)
         rest: the rest of the plan
@@ -80,10 +80,10 @@ docs:
   care: true
   settings:
     message:
-      label: Tells Riggy
+      label: Tells the Architect
       options:
         changed: what changed
-        now: what he can do now
+        now: what the Architect can do now
 
 design:
   label: Design
@@ -94,8 +94,8 @@ design:
     makes:
       label: Makes
       options:
-        directions: directions for him to pick from
-        guide: the design guide, from his pick
+        directions: directions for the Architect to pick from
+        guide: the design guide, from the Architect's pick
         restyle: the app, restyled from the guide
   contract:
     makes.directions: design
@@ -115,21 +115,21 @@ fix:
 
 look:
   label: Look
-  help: Looks into the project and answers his question, or proposes an improvement. Builds nothing.
+  help: Looks into the project and answers the Architect's question, or proposes an improvement. Builds nothing.
   turns: 80
   turn: none
   settings:
     does:
       label: What it does
       options:
-        answer: answers his question
+        answer: answers the Architect's question
         propose: proposes an improvement
   contract:
     does.propose: propose
 
 options:
   label: Options
-  help: Makes a few options for Riggy to pick from; a Riggy picks block after it shows them.
+  help: Makes a few options for the Architect to pick from; an Architect picks block after it shows them.
   turns: 200
   turn: none
   contract: options

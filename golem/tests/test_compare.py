@@ -70,7 +70,7 @@ def test_two_projects_side_by_side_a_row_per_project_job_and_step(golem):
     run = next(r for r in golem.store.runs(fish.id) if r["phase"] == "change")
     with gzip.open(run["log_path"], "wt") as out:  # what a real run would have logged
         out.writelines(json.dumps(e) + "\n" for e in LOG)
-    # It asked a question, and its session carried on 50 minutes later with his answer.
+    # It asked a question, and its session carried on 50 minutes later with the Architect's answer.
     again = golem.store.start_run(fish.id, "change", run["model"], "", run["step_id"])
     golem.store.finish_run(again, "verdict", num_turns=2, cost_usd=0.2, input_tokens=10, output_tokens=5)
     for run_id, began, ended in ((run["id"], "10:00", "10:10"), (again, "11:00", "11:05")):
@@ -133,7 +133,7 @@ def test_two_projects_side_by_side_a_row_per_project_job_and_step(golem):
     assert (run_row["level"], run_row["step"], run_row["run"], run_row["name"], run_row["state"]) == ("run", change["step"], str(run["id"]), "change", "verdict")
     assert (run_row["turns"], run_row["cost_usd"], run_row["model"]) == ("7", "1.0000", run["model"])
     said = [r for r in rows if r["level"] == "message" and r["job"] == str(fish.id)]
-    assert said and all(r["name"] in ("golem", "riggy") and r["started"] and r["text"] for r in said)
+    assert said and all(r["name"] in ("golem", "architect") and r["started"] and r["text"] for r in said)
     assert any(r["step"] == change["step"] for r in said)  # its "✓ change" news, after the step
     steps_and_runs = [r for r in rows if r["level"] in ("step", "run") and r["side"] == "A"]
     assert sum(float(r["cost_usd"] or 0) for r in steps_and_runs if r["level"] == "run") == float(job["cost_usd"])

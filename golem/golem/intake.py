@@ -1,11 +1,11 @@
 """Intake: what golem writes about a new project, in cheap structured calls.
 
-Riggy names a project on the New project form; `summarize` writes its summary and its first
+The Architect names a project on the New project form; `summarize` writes its summary and its first
 job's title, which says what it is in a few plain words ("Tree Flashcard Game") where the
 name is what it's called ("Leaf Peeper").
 
-A repo golem adopts (adopt.py) gets a brief (name, summary, title) from what Riggy said
-about it, its README and its description; his words win. Its slug is the repo's name.
+A repo golem adopts (adopt.py) gets a brief (name, summary, title) from what the Architect said
+about it, its README and its description; the Architect's words win. Its slug is the repo's name.
 Addresses (slugs) are checked and suggested here too.
 """
 
@@ -78,8 +78,8 @@ def idea_summary(idea: str) -> str:
 
 
 async def summarize(harness: Harness, prompt_path: Path, name: str, idea: str, cwd: Path, log_path: Path, env: dict) -> Summary:
-    """A new project's summary and its first job's title, from what Riggy named it and said: one
-    cheap call. Riggy names it himself; this only writes what it is. Without an answer, the idea's
+    """A new project's summary and its first job's title, from what the Architect named it and said: one
+    cheap call. The Architect names it themselves; this only writes what it is. Without an answer, the idea's
     first paragraph and no title."""
     v = await _ask(harness, _fill(prompt_path.read_text(), name=name, idea=idea.strip()), SUMMARY_SCHEMA, cwd, log_path, env, "summary")
     if v is None:
@@ -106,7 +106,7 @@ def adopt_schema(tags: list[str]) -> dict:
 
 
 def adopt_fallback(slug: str, words: str, about: About) -> Brief:
-    """No model: the README's heading names it; his words, the description or the README sum it up."""
+    """No model: the README's heading names it; the Architect's words, the description or the README sum it up."""
     heading = next((line[2:].strip() for line in about.readme.splitlines() if line.startswith("# ")), "")
     paragraph = next((p.strip() for p in about.readme.split("\n\n") if p.strip() and not p.lstrip().startswith("#")), "")
     name = heading[:60] or slug.replace("-", " ").title()
@@ -117,7 +117,7 @@ async def adopt_triage(
     harness: Harness, prompt_path: Path, slug: str, words: str, about: About, cwd: Path, log_path: Path, env: dict,
     tags: Iterable[str] = (),
 ) -> Brief:  # fmt: skip
-    """The brief for a repo golem adopts: what Riggy said about it wins over its README and description."""
+    """The brief for a repo golem adopts: what the Architect said about it wins over its README and description."""
     tags = list(tags)
     prompt = _fill(
         prompt_path.read_text(), tags=_listed(tags), slug=slug, words=words.strip() or "(nothing)",

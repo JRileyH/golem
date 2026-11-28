@@ -7,7 +7,7 @@ turn, its contract or outputs, and what it leaves for later blocks to hold to. I
 `workflows/stages/<stage>.md`, a `## <part>` section per part: `base`, `<setting>.<option>`,
 `care.<level>`, and variants: a part used instead of another when About says what the step is
 about calls for it (a Review's `plan`, of only planning work, and `fixes`, of the last review's
-fixes, instead of its base; a Build's `pick`, of Riggy's pick, instead of `builds.auto`). A
+fixes, instead of its base; a Build's `pick`, of the Architect's pick, instead of `builds.auto`). A
 stage whose settings say what it does (Plan, Build) has `base: after`, so its base says how
 after. Whichever part says what its message should say, that comes last.
 

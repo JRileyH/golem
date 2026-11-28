@@ -1,7 +1,7 @@
-"""Push notifications to Riggy's devices, for the web app installed on his phone's home screen.
+"""Push notifications to the Architect's devices, for the web app installed on their phone's home screen.
 
-The messages that want his attention (a question, a check-in, options to pick from, a job
-done, a usage limit) are pushed; news he can read later isn't. This is standard Web Push with VAPID: golem makes its key pair on first
+The messages that want the Architect's attention (a question, a check-in, options to pick from, a job
+done, a usage limit) are pushed; news they can read later isn't. This is standard Web Push with VAPID: golem makes its key pair on first
 start and keeps it in the database, and each device that turns notifications on (the
 inbox page) registers its subscription. A device the push service says is gone is
 forgotten.
@@ -56,7 +56,7 @@ class Push:
         return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
 
     async def notify(self, said: Said) -> None:
-        """A message that wants Riggy, to every device he's turned notifications on for. Tapping it
+        """A message that wants the Architect, to every device they've turned notifications on for. Tapping it
         opens what it's about: the job, at the step (its sheet), if it's about one."""
         project = self.store.project(said.channel) if said.channel not in (INBOX, STATUS) else None
         url, tag = (f"/p/{project.slug}", project.slug) if project else ("/", said.channel)

@@ -128,7 +128,7 @@ def test_a_job_that_goes_round_too_often_stops_to_ask():
     trace = [Step(i, 1, i, "agent", "a", state="done", started_at="now", node_id="a") for i in range(3)]
     moved = engine.advance(snap, engine.blank_vars(), trace, "setup", "next", guard=(3, 100))
     assert moved.vars["guard"]["hit"] == "a" and moved.pending.visit == 4
-    vars = moved.vars | {"guard": {"rounds": 1, "hit": ""}}  # Riggy said go on: as many again
+    vars = moved.vars | {"guard": {"rounds": 1, "hit": ""}}  # the Architect said go on: as many again
     assert engine.advance(snap, vars, trace, "setup", "next", guard=(3, 100)).vars["guard"]["hit"] == ""
 
 

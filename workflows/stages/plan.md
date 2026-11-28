@@ -7,7 +7,7 @@ Decide anything the request leaves open yourself, record it in
 
 Turn the request into a spec. The repo is new: it has only a README.
 
-1. Write `docs/brief.md`: Riggy's request word for word, then the brief (name,
+1. Write `docs/brief.md`: the Architect's request word for word, then the brief (name,
    one-paragraph summary, who it's for).
 2. Write `docs/specs/mvp.md` with skills/spec-writing.md: the MVP, what comes
    after it, what's out of scope, and the bar for "good" (see the quality bar).
@@ -19,7 +19,7 @@ two very different products.
 ## writes.mini-spec
 
 Read `AGENTS.md`, `README.md` and `docs/` first: they say how this project is
-built and tested. Work out what Riggy wants. If it's a bug, reproduce it first.
+built and tested. Work out what the Architect wants. If it's a bug, reproduce it first.
 Then write a short mini-spec in `docs/specs/`: what changes, what doesn't, and
 how you'll know it works.
 

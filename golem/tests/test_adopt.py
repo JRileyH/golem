@@ -242,5 +242,5 @@ def test_refusal_says_what_to_change_and_what_golem_would_fix():
 def test_the_brief_says_where_the_project_came_from():
     text = adopt.brief("Mimic", "Printable cards for D&D.", "cards for my table\nkeep it simple", "https://github.com/unlaunched/mimic", "2026-11-20")
     assert text.startswith("# Mimic\n\nPrintable cards for D&D.\n\n## Where it came from\n\nAdopted by golem on 2026-11-20")
-    assert text.endswith("Riggy said:\n\n> cards for my table\n> keep it simple\n")
+    assert text.endswith("The Architect said:\n\n> cards for my table\n> keep it simple\n")
     assert "comes from its README" in adopt.brief("Mimic", "s", "", "r", "d")

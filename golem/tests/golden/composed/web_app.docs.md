@@ -7,8 +7,8 @@
    `docs/lessons.md`. Add lessons that apply to every project (a deploy gotcha,
    a CI trick) to the golem lessons file.
 
-Message: one or two sentences on what Riggy can do on the site now. It's what
-he reads when golem tells him it's done.
+Message: one or two sentences on what the Architect can do on the site now. It's what
+they read when golem tells them it's done.
 
 ## What this step is about
 

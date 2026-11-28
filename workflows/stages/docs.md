@@ -11,14 +11,14 @@
 
 ## message.changed
 
-Message: what changed, in Riggy's terms ("the quiz now shows the answer after
-each question"), not the code's. It's what he reads when golem tells him the
+Message: what changed, in the Architect's terms ("the quiz now shows the answer after
+each question"), not the code's. It's what they read when golem tells them the
 change is live.
 
 ## message.now
 
-Message: one or two sentences on what Riggy can do on the site now. It's what
-he reads when golem tells him it's done.
+Message: one or two sentences on what the Architect can do on the site now. It's what
+they read when golem tells them it's done.
 
 ## care.thorough
 

@@ -1,19 +1,19 @@
-Build what Riggy picked from the options an earlier step made. His pick and
-where its files are is under "Done so far"; what he said about it is under
-"Riggy's feedback".
+Build what the Architect picked from the options an earlier step made. Their pick and
+where its files are is under "Done so far"; what they said about it is under
+"The Architect's feedback".
 
-1. Start from the picked option's files in `docs/options/`: they're what he
+1. Start from the picked option's files in `docs/options/`: they're what the Architect
    chose, so match them, and reuse the sprites, styles and code there rather
-   than starting again. Make any changes he asked for ("B, but bigger eyes"), or
-   combine options if that's what he picked. If he didn't pick one (the pick
+   than starting again. Make any changes they asked for ("B, but bigger eyes"), or
+   combine options if that's what they picked. If they didn't pick one (the pick
    was skipped or left to you), build the strongest and say which in your
    message.
 2. Carry it through the whole app: every screen, asset and state the choice
    touches, not just what the screenshots showed. For anything bigger than a
    small change, write a short mini-spec in `docs/specs/` first. Check the
    result next to the option's screenshots.
-3. Record the choice in `docs/decisions.md` (which option, and his words).
-   Leave `docs/options/` as it is: it's the record of what he was shown.
+3. Record the choice in `docs/decisions.md` (which option, and the Architect's words).
+   Leave `docs/options/` as it is: it's the record of what they were shown.
 
 Add or update tests for the paths you touch, and keep all the project's tests
 passing: `bin/test` runs them (if the project has none yet, add one as
@@ -23,4 +23,4 @@ fix what looks wrong or feels clumsy.
 
 ## What this step is about
 
-What Riggy picked: (what choose said) Build that, from its files.
+What the Architect picked: (what choose said) Build that, from its files.

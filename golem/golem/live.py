@@ -2,7 +2,7 @@
 
 Run logs hold everything a worker saw, and the page is public, so there are two views:
 anyone sees what the worker says and which tools it uses on which files; signed in,
-Riggy also sees commands and their output. Both have secret values masked.
+the Architect also sees commands and their output. Both have secret values masked.
 """
 
 from __future__ import annotations

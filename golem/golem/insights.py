@@ -5,7 +5,7 @@ Time is wall-clock: an agent step's runs (retries and wrap-ups included), or how
 of golem's own steps took (waiting for CI, deploying). Usage is what Claude Code says a run
 would cost at API prices. It's the fair weight for how much of the Claude allowance a run
 used: cached reading counts for little, and haiku for less than opus. Tokens are as
-reported, cached input included. Check-ins are time waiting on Riggy, kept apart.
+reported, cached input included. Check-ins are time waiting on the Architect, kept apart.
 """
 
 from __future__ import annotations
@@ -68,11 +68,11 @@ class Tally:
 
 @dataclass
 class Report:
-    total: Tally  # the workers' and golem's time, without waiting for Riggy
+    total: Tally  # the workers' and golem's time, without waiting for the Architect
     kinds: list[Tally]  # by kind of step, most time first
     projects: list[Tally]
     models: list[Tally]  # agent runs by model/effort
-    waiting: Tally  # check-ins and picks: waiting for Riggy to try the site or pick an option
+    waiting: Tally  # check-ins and picks: waiting for the Architect to try the site or pick an option
     slowest: list[tuple[Step, str, float]]  # single steps: (step, slug, seconds)
     costliest: list[tuple[Step, str, float]]  # (step, slug, cost)
     agent_kinds: set[str] = field(default_factory=set)
@@ -205,7 +205,7 @@ def forecast(
     """When each step still to come should start and end: {job id: {position: Eta}}.
 
     The first free of `workers` takes each job in `order` (the queue's), once nothing else on
-    its project is running, until it's done or reaches something Riggy has to answer: a
+    its project is running, until it's done or reaches something the Architect has to answer: a
     check-in, options to pick from or a question. A running step has its usual time left, or a
     minute if it's over. Jobs on projects `beside` don't wait for each other: their changes
     overlap, taking turns only at building and shipping, so their times are rougher."""

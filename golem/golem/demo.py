@@ -1,5 +1,5 @@
 """Demo data, for looking at the web app: a few projects with jobs in every state (waiting on
-Riggy, running, queued, failed and fixing, done), walked there the way the scheduler walks
+the Architect, running, queued, failed and fixing, done), walked there the way the scheduler walks
 them, without running anything. For a local golem only:
 
     uv run --env-file <local settings> python -m golem.demo

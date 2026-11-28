@@ -20,14 +20,14 @@ from typing import Protocol
 
 log = logging.getLogger(__name__)
 
-# A worker can only say its step is done, or that it can't go on without Riggy. What
+# A worker can only say its step is done, or that it can't go on without the Architect. What
 # happens next is up to golem: the job's steps are in its database, not in the worker's hands.
 VERDICTS = ("done", "blocked")
 VERDICT_SCHEMA = {
     "type": "object",
     "properties": {
         "verdict": {"enum": list(VERDICTS)},
-        "message": {"type": "string", "description": "One or two sentences for Riggy, plain text"},
+        "message": {"type": "string", "description": "One or two sentences for the Architect, plain text"},
         "link": {"type": "string", "description": "URL the message is about, if any"},
     },
     "required": ["verdict", "message"],

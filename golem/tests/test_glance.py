@@ -62,7 +62,7 @@ def test_a_running_run_says_what_its_on_and_counts_it_up_to_now():
     g = reading.glance(T0 + timedelta(seconds=228))
     assert g.running and g.tests == 60 and g.after == 0
     assert glance.doing(g, True) == "now: CI=1 npx playwright test --reporter=line for 1m"
-    assert glance.doing(g, False) == "now: Bash for 1m"  # commands are for Riggy signed in
+    assert glance.doing(g, False) == "now: Bash for 1m"  # commands are for the Architect signed in
     reading.read(ITEM[8])
     assert glance.doing(reading.glance(T0 + timedelta(seconds=300)), True) == "now: thinking for 12s"
 

@@ -34,12 +34,12 @@ LABELS = {
     "test": "test",
 }
 TITLE_CHARS = 60  # a job's title (title)
-# Golem's steps that wait for Riggy's reply: the time they take is his, not the work's.
+# Golem's steps that wait for the Architect's reply: the time they take is the Architect's, not the work's.
 ASKS = ("checkin", "choose", "pick")
 # What each kind of step does to a project, by golem's step kind or an agent step's name: changes
 # on one project take turns at "build" (writing the code) and "ship" (push to deploy), and
 # overlap at the rest (turns.py). plan: specs, options, a design round, setup. finish: review,
-# docs and the last word. wait: on Riggy. look: a job that changes nothing.
+# docs and the last word. wait: on the Architect. look: a job that changes nothing.
 CLASSES = {
     "setup": "plan", "vet": "plan", "spec": "plan", "spec-review": "plan", "options": "plan", "design": "plan",
     "scaffold": "build", "mvp": "build", "buildout": "build", "build": "build", "change": "build", "adopt": "build",
@@ -72,8 +72,8 @@ def workflow_for(job: Job, project: Project | None) -> tuple[str, str]:
 
 
 def mode_for(project: Project | None, asked: str = "") -> str:
-    """The mode a new job is in (modes.py): what Riggy picked for it, else its project's default
-    (his setting), else "" for golem's default, settled when it starts (mode_of)."""
+    """The mode a new job is in (modes.py): what the Architect picked for it, else its project's default
+    (their setting), else "" for golem's default, settled when it starts (mode_of)."""
     found = modes.load()
     if asked in found:
         return asked
@@ -151,7 +151,7 @@ def preview(settings: Settings, store: Store, job: Job) -> dict | None:
     if wf is None:
         return None
     snap = library.pin(wf, job.start, mode_of(store, job))
-    if job.trial:  # an arm's: it waits for Riggy's pick at the end (trials.py)
+    if job.trial:  # an arm's: it waits for the Architect's pick at the end (trials.py)
         from .trials import with_pick
 
         snap = with_pick(snap)
@@ -202,7 +202,7 @@ class Engine:
 
 
 def engine(settings: Settings, store: Store, project: Project, step: Step, block: dict | None = None, job: Job | None = None) -> Engine:
-    """The most specific choice wins: this step's (Riggy's pick on its sheet), its workflow block's
+    """The most specific choice wins: this step's (the Architect's pick on its sheet), its workflow block's
     own, then the job's mode's model config (modes.py): for a step of its name, else of its stage,
     else for every step. A Claude Code mode that leaves effort out runs GOLEM_EFFORT; OpenCode
     runs a model's own default."""
@@ -242,12 +242,12 @@ def what(job: Job) -> str:
 
 
 def adopting(slug: str) -> str:
-    """An adopt job's request when Riggy didn't say what the repo is."""
+    """An adopt job's request when the Architect didn't say what the repo is."""
     return f"Adopt {slug}."
 
 
 def adopt_words(job: Job) -> str:
-    """What Riggy said a repo he had golem adopt is: its job's request, unless he said nothing
+    """What the Architect said a repo they had golem adopt is: its job's request, unless they said nothing
     (`adopting`); for one from before the form, what followed `!adopt <slug>`."""
     request = job.request.strip()
     if request.startswith("!adopt "):
@@ -257,7 +257,7 @@ def adopt_words(job: Job) -> str:
 
 def title(job: Job) -> str:
     """What the job is about in a few words ("Library View Redesign"): the one a model gave it
-    from Riggy's words, or else his request's first line, cut short (an adoption's: what he
+    from the Architect's words, or else their request's first line, cut short (an adoption's: what they
     said the repo is, or its slug)."""
     if job.title:
         return job.title
@@ -352,7 +352,7 @@ def upcoming(steps: list[Step], after: Step) -> str:
 
 
 def last_said(steps: list[Step]) -> str:
-    """The latest finished agent step's message: what the work so far amounts to, for Riggy."""
+    """The latest finished agent step's message: what the work so far amounts to, for the Architect."""
     for s in reversed(steps):
         if s.kind == "agent" and s.state == "done" and s.summary:
             return s.summary

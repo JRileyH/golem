@@ -7,6 +7,20 @@ Golem turns ideas dictated into its web app into deployed web projects, built by
 headless Claude Code workers. `BRIEF.md` is the full design; read it before
 changing anything structural.
 
+## The Architect
+
+Golem works for one person: **the Architect**, whoever runs this golem. They
+ask for projects and changes from its web app (mostly on their phone), answer
+its check-ins, pick between options and trial arms, decide on its proposals,
+and own golem's own repo. They decide what gets built and whether it came out
+right; workers decide how, and stop to ask only about what matters.
+
+Everything in this repo calls them that: "the Architect" (they/them) in prompts,
+skills, workflows, docs, code and comments, never a name. In the database and
+the web app's CSS, what they said is `who = 'architect'`. Workers never read
+this file, so each standalone prompt in `prompts/` says who the Architect is in
+its first lines (`step.md` for every agent block); keep those in step with this.
+
 ## Layout
 
 | Path | What |
@@ -35,7 +49,7 @@ changing anything structural.
 - Workers run inside the golem container with no Docker access; the deployer
   is their only way to production. Process files (`workflows/`, `skills/`,
   `prompts/`) are what workers follow: change them as carefully as code.
-- Only Riggy can push to the golem repo. The web app's upgrades (and automatic ones)
+- Only the Architect can push to the golem repo. The web app's upgrades (and automatic ones)
   deploy whatever is on its `main` to the box with Docker access, so no token
   golem or a worker holds may ever write to it, and `GOLEM_REPO_TOKEN` (the
   deployer's alone) is read-only.

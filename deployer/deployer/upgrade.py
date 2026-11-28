@@ -9,7 +9,7 @@ of `main`, `bin/bootstrap.sh`, then `docker compose up -d --build`. That last pa
 in a helper container (`finish`, from this same image), because rebuilding the stack
 replaces the deployer doing it. The helper waits for golem and the deployer to come up
 healthy, and puts the previous commit back if they don't. What happened is kept in
-`upgrade.json` for golem to read and tell Riggy.
+`upgrade.json` for golem to read and tell the Architect.
 
 Only `main` as it is on GitHub is ever deployed, and only by fast-forward: a checkout on
 another branch, with local changes, or with commits GitHub doesn't have is refused.

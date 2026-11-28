@@ -163,10 +163,10 @@ def test_changes_on_one_project_take_turns_at_building_and_shipping(tmp_path):
     assert turns.wants(store, a) == turns.Turn("build", "2026-11-20T10:00:00+00:00")  # from its catch-up with main
     assert turns.blocked_by(store, b) == ("build", a)
 
-    a = store.update_job(a.id, state="waiting")  # asked Riggy something: its build turn goes
+    a = store.update_job(a.id, state="waiting")  # asked the Architect something: its build turn goes
     assert turns.blocked_by(store, b) is None
     b = on(b, b_steps, "change", "2026-11-20T11:00:00+00:00", "running")
-    a = store.update_job(a.id, state="queued")  # he answered: B is building now, then A, which started first
+    a = store.update_job(a.id, state="queued")  # the Architect answered: B is building now, then A, which started first
     assert turns.blocked_by(store, a) == ("build", b)
     b = store.update_job(b.id, state="parked")  # between B's steps, A goes ahead
     assert turns.blocked_by(store, a) is None and turns.blocked_by(store, b) == ("build", a)
@@ -215,7 +215,7 @@ def test_changes_ready_to_ship_wait_for_the_others_on_their_way_and_go_together(
     assert turns.blocked_by(store, a) == ("together", b) and turns.blocked_by(store, c) == ("together", b)
     assert turns.waiting_for(store, a) == f"waiting for job {b.id} so they ship together"
 
-    b = store.update_job(b.id, state="waiting")  # asked Riggy something: the others don't wait for him
+    b = store.update_job(b.id, state="waiting")  # asked the Architect something: the others don't wait for them
     assert turns.blocked_by(store, a) is None and turns.blocked_by(store, c) == ("together", a)  # the oldest carries it
     store.update_job(b.id, state="running")
     store.update_project("trees", parallel_jobs=2)  # as many ready as go at once: they go
@@ -243,7 +243,7 @@ def test_changes_ready_to_ship_wait_for_the_others_on_their_way_and_go_together(
     assert not shipments.ready(store, d) and shipments.form(store, d, 0) is None
 
 
-def test_proposals_are_read_from_a_verdict_and_shown_with_what_riggy_said():
+def test_proposals_are_read_from_a_verdict_and_shown_with_what_the_architect_said():
     from golem.proposals import MAX_PER_RUN, collect, past
     from golem.store import Proposal
 
@@ -323,7 +323,7 @@ def adopt_triage(tmp_path, script, words="cards for my D&D table, use sonnet"):
     return brief, harness.calls
 
 
-def test_an_adopted_repos_brief_puts_his_words_first(tmp_path):
+def test_an_adopted_repos_brief_puts_the_architects_words_first(tmp_path):
     verdict = {"name": "Mimic", "summary": "Printable cards for a D&D table.", "tag": "none", "mode": "unspecified",
                "model": "sonnet", "effort": "unspecified"}  # fmt: skip
     brief, [call] = adopt_triage(tmp_path, [verdict])
@@ -340,7 +340,7 @@ def test_an_adopted_repos_brief_without_a_model(tmp_path):
     brief, _ = adopt_triage(tmp_path, [RunResult("error", error="boom")], words="")
     assert brief == intake.Brief("mimic", "mimic", "Tabletop data in, cards out")  # the README's heading, the description
     brief, _ = adopt_triage(tmp_path, [RunResult("error", error="boom")], words="my card printer")
-    assert brief.summary == "my card printer"  # his words win
+    assert brief.summary == "my card printer"  # the Architect's words win
     bare = intake.adopt_fallback("card-shop", "", About("card-shop", "", False, True, "Prints cards.\n"))
     assert (bare.name, bare.summary) == ("Card Shop", "Prints cards.")
 
@@ -435,8 +435,8 @@ def test_collect_design_keeps_a_doc_that_runs_nothing_and_its_shared_pages(tmp_p
     assert "is over 10 MB" in problem_with("d.html", b"x" * (options.MAX_DOC_BYTES + 1))
     assert "returned no doc" in options.collect_design({"doc": "../outside.html"}, checkout, dest, "14")[1]
     assert not (tmp_path / "other").exists()  # nothing copied for a doc it refused
-    skipped, problem = options.collect_design({"skip": "He said keep the look."}, checkout, dest, "15")
-    assert (skipped.skip, skipped.doc, problem) == ("He said keep the look.", "", "")
+    skipped, problem = options.collect_design({"skip": "They said keep the look."}, checkout, dest, "15")
+    assert (skipped.skip, skipped.doc, problem) == ("They said keep the look.", "", "")
 
 
 @pytest.mark.parametrize(
@@ -527,7 +527,7 @@ def test_the_doc_renderer_renders_in_the_sandbox_golem_serves_docs_in():
     from golem.web import DOC_POLICY
 
     tool = (REPO / "golem/tools/golem-render-doc.mjs").read_text()
-    assert f'const POLICY = "{DOC_POLICY}";' in tool  # what a worker sees is what Riggy sees
+    assert f'const POLICY = "{DOC_POLICY}";' in tool  # what a worker sees is what the Architect sees
     assert f"MAX_BYTES = {options.MAX_IMAGE_BYTES // 2**20} * 1024 * 1024" in tool
 
 
@@ -932,7 +932,8 @@ def test_older_databases_get_new_columns(tmp_path):
     assert Store(tmp_path / "old.db").project("hey").model == "opus"  # only once
     # Columns golem no longer uses are ignored, or dropped where they'd get in the way.
     store.add_message("hey", "golem", "hello")
-    assert [(m.who, m.text) for m in store.messages("hey")] == [("riggy", "hi"), ("golem", "hello")]
+    # What the Architect said was kept under the name golem's first owner went by.
+    assert [(m.who, m.text) for m in store.messages("hey")] == [("architect", "hi"), ("golem", "hello")]
     assert "via" not in {r["name"] for r in store.db.execute("PRAGMA table_info(messages)")}
     # Jobs from before titles have none: they go by their request's first line.
     assert (store.job(1).title, plan.title(store.job(1))) == ("", "add a quiz")
@@ -971,7 +972,7 @@ def test_of_the_tags_cards_had_only_game_stays(tmp_path):
     assert "tags" not in {r["name"] for r in store.db.execute("PRAGMA table_info(cards)")}
     assert store.card("garden").kind == "tool"
     store.delete_tag("Game")
-    assert Store(tmp_path / "old.db").tags() == [] and store.project("trees").tag == ""  # once only: what Riggy does stays
+    assert Store(tmp_path / "old.db").tags() == [] and store.project("trees").tag == ""  # once only: what the Architect does stays
 
 
 def test_tags_move_with_their_project(tmp_path):
@@ -982,7 +983,7 @@ def test_tags_move_with_their_project(tmp_path):
     assert store.tag_counts() == {"Game": 1}
 
 
-def test_a_job_reads_as_the_pieces_of_work_riggy_would_name():
+def test_a_job_reads_as_the_pieces_of_work_the_architect_would_name():
     from golem import progress
 
     def step(position, kind, name="", state="pending", **more):
@@ -996,7 +997,7 @@ def test_a_job_reads_as_the_pieces_of_work_riggy_would_name():
         step(12, "agent", "mvp"), step(13, "checkin"), step(14, "alert"),
     ]  # fmt: skip
     found = progress.pieces(steps)
-    # Setting up (done) and the alert aren't work Riggy asked for; the shipping steps belong to the work they ship.
+    # Setting up (done) and the alert aren't work the Architect asked for; the shipping steps belong to the work they ship.
     assert [(p.name, p.state) for p in found] == [
         ("Plan it", "done"), ("Set up hosting", "done"), ("Fix what broke", "now"), ("Build the MVP", "todo"), ("You try it", "todo")
     ]  # fmt: skip
@@ -1238,7 +1239,7 @@ def test_leftover_prs_on_golems_job_branches_are_closed(checkout, monkeypatch):
         calls.append(args)
         if args[:3] == ("gh", "pr", "list"):
             return 0, json.dumps([
-                {"number": 3, "headRefName": "golem/job-3"}, {"number": 5, "headRefName": "riggy/tinkering"},
+                {"number": 3, "headRefName": "golem/job-3"}, {"number": 5, "headRefName": "architect/tinkering"},
                 {"number": 9, "headRefName": "golem/job-12"},
             ])  # fmt: skip
         return 0, ""
@@ -1281,7 +1282,7 @@ def test_a_failed_github_call_keeps_its_exit_code_and_all_it_said(checkout, monk
         asyncio.run(checkout.pull_request("trees", "golem/job-1"))
     message = str(caught.value)
     assert message.startswith("listing PRs on trees (exit 1): ") and message.endswith("(B7DC:1F1A)")
-    assert len(message) < 700  # short enough for the step and Riggy's phone
+    assert len(message) < 700  # short enough for the step and the Architect's phone
     assert caught.value.detail == said[-workspace.DETAIL_CHARS :] and len(caught.value.detail) == workspace.DETAIL_CHARS
 
 

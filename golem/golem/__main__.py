@@ -41,7 +41,7 @@ async def main() -> None:
         await configure_git(f"golem@{settings.base_domain}")
 
     push = Push(settings, store)
-    chat = Talk(store, push.notify)  # every message is kept for the web app; those that want Riggy are pushed
+    chat = Talk(store, push.notify)  # every message is kept for the web app; those that want the Architect are pushed
     prompts = Prompts(settings)
     deployer = DeployerClient(
         settings.deployer_url, os.environ.get("DEPLOYER_SECRET", ""), os.environ.get("DEPLOYER_ADMIN_SECRET", "")

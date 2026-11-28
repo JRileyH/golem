@@ -1,6 +1,6 @@
 """A repo's past golem jobs, read back from GitHub when golem adopts it (adopt.py).
 
-Each job golem ran opened an issue ("Worked on by golem (job 7)") with Riggy's request in it,
+Each job golem ran opened an issue ("Worked on by golem (job 7)") with the Architect's request in it,
 named for the job (a change's title), and its PRs list the steps that did the work ("- **change:**
 what it did"). From those come a finished job for each issue: its request, its title, its steps,
 how it ended and when. They're a record, shown with the project's jobs and given as context to
@@ -81,7 +81,7 @@ def _state(issue: dict | None, prs: list[dict]) -> str:
 
 
 def _request(body: str) -> str:
-    """Riggy's words from a job's issue: "Requested:\\n\\n> <words>\\n\\nWorked on by golem (job 7)."
+    """The Architect's words from a job's issue: "Requested:\\n\\n> <words>\\n\\nWorked on by golem (job 7)."
     ("Adopted:" for an adoption's)."""
     text = WORKED_ON.sub("", body).strip()
     head, _, rest = text.partition("\n\n")

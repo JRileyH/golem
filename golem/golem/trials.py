@@ -1,7 +1,7 @@
-"""Trials: one request run two ways on one project, side by side, for Riggy to pick one.
+"""Trials: one request run two ways on one project, side by side, for the Architect to pick one.
 
 A trial's two arms, a and b, are jobs: the same request, each in a mode of its own (modes.py),
-so a trial pits harnesses, models or prompt sets against each other. Riggy starts one from a
+so a trial pits harnesses, models or prompt sets against each other. The Architect starts one from a
 project's request box ("Compare with"). Each arm:
 
 - starts from the same commit of main, and works on its own branch, in a tree of its own
@@ -17,11 +17,11 @@ project's request box ("Compare with"). Each arm:
 
 At the end of its workflow, an arm waits at its pick (a block golem puts in the arm's copy of
 the workflow, `with_pick`). The Trials page shows the arms side by side: what each did, how long
-it took and what it cost, its PR and its CI. Riggy picks one, or neither, with a note: the
-trial's verdict. The arm he picks ships the usual way, from its push on (catching up with main
+it took and what it cost, its PR and its CI. The Architect picks one, or neither, with a note: the
+trial's verdict. The arm they pick ships the usual way, from its push on (catching up with main
 first: Scheduler.needs_sync), and is from then on a change like any other. The other closes its
 PR. Picking while an arm is still working stops it. Either way each preview comes down, its
-copies with it: a variant lives only while its arm waits on Riggy's pick, and golem stops any
+copies with it: a variant lives only while its arm waits on the Architect's pick, and golem stops any
 other it finds (Scheduler.tidy_variants), so copies of a project's data never pile up.
 
 Pure, but for `csv`, which reads the arms' logs (compare.py).
@@ -49,8 +49,8 @@ KEEPS_PREVIEWS = re.compile(r"labels\.\*\.name,\s*['\"]preview['\"]")
 
 def with_pick(snap: dict) -> dict:
     """An arm's copy of its workflow: everything that went to End goes to a pick first, which
-    leaves for End once Riggy's picked (its usual way on: nothing more is predicted), or for the
-    arm he picked, back to its last push first, to ship it. Only workflows that ship can be run
+    leaves for End once the Architect's picked (its usual way on: nothing more is predicted), or for the
+    arm they picked, back to its last push first, to ship it. Only workflows that ship can be run
     two ways."""
     nodes, edges = snap["nodes"], snap["edges"]
     ends = [nid for nid, n in nodes.items() if n["type"] == "end"]
@@ -83,7 +83,7 @@ def keeps_previews(checkout: Path) -> bool:
 
 
 def arm_name(job: Job) -> str:
-    """"A", "B": the arm, as Riggy reads it."""
+    """"A", "B": the arm, as the Architect reads it."""
     return job.arm.upper()
 
 
@@ -108,7 +108,7 @@ def title(trial: Trial) -> str:
 
 
 def at_pick(job: Job, steps: list[Step]) -> bool:
-    """Whether the arm is waiting for Riggy's pick: its work done, its PR open."""
+    """Whether the arm is waiting for the Architect's pick: its work done, its PR open."""
     step = plan.current(steps)
     return job.state == "waiting" and step is not None and step.kind == "pick"
 
@@ -125,7 +125,7 @@ def state(trial: Trial, arms: list[Job], steps: dict[int, list[Step]]) -> str:
 
 
 def open_trial(store: Store, slug: str) -> Trial | None:
-    """The project's trial still waiting for Riggy's pick, if any: one at a time on a project."""
+    """The project's trial still waiting for the Architect's pick, if any: one at a time on a project."""
     for trial in store.trials(slug, limit=20):
         if not trial.pick and any(j.state in ACTIVE for j in store.arms(trial.id)):
             return trial

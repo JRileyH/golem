@@ -2,7 +2,7 @@
 (Project.parallel_jobs).
 
 Each change works in a git tree of its own (workspace.TREES), so most of one job overlaps with
-another's: setting up, specs, options and design rounds, review and docs, waiting on Riggy or
+another's: setting up, specs, options and design rounds, review and docs, waiting on the Architect or
 CI. Two things go one job at a time per project (plan.CLASSES):
 
 - building: writing the code. A job building on top of what another is still building would
@@ -13,7 +13,7 @@ CI. Two things go one job at a time per project (plan.CLASSES):
   (shipments.py).
 
 A job holds a turn while its current step is of that kind and that run of steps (plan.run_before)
-has started. Parked (on CI, a retry, a usage limit) it keeps it. Waiting on Riggy it lets a
+has started. Parked (on CI, a retry, a usage limit) it keeps it. Waiting on the Architect it lets a
 build turn go, as its work stays in its tree, and takes it back when it can; it keeps a ship
 turn, or another job could merge between its catch-up with main and its own merge. Turns are
 read from the steps in the database, so a restart loses none.
@@ -41,7 +41,7 @@ class Turn:
 
 def wants(store: Store, job: Job) -> Turn | None:
     """The turn the job's current step needs, if any: only changes take turns, and a trial's arm
-    only once Riggy's picked it (trials.py): until then its work never goes near main."""
+    only once the Architect's picked it (trials.py): until then its work never goes near main."""
     if job.kind != "change" or job.start in LOOKS or store.on_trial(job):
         return None
     steps = store.steps(job.id)
@@ -53,7 +53,7 @@ def wants(store: Store, job: Job) -> Turn | None:
 
 
 def holds(job: Job, turn: Turn) -> bool:
-    """Whether the job has the turn it wants: under way, and not waiting on Riggy to build."""
+    """Whether the job has the turn it wants: under way, and not waiting on the Architect to build."""
     return bool(turn.started) and (turn.kind == "ship" or job.state != "waiting")
 
 

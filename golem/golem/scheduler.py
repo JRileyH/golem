@@ -4,13 +4,13 @@ A job walks its own copy of a workflow (engine.py), taken when it starts: each s
 visit to a block, and the output the block leaves by decides the next; nothing else does.
 Agent blocks are headless Claude Code runs that do one piece of work and commit it (and,
 with several outputs, choose the way on). Every other block is golem's own code: setting
-up the repo, pushing, pull requests, waiting for CI, merging, deploying, asking Riggy,
-showing him options to pick from (options.py), scripts, counters, conditions and telling
-him it's done. Jobs that only look (a question's, proposals') commit, push and deploy
+up the repo, pushing, pull requests, waiting for CI, merging, deploying, asking the Architect,
+showing them options to pick from (options.py), scripts, counters, conditions and telling
+them it's done. Jobs that only look (a question's, proposals') commit, push and deploy
 nothing.
 
 With nothing else to do, golem looks for improvements to propose on projects that want
-them, and builds the ones Riggy accepts once their project is free (proposals.py).
+them, and builds the ones the Architect accepts once their project is free (proposals.py).
 
 An upgrade of golem itself waits for the running steps to finish, and holds new steps
 until it's done (upgrade.py).
@@ -26,7 +26,7 @@ survey that changes nothing. Something blocking and golem forgets the project an
 otherwise the job goes on like any other that ships.
 
 A trial's two arms (trials.py) run in worker slots of their own, from the same commit of main,
-and leave their work on their PRs until Riggy picks one: the one he picks ships the usual way.
+and leave their work on their PRs until the Architect picks one: the one they pick ships the usual way.
 """
 
 from __future__ import annotations
@@ -70,13 +70,13 @@ SCRIPT_TAIL = 4096  # bytes of a failed script's output the next agent block get
 SURVEY_TURNS = 100  # install, run the tests, read for what it needs
 # With HARNESS=fake there's no worker to survey a repo golem adopts: its own checks still run.
 FAKE_SURVEY = {"tests": {"result": "passed", "command": "", "detail": "not run (HARNESS=fake)"}, "missing": [], "needs": []}
-# How long a step that failed waits before each try again; after the last, golem asks Riggy. Waiting
+# How long a step that failed waits before each try again; after the last, golem asks the Architect. Waiting
 # frees its worker slot for other jobs, so a longer wait costs this job time, not the queue; it gives
 # a blip at GitHub, Anthropic or npm time to pass.
 ERROR_BACKOFF = (timedelta(minutes=1), timedelta(minutes=5), timedelta(minutes=15))
-MAX_ATTEMPTS = len(ERROR_BACKOFF) + 1  # failed attempts at one step before asking Riggy for help
+MAX_ATTEMPTS = len(ERROR_BACKOFF) + 1  # failed attempts at one step before asking the Architect for help
 RESOLVE_TURNS = 150
-MAX_RESOLVES = 3  # resolve steps in one job (conflicts with main) before asking Riggy for a hint
+MAX_RESOLVES = 3  # resolve steps in one job (conflicts with main) before asking the Architect for a hint
 LIMIT_RETRY = timedelta(minutes=30)
 CI_POLL = timedelta(seconds=20)  # how often CI is checked while a step waits for it
 CI_START_TIMEOUT = timedelta(minutes=10)  # no workflow run on a commit by then: the repo has no CI
@@ -93,12 +93,12 @@ HEARTBEAT_SECONDS = 20 * 60  # no news from an agent step this long: say what it
 # Nothing logged this long and the run is stopped and retried. Claude Code logs while it
 # thinks, and its commands time out after ten minutes, so a live run is never this quiet.
 STUCK_SECONDS = 30 * 60
-# Never handed to workers: only Riggy deleting a project deletes its data, and only he
-# changes jobs on the status page.
+# Never handed to workers: only the Architect deleting a project deletes its data, and only the
+# Architect changes jobs on the status page.
 WORKER_ENV_DENY = frozenset({"DEPLOYER_ADMIN_SECRET", "GOLEM_WEB_PASSWORD"})
-# Golem's own steps whose results are posted in the project's conversation (for a pick, how his
-# reply was read). The rest (setup, push, CI, merge) show on the status page; failures are
-# always posted.
+# Golem's own steps whose results are posted in the project's conversation (for a pick, how the
+# Architect's reply was read). The rest (setup, push, CI, merge) show on the status page;
+# failures are always posted.
 ANNOUNCED = {"pr", "deploy", "choose"}
 # Steps that work in the job's tree (made by setup, vet or refresh, the first step).
 USES_TREE = ("agent", "test", "push", "merge", "deploy", "alert", "sync")
@@ -121,11 +121,11 @@ class Outcome:
 
     done, skipped: on to the next step.  wait: check again shortly (CI is running).
     fix: something the project's code has to fix; a fix step and a retry follow.
-    error: try the step again later, then ask Riggy.  limit: out of Claude usage.
-    blocked: the worker asked Riggy a question.  checkin: the step waits for his reply (a
-    check-in, or his pick of some options).  refused: golem won't adopt the repo; `problem`
-    says why, and the project goes.  resolve: main moved under the job and conflicts with its
-    work; a resolve step merges them, and the catch-up goes again.
+    error: try the step again later, then ask the Architect.  limit: out of Claude usage.
+    blocked: the worker asked the Architect a question.  checkin: the step waits for the
+    Architect's reply (a check-in, or their pick of some options).  refused: golem won't adopt
+    the repo; `problem` says why, and the project goes.  resolve: main moved under the job and
+    conflicts with its work; a resolve step merges them, and the catch-up goes again.
     """
 
     state: str
@@ -136,7 +136,7 @@ class Outcome:
     port: str = ""  # the block's output it leaves by; "" for its usual one (its first)
     counters: dict[str, int] = field(default_factory=dict)  # counters it sets, at its level (vet's gaps)
     context: str | None = None  # what it found for the next agent block, if anything
-    said: str = ""  # what golem tells Riggy about it, where that isn't the usual
+    said: str = ""  # what golem tells the Architect about it, where that isn't the usual
     detail: str = ""  # for an error: all a failed command printed, for the step's log
 
 
@@ -347,7 +347,7 @@ class Scheduler:
         return job
 
     async def build_accepted(self) -> None:
-        """A change job for each proposal Riggy accepted, once its project has room for another
+        """A change job for each proposal the Architect accepted, once its project has room for another
         change (one at a time, unless it allows more: turns.py)."""
         for p in self.store.unbuilt_proposals():
             project = self.store.project(p.slug)
@@ -363,7 +363,7 @@ class Scheduler:
             self.wake()
 
     async def record_decision(self, p: Proposal) -> None:
-        """Riggy's decision on the proposal's issue, closing it if he turned it down or dismissed it. Only a record."""
+        """The Architect's decision on the proposal's issue, closing it if they turned it down or dismissed it. Only a record."""
         if p.issue:
             await self.workspace.comment_issue(p.slug, p.issue, proposals.decision(p), close=p.state in ("rejected", "dismissed"))
 
@@ -381,7 +381,7 @@ class Scheduler:
 
     def pin(self, job: Job) -> Job:
         """The job's own copy of its workflow: nothing done to the workflow from now on changes it.
-        One golem doesn't have (any more), its start type's fallback, and Riggy is told. A triage
+        One golem doesn't have (any more), its start type's fallback, and the Architect is told. A triage
         job took its copy when it was made, from golem's code (triage.py): no workflow is one."""
         if job.start == TRIAGE:
             if job.graph:
@@ -402,7 +402,7 @@ class Scheduler:
             wf = fallback
         wf = self.library.instead(wf, mode)
         snap = self.library.pin(wf, job.start, mode)
-        if job.trial:  # an arm: it waits for Riggy's pick at the end (trials.py)
+        if job.trial:  # an arm: it waits for the Architect's pick at the end (trials.py)
             snap = trials.with_pick(snap)
         return self.store.update_job(job.id, workflow=wf.key, mode=mode.key, graph=json.dumps(snap), graph_hash=engine.digest(snap))
 
@@ -440,7 +440,7 @@ class Scheduler:
         """Whether a change's branch should catch up with main before this step: the first of a
         turn at building or shipping, on a project where changes take turns. Others may have
         shipped since it branched; building and shipping start from what's live. A trial's arm
-        stays on the commit its trial started from until Riggy picks it, and the one he picks
+        stays on the commit its trial started from until the Architect picks it, and the one they pick
         catches up wherever it is: main moved on while it waited (trials.py)."""
         if job.kind != "change" or job.start in LOOKS or not job.worktree or step.started_at or step.kind == "sync":
             return False
@@ -547,7 +547,7 @@ class Scheduler:
         await self.ship_out()  # past its run of ship steps, it's shipped what rode along with it
 
     async def skip_now(self, job: Job, step: Step, summary: str) -> None:
-        """Riggy skipped a step from the status page: it's passed over by its `skip_to` output."""
+        """The Architect skipped a step from the status page: it's passed over by its `skip_to` output."""
         await self.settle(self.store.job(job.id), self.store.project(job.slug), step, Outcome("skipped", summary))
 
     def walk_on(self, job: Job, step: Step, outcome: Outcome, closed: dict) -> tuple[bool, list[Step]]:
@@ -588,13 +588,13 @@ class Scheduler:
 
     async def guarded(self, job: Job, project: Project, step: Step) -> bool:
         """Whether the loop guard stopped the job before this step (engine.advance set it): it's
-        been round a loop too often, so golem asks Riggy before it spends more. His reply lets it
+        been round a loop too often, so golem asks the Architect before it spends more. Their reply lets it
         go round as many times again."""
         vars = plan.vars_of(job)
         guard = vars["guard"]
         if not step.node_id or guard.get("hit") != step.node_id:
             return False
-        if guard.get("asked"):  # he's replied
+        if guard.get("asked"):  # the Architect has replied
             vars["guard"] = {"rounds": guard.get("rounds", 0) + 1, "hit": ""}
             self.store.update_job(job.id, vars=vars)
             return False
@@ -616,7 +616,7 @@ class Scheduler:
         return True
 
     async def retry_or_ask(self, job: Job, error: str, detail: str = "") -> None:
-        """A step that failed: tried again a while later, or after the last try, Riggy asked.
+        """A step that failed: tried again a while later, or after the last try, the Architect asked.
         Each failure is one of golem's incidents (reports.py): `detail` is all that failed said."""
         job = self.store.job(job.id)
         if job is None or job.state == "killed":  # gone with its project, or stopped
@@ -636,12 +636,12 @@ class Scheduler:
             self.store.update_job(job.id, state="parked", attempts=attempts, retry_at=later(wait), resume_session=None)
             log.warning("job %s attempt %s failed: %s", job.id, attempts, error)
             return
-        if job.start in ("propose", TRIAGE):  # nobody asked for it: no reason to interrupt Riggy, just stop
+        if job.start in ("propose", TRIAGE):  # nobody asked for it: no reason to interrupt the Architect, just stop
             self.store.update_job(job.id, state="failed", attempts=0, resume_session=None)
             what = "triaging the reports about golem" if job.start == TRIAGE else "looking for proposals"
             await self.say(project, f"I couldn't finish {what}: {error[:300]}", notice=True)
             return
-        # Stuck after retries is one of the few reasons to interrupt Riggy.
+        # Stuck after retries is one of the few reasons to interrupt the Architect.
         self.store.update_job(job.id, state="waiting", attempts=0, resume_session=None)
         name = plan.label(step) if step else "the job"
         # Only a worker reads a hint; golem's own steps (merge, deploy...) just go again.
@@ -932,7 +932,7 @@ class Scheduler:
     async def monitor(
         self, job: Job, project: Project, step: Step, label: str, log_path: Path, seen: int, run: asyncio.Task
     ) -> None:
-        """While an agent step runs, keep Riggy posted: the worker's progress notes (past byte `seen`)
+        """While an agent step runs, keep the Architect posted: the worker's progress notes (past byte `seen`)
         as it writes them, what it's on when there's been no news for a while, and a restart if it stops."""
         notes = self.progress_path(job)
         tail, started = Tail(log_path), datetime.now(UTC)
@@ -1100,7 +1100,7 @@ class Scheduler:
 
     async def write_brief(self, job: Job, project: Project) -> None:
         """docs/brief.md for an adopted repo without one, committed on the job's branch so it ships
-        with the rest: the brief, and what Riggy said the repo is."""
+        with the rest: the brief, and what the Architect said the repo is."""
         await self.workspace.start_branch(project.slug, self.branch(job), job=self.tree(job))
         path = self.checkout(project, job) / adopt.BRIEF
         if path.exists():
@@ -1126,7 +1126,7 @@ class Scheduler:
         return Outcome("done", "Looking at what's live." if busy is None else f"Looking at job {busy.id}'s work so far.")
 
     async def do_answer(self, job: Job, project: Project, step: Step) -> Outcome:
-        """A question's last step: the answer, as a message that notifies him."""
+        """A question's last step: the answer, as a message that notifies the Architect."""
         found = next((s for s in reversed(self.store.steps(job.id)) if s.kind == "agent" and s.state == "done"), None)
         answer = found.summary if found and found.summary else "I looked into it but came up without an answer. Try asking another way?"
         await self.say(project, _join(answer, found.links.get("link", "") if found else ""))
@@ -1209,7 +1209,7 @@ class Scheduler:
         for rider in riders:
             at = plan.current(self.store.steps(rider.id))
             parts.append(self.pr_part(rider, project, at, rider=True) if at else (plan.title(rider), "", ""))
-        if job.trial:  # an arm's: it merges only if Riggy picks it (trials.py)
+        if job.trial:  # an arm's: it merges only if the Architect picks it (trials.py)
             title, issue, work = parts[0]
             said = (f"Opened by golem (job {job.id}) as {trials.label(job)}, in {trials.mode_name(job)}: the same request is being "
                     f"worked on another way beside it. golem merges this only if it's the one picked.")  # fmt: skip
@@ -1337,12 +1337,12 @@ class Scheduler:
             log.warning("stopping %s's variant %s: %s", slug, variant, e)
 
     async def do_checkin(self, job: Job, project: Project, step: Step) -> Outcome:
-        """Ask Riggy and wait for his reply: by default, to try the live site. His reply goes to
+        """Ask the Architect and wait for their reply: by default, to try the live site. Their reply goes to
         the block's `reply_to` (the buildout, past a design pass's steps, which see it under
-        "Done so far"), else to the next agent. With several outputs, a cheap call says which his
+        "Done so far"), else to the next agent. With several outputs, a cheap call says which their
         reply means."""
         block = plan.node(job, step) or {}
-        if step.state == "waiting":  # he's replied (the bot queued the job again)
+        if step.state == "waiting":  # the Architect has replied (the bot queued the job again)
             replies = self.store.pending_notes(job.id, step.id, step.node_id)
             said = _first_line(replies[-1][1], 200) if replies else ""
             if replies and block.get("reply_to"):
@@ -1376,17 +1376,17 @@ class Scheduler:
         return Outcome("checkin")
 
     async def do_choose(self, job: Job, project: Project, step: Step) -> Outcome:
-        """Show Riggy the options the step before made and wait for his pick, which goes to the
-        next step with where its files are; or, if he wants other options, another round. A
+        """Show the Architect the options the step before made and wait for their pick, which goes to the
+        next step with where its files are; or, if they want other options, another round. A
         design round comes with its doc, the pages its directions share, its pick and its questions."""
         made, shown = options.shown(self.store.steps(job.id), step)
         if not shown:
             return Outcome("skipped", "No options to pick from.")
         design = options.design_of(made)
-        if step.state == "waiting":  # he's replied (the bot queued the job again)
+        if step.state == "waiting":  # the Architect has replied (the bot queued the job again)
             said = "\n\n".join(text for _, text in self.store.pending_notes(job.id))
             reply = await options.read_reply(self.harness, self.settings, said, shown, design.questions if design else [])
-            if reply.more:  # back to the block that made them; his reply goes to its new round
+            if reply.more:  # back to the block that made them; the Architect's reply goes to its new round
                 return Outcome("done", options.again(reply, shown, said, design is not None), port="more")
             return Outcome("done", options.picked(reply, shown, said), port="picked")
         for o in shown:  # after "✓ options: <what they are>"
@@ -1404,7 +1404,7 @@ class Scheduler:
 
     async def show_design(self, project: Project, job: Job, step: Step, design: options.Design, shown: list[options.Option]) -> None:
         """The rest of a design round, after its directions: the pages they share, then the doc,
-        the round's pick and its questions, in the message that asks for his."""
+        the round's pick and its questions, in the message that asks for the Architect's."""
         folder = options.folder(self.settings, job.id)
         for i, page in enumerate(design.pages):
             await self.send_image(project, folder / page, "The pages they share" if i == 0 else f"Shared ({i + 1})")
@@ -1433,7 +1433,7 @@ class Scheduler:
             await self.send_image(project, folder / image, caption if i == 0 else f"{option.letter} ({i + 1})")
 
     async def do_pick(self, job: Job, project: Project, step: Step) -> Outcome:
-        """A trial's arm, its work on its PR: wait for Riggy's pick on the Trials page (trials.py).
+        """A trial's arm, its work on its PR: wait for the Architect's pick on the Trials page (trials.py).
         Picked, it goes back to its last push to ship (the next time here, past it to End);
         otherwise on to End, which closes its PR."""
         trial = self.store.trial(job.trial)
@@ -1445,7 +1445,7 @@ class Scheduler:
         if trial.pick:
             return Outcome("done", f"Not shipped: {self.unpicked(trial)}.", port="end")
         page = f"{self.settings.url('golem')}/trials/{trial.id}"
-        if step.state != "waiting":  # here for the first time: Riggy's told, once both arms are
+        if step.state != "waiting":  # here for the first time: the Architect's told, once both arms are
             others = [j for j in self.store.arms(trial.id) if j.id != job.id]
             pending = [j for j in others if j.state in ACTIVE and not trials.at_pick(j, self.store.steps(j.id))]
             pr = next((s.links["pr"] for s in reversed(self.store.steps(job.id)) if s.kind == "pr" and s.links.get("pr")), "")
@@ -1463,8 +1463,8 @@ class Scheduler:
         return f"you picked arm {trial.pick.upper()}" if trial.pick in trials.ARMS else "you picked neither"
 
     async def decide(self, trial: Trial, pick: str, note: str = "") -> str:
-        """Riggy's pick of a trial's arm, or neither (trials.py), with what he said about it: the
-        arm he picked ships, the other closes its PR. An arm still working stops: there's no
+        """The Architect's pick of a trial's arm, or neither (trials.py), with what they said about it: the
+        arm they picked ships, the other closes its PR. An arm still working stops: there's no
         more to compare."""
         if trial.pick:
             raise ValueError(f"Trial {trial.id} is decided already: {self.unpicked(trial)}.")
@@ -1549,10 +1549,10 @@ class Scheduler:
         return Outcome("failed", f"{step.name} {why}" + (f": {last}" if last else ""), links, problem, port="fail")
 
     async def do_alert(self, job: Job, project: Project, step: Step) -> Outcome:
-        """The End of a job's workflow: Riggy told it's done, its issue closed if no PR did, and
+        """The End of a job's workflow: the Architect told it's done, its issue closed if no PR did, and
         its card brought up to date. Live only if it deployed (or was live already): a workflow
         needn't deploy."""
-        if self.store.on_trial(job):  # an arm Riggy didn't pick: its PR goes, and the issue stays for the other's
+        if self.store.on_trial(job):  # an arm the Architect didn't pick: its PR goes, and the issue stays for the other's
             why = self.unpicked(self.store.trial(job.trial))
             await self.close_arm(job, f"Closed: {why}.")
             await self.say(project, f"Closed {trials.label(job)}'s PR: {why}.", notice=True)
@@ -1719,7 +1719,7 @@ class Scheduler:
         return path
 
     def progress_path(self, job: Job) -> Path:
-        """Where the worker appends progress notes for Riggy, one line each (prompts/step.md)."""
+        """Where the worker appends progress notes for the Architect, one line each (prompts/step.md)."""
         return self.settings.job_logs(job.id) / "progress.txt"
 
     def reports_path(self, job: Job) -> Path:
@@ -1777,7 +1777,7 @@ class Scheduler:
             await asyncio.to_thread(shutil.rmtree, path, True)
 
     async def say(self, project: Project, text: str, notice: bool = False, job: Job | int | None = None, step: int | None = None) -> None:
-        """Something for Riggy about a project: about a job (and a step) if given, else the job
+        """Something for the Architect about a project: about a job (and a step) if given, else the job
         and step this worker slot is on (DOING), so it's that job's activity."""
         doing_job, doing_step = DOING.get()
         job_id = (job.id if isinstance(job, Job) else job) if job is not None else doing_job
@@ -1786,7 +1786,7 @@ class Scheduler:
         await self.chat.send(channel, text, notice=notice, job=job_id, step=step_id)
 
     async def send_image(self, project: Project, path: Path, caption: str = "") -> None:
-        """A picture for Riggy, about the job and step this worker slot is on."""
+        """A picture for the Architect, about the job and step this worker slot is on."""
         job_id, step_id = DOING.get()
         await self.chat.send_image(project.slug, path, caption, job=job_id, step=step_id)
 

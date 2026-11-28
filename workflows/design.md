@@ -1,6 +1,6 @@
-A design pass for an existing, live project: a look of its own, picked by Riggy
+A design pass for an existing, live project: a look of its own, picked by the Architect
 from a few directions, then built and written down so every later change keeps
-to it. His words are the request: how he wants it to feel, or just "give it a
+to it. Their words are the request: how they want it to feel, or just "give it a
 design pass". Read `skills/design.md` first: it's how every step of this job is
 done. Read `AGENTS.md`, `README.md` and `docs/` too: they say how this project
 is built and tested, and `docs/design.md`, if there is one, is the look it has
@@ -17,9 +17,9 @@ Test the paths you touch, including browser tests for the screens that changed.
 
 # Quality bar
 
-Riggy uses these himself and shows them to friends, mostly on his phone. Build
-something you'd be proud to show: it should look designed, not generated, and
-feel good to use.
+The Architect uses these themselves and shows them to friends, mostly on their
+phone. Build something you'd be proud to show: it should look designed, not
+generated, and feel good to use.
 
 - **Phone first.** Every screen works and looks right at 390px wide, with touch
   targets big enough for a thumb; then make sure it's good on a desktop too.

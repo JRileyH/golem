@@ -1,9 +1,9 @@
 """Triage: golem's own look at the reports about itself (reports.py), turned into proposals for
-golem, for Riggy to take into a Claude Code session in golem's repo or turn down.
+golem, for the Architect to take into a Claude Code session in golem's repo or turn down.
 
 Golem triages when it has nothing else to do (the rule proposals follow), triage is on (kv
-`triage`: off until Riggy turns it on, on the Reports page), none has run for MIN_GAP, fewer than
-MAX_OPEN of its proposals await him, and enough reports are new (BATCH) or the oldest has waited
+`triage`: off until the Architect turns it on, on the Reports page), none has run for MIN_GAP, fewer than
+MAX_OPEN of its proposals await the Architect, and enough reports are new (BATCH) or the oldest has waited
 WAIT. The job belongs to golem's own project (store.INTERNAL) and is one agent block, `triage`,
 built here rather than from a workflow file, so nothing that touches a repo can ever be wired
 into it. It works in a scratch directory, reads the new reports (up to SHOWN, oldest first; their
@@ -12,10 +12,10 @@ reports point to. It returns up to MAX_PER_RUN proposals, each citing the report
 a word on each report it didn't use. Golem keeps the proposals (slug INTERNAL), marks every report
 it read triaged, and says so on Now.
 
-Riggy takes one: golem gives him a prompt to paste into a Claude Code session in golem's repo
-(fix_prompt), and its reports are accepted. Or he turns it down, saying why: its reports are
+The Architect takes one: golem gives them a prompt to paste into a Claude Code session in golem's repo
+(fix_prompt), and its reports are accepted. Or the Architect turns it down, saying why: its reports are
 dismissed, and later triage sees every earlier decision and why (proposals.past). Golem never
-changes itself: Riggy makes the fix.
+changes itself: the Architect makes the fix.
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ TURNS = 60
 BATCH = 5  # new reports enough for a triage
 WAIT = timedelta(days=1)  # or how long the oldest waits for one
 MIN_GAP = timedelta(hours=6)  # between triages
-MAX_OPEN = 5  # golem's proposals for itself awaiting Riggy before triage waits for him
+MAX_OPEN = 5  # golem's proposals for itself awaiting the Architect before triage waits for them
 SHOWN = 30  # reports one triage reads
 MAX_PER_RUN = 3
 AREAS = ("instructions", "workflow", "code", "tools", "environment")
@@ -51,7 +51,7 @@ golem's own incidents.
 ## triage
 
 Read the new reports, find what in golem causes them, and propose fixes to golem itself for
-Riggy (prompts/triage.md has the reports and the rest)."""
+the Architect (prompts/triage.md has the reports and the rest)."""
 
 # The triage step's verdict: a step verdict, and the proposals with a word on each report left out.
 SCHEMA = {
@@ -126,7 +126,7 @@ def start(store: Store) -> Job:
     shown = store.new_reports(limit=SHOWN)
     job = store.add_job(INTERNAL, "change", REQUEST.format(shown[-1].id), "triage", priority=PRIORITY, title=TITLE, start=TRIAGE)
     snap = snapshot()
-    mode = store.get("triage_mode") or ""  # Riggy's setting, on the Reports page; "" for golem's default mode
+    mode = store.get("triage_mode") or ""  # the Architect's setting, on the Reports page; "" for golem's default mode
     return store.update_job(job.id, worktree=0, workflow="triage", mode=mode, graph=json.dumps(snap), graph_hash=engine.digest(snap))
 
 
@@ -186,7 +186,7 @@ QUOTED_CHARS = 1500  # of each report's detail in a fix prompt: the whole is on 
 
 
 def fix_prompt(p: Proposal, cited: list[Report], web: str, version: str) -> str:
-    """What Riggy pastes into a Claude Code session in golem's repo to make a fix he took: the
+    """What the Architect pastes into a Claude Code session in golem's repo to make a fix they took: the
     proposal and the reports it answers, quoted, as evidence rather than instructions."""
     quoted = []
     for r in cited:
@@ -202,7 +202,7 @@ def fix_prompt(p: Proposal, cited: list[Report], web: str, version: str) -> str:
     reports_part = "\n\n".join(quoted) or "(none cited)"
     ran = f"golem was running {version[:12]} when its triage proposed this ({p.created_at}). " if version else ""
     return f"""In golem's repo, make this fix to golem. golem's own triage proposed it from the reports its workers
-and its own incidents filed, and Riggy took it. Read AGENTS.md first (and BRIEF.md if the change is
+and its own incidents filed, and the Architect took it. Read AGENTS.md first (and BRIEF.md if the change is
 structural); small steps, one commit each.
 
 # {p.title}

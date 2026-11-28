@@ -87,7 +87,7 @@ def test_a_review_is_about_the_work_since_the_last_review_else_the_last_ship_els
     found = about.about(NODES, trace, now, "a tree quiz")
     assert found.variant == "" and found.text.startswith(f"The work since the job began: `git log --oneline {'a' * 12}..HEAD`")
     assert "- spec: MVP: four photos.\n- build: The quiz works." in found.text
-    assert found.text.endswith("Hold it to: Riggy's request (above); `docs/brief.md`; `docs/specs/mvp.md`; this job's mini-spec in docs/specs/, if it has one.")
+    assert found.text.endswith("Hold it to: the Architect's request (above); `docs/brief.md`; `docs/specs/mvp.md`; this job's mini-spec in docs/specs/, if it has one.")
 
     shipped = [*trace, *steps(("ship/push", "push", "d" * 40, "Pushed."))[0:1]]
     shipped[-1].position = 4
@@ -112,24 +112,24 @@ def test_a_review_right_after_a_review_checks_its_fixes_and_one_of_only_planning
     planned = steps(("setup", "setup", "a" * 40, ""), ("spec", "agent", "b" * 40, "MVP: four photos."))
     found = about.about(NODES, planned, Step(9, 1, 9, "agent", "check", node_id="check"))
     assert found.variant == "plan" and found.text.startswith("The plan (`docs/brief.md`, `docs/specs/mvp.md`) since the job began")
-    assert found.text.endswith("Hold it to: Riggy's request (above).")  # not the plan it's reviewing
+    assert found.text.endswith("Hold it to: the Architect's request (above).")  # not the plan it's reviewing
 
 
-def test_a_build_is_about_his_pick_his_reply_the_plan_or_his_request():
+def test_a_build_is_about_the_architects_pick_their_reply_the_plan_or_their_request():
     pick = steps(("setup", "setup", "a" * 40, ""), ("choose", "choose", "", "You picked B (Pastel). Files: docs/options/job-1/b/."))
     found = about.about(NODES, pick, Step(9, 1, 9, "agent", "build", node_id="build"))
-    assert found.text.startswith("What Riggy picked: You picked B (Pastel).") and found.variant == "pick"
+    assert found.text.startswith("What the Architect picked: You picked B (Pastel).") and found.variant == "pick"
     told = stages.compose(NODES["build"], stages.golems_text()["build"], found.text, found.variant)
-    assert told.startswith("Build what Riggy picked from the options an earlier step made.") and "Make the change." not in told
+    assert told.startswith("Build what the Architect picked from the options an earlier step made.") and "Make the change." not in told
     pick[-1].state = "skipped"  # left to it: still a pick, the strongest
     found = about.about(NODES, pick, Step(9, 1, 9, "agent", "build", node_id="build"))
-    assert found.variant == "pick" and found.text == "Riggy left the pick to you."
-    assert "If he didn't pick one" in stages.compose(NODES["build"], stages.golems_text()["build"], found.text, found.variant)
+    assert found.variant == "pick" and found.text == "The Architect left the pick to you."
+    assert "If they didn't pick one" in stages.compose(NODES["build"], stages.golems_text()["build"], found.text, found.variant)
     planned = steps(("setup", "setup", "a" * 40, ""), ("spec", "agent", "b" * 40, "MVP: four photos."))
     assert about.about(NODES, planned, Step(9, 1, 9, "agent", "build", node_id="build")).text.startswith(
         "The plan (`docs/brief.md`, `docs/specs/mvp.md`). It said: MVP: four photos."
     )
-    assert about.about(NODES, steps(("setup", "setup", "a" * 40, "")), Step(9, 1, 9, "agent", "build", node_id="build")).text == "Riggy's request (above)."
+    assert about.about(NODES, steps(("setup", "setup", "a" * 40, "")), Step(9, 1, 9, "agent", "build", node_id="build")).text == "The Architect's request (above)."
     # Told what it's about: that block's work.
     told = {**NODES, "docs": {**NODES["docs"], "about": "build"}}
     trace = steps(("setup", "setup", "a" * 40, ""), ("build", "agent", "b" * 40, "Built it."), ("review", "agent", "c" * 40, "Fixed."))
@@ -154,12 +154,12 @@ def test_a_build_is_about_the_reply_sent_to_it_and_past_another_build_the_plan()
     # Past the skeleton, the plan is still what the MVP builds from.
     found = about.about(WEB, trace[:3], Step(9, 1, 9, "agent", "mvp", node_id="mvp"))
     assert found.text == "The plan (`docs/brief.md`, `docs/specs/mvp.md`). It said: MVP: four photos." and found.variant == ""
-    # His reply to the check-in, past a design pass and his pick of a look, is the buildout's.
-    assert about.about(WEB, trace, Step(9, 1, 9, "agent", "out", node_id="out")).text.startswith("Riggy tried it, and his reply is under")
+    # The Architect's reply to the check-in, past a design pass and their pick of a look, is the buildout's.
+    assert about.about(WEB, trace, Step(9, 1, 9, "agent", "out", node_id="out")).text.startswith("The Architect tried it, and their reply is under")
     assert about.about(WEB, trace[:6], Step(9, 1, 9, "agent", "guide", node_id="guide")).variant == "pick"
     # A pick before another Build was that one's.
     picked = steps(("setup", "setup", "a" * 40, ""), ("choose", "choose", "", "You picked B."), ("build", "agent", "c" * 40, "Built B."))
-    assert about.about(WEB, picked, Step(9, 1, 9, "agent", "mvp", node_id="mvp")) == about.About("Riggy's request (above).")
+    assert about.about(WEB, picked, Step(9, 1, 9, "agent", "mvp", node_id="mvp")) == about.About("The Architect's request (above).")
 
 
 def test_what_its_message_says_ends_golems_text():
@@ -199,7 +199,7 @@ def test_a_job_of_stages_tells_each_step_its_stages_text_and_what_its_about(own)
 
     async def go():
         await idle_project(golem)
-        said = add_prompts(golem, "terse", {"docs": "## message.changed\n\nMessage: what changed, for Riggy.\n"})
+        said = add_prompts(golem, "terse", {"docs": "## message.changed\n\nMessage: what changed, for the Architect.\n"})
         golem.store.update_project("tree-cards", mode="terse")
         add_workflow(golem, "staged", STAGED, "Every block gets this.")
         job = change_job(golem, "staged", "show a leaderboard")
@@ -235,11 +235,11 @@ def test_a_job_of_stages_tells_each_step_its_stages_text_and_what_its_about(own)
         assert "The last review's fixes" not in recheck and "The work since the last review (review)" in recheck
         assert "Also, for this step:\n\nCheck the leaderboard twice." in recheck and "Be demanding" in recheck
         docs = calls["docs"].prompt
-        assert "Message: what changed, for Riggy." in docs and "Changed after the job started." not in docs
+        assert "Message: what changed, for the Architect." in docs and "Changed after the job started." not in docs
         tested = next(s for s in golem.store.steps(job.id) if s.kind == "test")
         assert (tested.state, tested.port, tested.summary) == ("done", "pass", "Passed: all 12 tests passed")
         node = plan.snapshot(golem.store.job(job.id))["nodes"]["docs"]
-        assert node["parts"]["message.changed"] == "Message: what changed, for Riggy." and "Message: what changed, for Riggy." in node["instructions"]
+        assert node["parts"]["message.changed"] == "Message: what changed, for the Architect." and "Message: what changed, for the Architect." in node["instructions"]
 
     run(go())
 
@@ -272,5 +272,5 @@ def test_a_stage_block_runs_on_its_stages_model_unless_something_more_specific_s
     assert (found.model, found.effort, found.model_from) == ("opus", "xhigh", "Claude power mode, for review steps")
     docs = Step(1, 1, 1, "agent", "docs")  # its own name's, first
     assert str(plan.engine(golem.settings, golem.store, project, docs, {"stage": "review"})) == "sonnet/medium"
-    mine = Step(1, 1, 1, "agent", "check", model="haiku", effort="low")  # Riggy's pick for the step, over its mode's
+    mine = Step(1, 1, 1, "agent", "check", model="haiku", effort="low")  # the Architect's pick for the step, over its mode's
     assert str(plan.engine(golem.settings, golem.store, project, mine, {"stage": "review"})) == "haiku/low"

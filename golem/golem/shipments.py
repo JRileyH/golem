@@ -5,8 +5,8 @@ each taking its own turn at shipping (turns.py).
 A change is ready to ship when its current step begins a run of ship steps that hasn't
 started. It waits there while another change under way on the project is still on its way
 to shipping (planning, building, reviewing, waiting for a turn), so that they go together.
-The shipment starts once every change under way is ready or waiting on Riggy (who could take
-days), or as many are ready as the project allows at once. A change Riggy asks for before then
+The shipment starts once every change under way is ready or waiting on the Architect (who could take
+days), or as many are ready as the project allows at once. A change the Architect asks for before then
 joins it, and the others wait for it too; one asked for after it starts goes in the next. A
 project has at most `parallel_jobs` changes under way, and one asked for beyond that waits for
 one to finish (turns.behind), so a shipment can't wait forever.
@@ -16,7 +16,7 @@ before its push) merges the others' branches into its own, a conflict going to a
 step like any conflict with main, and its push, PR, CI, merge and deploy ship them all; a fix
 after failed CI is its, on all their work. The others ride along: they wait at their first ship
 step, holding nothing, and once the carrier's run of ship steps is over, theirs go by as done
-with its PR and deploy, and each carries on from there (telling Riggy it's done). A carrier
+with its PR and deploy, and each carries on from there (telling the Architect it's done). A carrier
 stopped before it ships drops the shipment: the others are ready again, their branches as they
 were. A rider stopped once it's been merged in still goes out with the rest.
 
@@ -63,7 +63,7 @@ def ready(store: Store, job: Job) -> bool:
 
 def on_its_way(store: Store, job: Job) -> bool:
     """Whether a change under way is still working towards shipping: not at a ship step yet, not
-    waiting on Riggy, and not waiting to start (turns.behind)."""
+    waiting on the Architect, and not waiting to start (turns.behind)."""
     if job.state not in ACTIVE or job.state == "waiting" or turns.behind(store, job) is not None:
         return False
     want = turns.wants(store, job)

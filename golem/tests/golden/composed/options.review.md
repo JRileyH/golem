@@ -14,4 +14,4 @@ What each step since said:
 - options: (what options said)
 - change: (what change said)
 
-Hold it to: Riggy's request (above); what he picked, with its files in `docs/options/` (under "Done so far"), and what he said about it; this job's mini-spec in docs/specs/, if it has one.
+Hold it to: the Architect's request (above); what the Architect picked, with its files in `docs/options/` (under "Done so far"), and what they said about it; this job's mini-spec in docs/specs/, if it has one.

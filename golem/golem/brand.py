@@ -2,7 +2,7 @@
 
 The mark is the golem's head: a domed head with sleepy half-moon eyes, and its chin below,
 the mouth the gap between them. It's one path, filled even-odd, so the eyes and mouth are see-through
-and it takes whatever color it's put in (currentColor). It was rebuilt from Riggy's drawing as
+and it takes whatever color it's put in (currentColor). It was rebuilt from the Architect's drawing as
 straight edges and true arcs, measured off it, then opened up so it reads small too: the mouth
 nearly twice the drawing's, the eyes a fifth bigger, their lids tilted 7 degrees, inner ends up
 (sleepy; the other way looks cross). One cut at every size.

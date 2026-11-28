@@ -1,4 +1,4 @@
-"""The status page: what anyone sees, signing in, and the changes Riggy can make there."""
+"""The status page: what anyone sees, signing in, and the changes the Architect can make there."""
 
 from __future__ import annotations
 
@@ -262,7 +262,7 @@ def test_skipping_the_checkin_carries_on(golem):
 
 
 def options_up(golem) -> str:
-    """A change that asked for options, shown and waiting for Riggy's pick. Returns its room."""
+    """A change that asked for options, shown and waiting for the Architect's pick. Returns its room."""
     from test_flow import by_label, idle_project, three_styles
 
     async def go():
@@ -301,7 +301,7 @@ def test_options_show_side_by_side_and_can_be_picked(golem):
     assert "Picking the job back up" in unquote(act(client, action="note", job=job.id, value="B"))
     assert golem.store.job(job.id).state == "queued"
     said = golem.store.messages(room)[-1]
-    assert (said.who, said.text) == ("riggy", "B")
+    assert (said.who, said.text) == ("architect", "B")
 
 
 def test_a_design_doc_is_served_in_a_sandbox(golem, page):
@@ -335,7 +335,7 @@ def test_skipping_the_pick_leaves_it_to_the_next_step(golem):
         assert golem.chat.texts(room)[-1] == "Skipped your pick (the next step picks the strongest option), from the status page."
         await golem.step()
         call = golem.harness.calls[-1]
-        assert call.label == "change" and "If he didn't pick one" in call.prompt
+        assert call.label == "change" and "If they didn't pick one" in call.prompt
 
     asyncio.run(go())
 
@@ -541,13 +541,13 @@ def test_proposals_how_often_and_thumbs_up_or_down(golem, page):
     [unused] = golem.store.add_proposals("trees", again.id, "polish", [("Sounds", "Clicks.")])
     location = act(page, action="proposal", proposal=unused.id, value="dismiss", reason="ignored")
     assert "Dismissed%20%E2%80%9CSounds%E2%80%9D" in location and golem.store.proposal(unused.id).reason == ""
-    assert "Sounds" not in page.get("/p/trees/settings").text  # not among what he said: he said nothing
+    assert "Sounds" not in page.get("/p/trees/settings").text  # not among what the Architect said: they said nothing
     assert "👎 Offline &lt;mode&gt;<span class=sub>“always online”</span>" in html and f"👍 Bigger cards <a href='/jobs/{built.id}'>" in html
     act(page, action="setting", slug="trees", name="proposals", value="hourly")
     assert golem.store.project("trees").proposals == "hourly" and "<option selected>hourly</option>" in page.get("/p/trees/settings").text
     assert golem.store.messages("trees")[-1].text != "Proposals hourly, when there's nothing else to do, from the status page."  # the flash says it
     assert "can%27t%20be%20yearly" in act(page, action="setting", slug="trees", name="proposals", value="yearly")
-    assert "<option selected>5</option>" in page.get("/p/trees/settings").text  # waiting on him at most: 5 unless he says
+    assert "<option selected>5</option>" in page.get("/p/trees/settings").text  # waiting on the Architect at most: 5 unless they say
     act(page, action="setting", slug="trees", name="proposals_max", value="10")
     assert golem.store.project("trees").proposals_max == 10 and "<option selected>10</option>" in page.get("/p/trees/settings").text
     assert "Pick%20how%20many" in act(page, action="setting", slug="trees", name="proposals_max", value="7")
@@ -556,7 +556,7 @@ def test_proposals_how_often_and_thumbs_up_or_down(golem, page):
     assert golem.store.project("trees").proposals == "off"
 
 
-def test_kinds_of_proposal_are_all_on_until_riggy_unticks_one(golem, page):
+def test_kinds_of_proposal_are_all_on_until_the_architect_unticks_one(golem, page):
     from golem.proposals import LENSES
 
     sign_in(page)
@@ -712,7 +712,7 @@ def test_projects_get_a_card_when_they_go_live_and_again_when_a_job_ends(golem):
         assert (call.model, call.label) == ("haiku", "card") and "a flashcard game for identifying" in call.prompt
         await golem.until("your check-in")  # the MVP deployed too, but the card stays until the job ends
         assert len(golem.card_calls) == 1
-        await golem.step()  # asks Riggy to try it
+        await golem.step()  # asks the Architect to try it
         await golem.reply("tree-cards", "looks good")
         await golem.finish()
         assert len(golem.card_calls) == 2 and len(golem.shots) == 2
@@ -804,7 +804,7 @@ def test_a_new_project_is_named_on_its_form(golem, app, monkeypatch):
     assert "Adopt a repo golem didn't make" in html and "github.com/unlaunched" in html
     assert "<select name=mode><option value='' selected>golem&#x27;s default</option><option value='claude-power'>Claude power</option>" in html
 
-    r = new(app, name="", slug="Bad Slug!", idea="", mode="nope")  # what's wrong comes back with what he wrote
+    r = new(app, name="", slug="Bad Slug!", idea="", mode="nope")  # what's wrong comes back with what the Architect wrote
     html = r.text
     assert r.status_code == 400 and "Name it." in html and "Say what it&#x27;s for." in html and "An address is 2 to 31" in html
     assert "There&#x27;s no mode called nope." in html and "value='Bad Slug!'" in html and golem.store.projects() == []
@@ -860,11 +860,11 @@ def test_a_project_page_is_its_jobs_and_asking_always_starts_one(golem, app):
     bigger = golem.store.project_jobs("tree-cards")[0]
     assert r.headers["location"] == f"/p/tree-cards/jobs/{bigger.id}?msg=" + quote(f"Started job #{bigger.id}: Bigger Cards.")
     assert bigger.id != job.id and (bigger.workflow, bigger.state, bigger.request) == ("change", "queued", "make the cards bigger")
-    assert [m.text for m in golem.store.job_messages(bigger.id)] == ["make the cards bigger"]  # its activity starts with what he asked
+    assert [m.text for m in golem.store.job_messages(bigger.id)] == ["make the cards bigger"]  # its activity starts with what the Architect asked
     golem.harness.script = by_label({"request": [{"workflow": "change", "mode": "none", "title": "A New Logo"}]})
     app.post("/p/tree-cards/ask", data={"text": "a new logo", "workflow": "options", "mode": ""})
     logo = golem.store.project_jobs("tree-cards")[0]
-    assert (logo.workflow, logo.mode, logo.title) == ("options", "", "A New Logo")  # his picks over the call's
+    assert (logo.workflow, logo.mode, logo.title) == ("options", "", "A New Logo")  # the Architect's picks over the call's
     golem.harness.script = by_label({"request": [{"workflow": "question", "mode": "none", "title": "Why So Slow"}]})
     app.post("/p/tree-cards/ask", data={"text": "why is it slow?", "workflow": "", "mode": "auto"})
     why = golem.store.project_jobs("tree-cards")[0]
@@ -894,7 +894,7 @@ def test_a_project_page_is_its_jobs_and_asking_always_starts_one(golem, app):
     assert golem.store.project("leaf-cards") is None and app.get("/p/leaf-cards").status_code == 404
 
 
-def test_reports_about_golem_are_for_riggy_alone(golem, page):
+def test_reports_about_golem_are_for_the_architect_alone(golem, page):
     job = page.job
     golem.store.add_report("instructions", "costly", "skills/deploy.md says port 80; <compose> says 8080",
                            f"lost 20 turns ({SECRET[:4]}...)", job_id=job.id, slug="trees", label="scaffold", model="opus/high")  # fmt: skip
@@ -918,7 +918,7 @@ def test_reports_about_golem_are_for_riggy_alone(golem, page):
     assert "href=/reports>Reports</a>" in page.get("/settings").text
 
 
-def test_riggy_takes_a_fix_golem_proposes_to_itself_or_turns_it_down(golem, page):
+def test_the_architect_takes_a_fix_golem_proposes_to_itself_or_turns_it_down(golem, page):
     from golem.store import INTERNAL, TRIAGE
 
     golem.store.internal_project()
@@ -950,7 +950,7 @@ def test_riggy_takes_a_fix_golem_proposes_to_itself_or_turns_it_down(golem, page
     location = act(page, action="proposal", proposal=fix.id, value="accept", back="/")
     assert location.startswith(f"/reports/proposals/{fix.id}?msg=Took")  # straight to its prompt
     assert golem.store.proposal(fix.id).state == "accepted" and golem.store.report(a.id).state == "accepted"
-    assert {j.id for j in golem.store.jobs(limit=100)} == {page.job.id, job.id}  # nothing to build: Riggy makes it
+    assert {j.id for j in golem.store.jobs(limit=100)} == {page.job.id, job.id}  # nothing to build: the Architect makes it
     html = page.get(f"/reports/proposals/{fix.id}").text
     assert "Copy the prompt" in html and "In golem&#x27;s repo, make this fix to golem." in html
     assert "# Fix the port in skills/deploy.md" in html and "Change: say 8080." in html
@@ -963,7 +963,7 @@ def test_riggy_takes_a_fix_golem_proposes_to_itself_or_turns_it_down(golem, page
     assert page.get("/reports/proposals/9999").status_code == 404
 
 
-def test_riggy_clears_all_reports_and_triage_once_theyre_out_of_date(golem, page):
+def test_the_architect_clears_all_reports_and_triage_once_theyre_out_of_date(golem, page):
     from golem import triage
     from golem.store import INTERNAL
 
@@ -1030,12 +1030,12 @@ def test_every_page_is_a_click_from_anywhere(golem, page):
         html = page.get(path).text
         assert "<nav class=tabs" in html and "<nav class=side" in html, path  # the tab bar, and the sidebar on a wide screen
         assert "href='/p/birds/settings'" in html and "href='/settings'" in html, path  # another project's settings, golem's
-        assert "class=count aria-label='1 needs you'>1</b>" in html, path  # trees is waiting on him
+        assert "class=count aria-label='1 needs you'>1</b>" in html, path  # trees is waiting on the Architect
     html = page.get("/p/trees/settings").text  # a project's own tabs: its jobs, all of them, and settings
     assert ("<a href='/p/trees'>Jobs</a><a href='/p/trees/jobs'>All jobs</a>"
             "<a href='/p/trees/settings' class=on aria-current=page>Settings</a></nav>") in html  # fmt: skip
     assert "<li class='c1 on'><a href='/p/trees'>" in html  # lit up in the sidebar
-    assert "href=/new" in html and "href='/workflows'" not in html  # a new project, for Riggy; no Workflows tab
+    assert "href=/new" in html and "href='/workflows'" not in html  # a new project, for the Architect; no Workflows tab
     assert "class=gear href='/p/birds/settings'" in page.get("/p").text  # straight to its settings from the list
     page.post("/logout", follow_redirects=False)
     html = page.get("/p/trees").text
@@ -1148,7 +1148,7 @@ def test_serves_its_own_fonts_and_nothing_else_from_there(app):
     assert app.get("/fonts/..%2Fweb.py").status_code == 404
 
 
-def test_devices_turn_notifications_on_and_get_what_wants_riggy(golem, app):
+def test_devices_turn_notifications_on_and_get_what_wants_the_architect(golem, app):
     from golem.push import Push
     from pywebpush import WebPushException
 
@@ -1173,7 +1173,7 @@ def test_devices_turn_notifications_on_and_get_what_wants_riggy(golem, app):
     assert push.public_key() == Push(golem.settings, golem.store).public_key()  # made once, kept
 
     asyncio.run(golem.talk.send("inbox", "Noted.", notice=True))
-    assert sent == []  # news, not for his phone
+    assert sent == []  # news, not for the Architect's phone
     asyncio.run(golem.talk.send("inbox", "Question: photos or drawings?"))
     [(endpoint, payload, claims)] = sent
     assert endpoint == "https://push.example/phone" and claims["sub"] == "https://golem.unlaunched.dev"
@@ -1233,7 +1233,7 @@ def test_there_is_no_workflow_editor_and_modes_are_in_settings(golem, page):
     assert page.get("/settings/blocks").status_code == 404  # what blocks say is a mode's prompt set now
 
 
-def test_a_project_page_opens_on_what_needs_riggy_else_whats_running_else_the_latest_change(golem, page):
+def test_a_project_page_opens_on_what_needs_the_architect_else_whats_running_else_the_latest_change(golem, page):
     from golem.projectpage import chosen
 
     trees = page.job
@@ -1249,7 +1249,7 @@ def test_a_project_page_opens_on_what_needs_riggy_else_whats_running_else_the_la
     golem.store.update_job(b.id, state="running")
     assert chosen(newest_first()).id == b.id
     golem.store.update_job(a.id, state="waiting")
-    assert chosen(newest_first()).id == a.id  # what needs him first
+    assert chosen(newest_first()).id == a.id  # what needs the Architect first
     assert "/p/trees/history" not in page.get("/p/trees").text  # nothing said before jobs had their own activity
 
 

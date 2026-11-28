@@ -1,14 +1,14 @@
-"""What Riggy starts from the web app (web.py): projects, jobs, and the few changes to a project
+"""What the Architect starts from the web app (web.py): projects, jobs, and the few changes to a project
 that need more than its settings.
 
-- A new project, from the New project form: Riggy names it and says what it's for, which
+- A new project, from the New project form: the Architect names it and says what it's for, which
   workflow and mode it starts with, and its tag; golem only writes its summary and its first
   job's title (intake.summarize), and the job starts straight away.
 - Adopting a repo in the org that golem didn't make, from the same page: the quick checks
   answer at once (adopt.py); then it's a project like any other, its job checking it over.
 - A request on a project's page: always a job of its own, queued behind any change under way
-  (turns.py). The request call titles it and, unless Riggy picked them, says which workflow it's
-  for (a change, options first, a design pass, only an answer…). A change he asks to compare
+  (turns.py). The request call titles it and, unless the Architect picked them, says which workflow it's
+  for (a change, options first, a design pass, only an answer…). A change they ask to compare
   with another mode is a trial: two jobs, one in each mode (trials.py).
 - Moving a project to a new address, and deleting one.
 
@@ -64,10 +64,10 @@ class Bot:
 
     async def new_project(self, name: str, idea: str, *, slug: str, workflow: str = "", mode: str | None = None, tag: str = "",
                           vacuum: bool = False) -> Job:  # fmt: skip
-        """A project as Riggy named it on the New project form, and its first job, which starts
+        """A project as the Architect named it on the New project form, and its first job, which starts
         straight away: the form already said all a minute's grace was for. `workflow`: one for new
         projects by key, else the fallback; `mode` one of golem's (modes.py), or "" for golem's default. The
-        project's own default mode stays unset: only Riggy sets that, in its settings. Raises
+        project's own default mode stays unset: only the Architect sets that, in its settings. Raises
         ValueError if the address can't be had (web.py checks first, and says why)."""
         async with self.lock:
             if not intake.valid_slug(slug) or await self.slug_taken(slug):
@@ -84,7 +84,7 @@ class Bot:
                 own = self.settings.lessons(slug)
                 own.parent.mkdir(parents=True, exist_ok=True)
                 own.write_text("")
-            title = about.title or project.name  # without a model: what he called it, not his first line cut short
+            title = about.title or project.name  # without a model: what the Architect called it, not their first line cut short
             job = self.start_job(project, wf, plan.mode_for(project, mode or ""), idea.strip(), title, kind="new")
             await self.chat.heard(slug, idea.strip(), job=job.id)
             return job
@@ -111,7 +111,7 @@ class Bot:
         """A repo in the org golem didn't make, taken on: the quick checks answer at once (a
         refusal says what's in the way, and nothing's made); then it's a project like a new one,
         its job checking it over (vet), tidying what's missing and deploying it. `name` "" names
-        it from its README; what Riggy says it is (`words`) wins over its README for the summary."""
+        it from its README; what the Architect says it is (`words`) wins over its README for the summary."""
         slug, words = repo.strip().lower(), words.strip()
         async with self.lock:
             if existing := self.store.project(slug):
@@ -166,8 +166,8 @@ class Bot:
     # --- requests on a project's page -------------------------------------------
 
     async def ask(self, project: Project, text: str, *, workflow: str = "", mode: str | None = None, compare: str = "") -> Job:
-        """What Riggy asked for on a project's page: always a job of its own, queued behind any
-        change under way (turns.behind). The request call titles it and, unless he picked them,
+        """What the Architect asked for on a project's page: always a job of its own, queued behind any
+        change under way (turns.behind). The request call titles it and, unless they picked them,
         says which workflow it's for. `mode` None for the project's default, "" for none. A change
         to `compare` with another mode is a trial (start_trial): its first arm's job. A question
         has nothing to compare."""
@@ -182,7 +182,7 @@ class Bot:
                 jobs = self.start_trial(project, picked, mode, compare, text, asked.title)
             else:
                 jobs = [self.start_job(project, picked, mode, text, asked.title, priority=QUESTION_PRIORITY if picked.start == "look" else 0)]
-        for job in jobs:  # each job's activity starts with what he said
+        for job in jobs:  # each job's activity starts with what the Architect said
             await self.chat.heard(project.slug, text, job=job.id)
         return jobs[0]
 
@@ -242,7 +242,7 @@ class Bot:
         )
 
     async def delete(self, project: Project) -> str:
-        """All of a project but its repo (web.py has Riggy type its slug to confirm)."""
+        """All of a project but its repo (web.py has the Architect type its slug to confirm)."""
         await self.scheduler.drop_project(project.slug)
         try:
             await teardown.delete_project(project, self.settings, self.store, self.workspace, self.deployer)

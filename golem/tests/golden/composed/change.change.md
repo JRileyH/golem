@@ -1,7 +1,7 @@
-Build what this step is about (below): Riggy's pick, his reply, the plan, or
-his request.
+Build what this step is about (below): the Architect's pick, their reply, the plan, or
+their request.
 
-1. Work out what Riggy wants. If it's a bug, reproduce it first.
+1. Work out what the Architect wants. If it's a bug, reproduce it first.
 2. For anything bigger than a small fix, with no plan before this step, write a
    short mini-spec in `docs/specs/` (what changes, what doesn't, how you'll know
    it works).
@@ -15,4 +15,4 @@ fix what looks wrong or feels clumsy.
 
 ## What this step is about
 
-Riggy's request (above).
+The Architect's request (above).
