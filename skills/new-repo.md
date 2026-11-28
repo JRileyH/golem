@@ -35,6 +35,20 @@ dev and test tooling never assumes a port is free: configs take it from `PORT`
 when that's set (`Number(process.env.PORT ?? 5173)`), and a Playwright
 `webServer` has `reuseExistingServer: !process.env.CI`.
 
+## golem's widget
+
+Every page the app serves to a browser loads golem's widget, last in `<body>`:
+
+```html
+<script src="<$GOLEM_WIDGET>" defer></script>
+```
+
+It shows only the Architect a small golem panel (where they're signed in to golem)
+and does nothing for anyone else, so leave it in every page, including error
+pages. Don't wrap it, move it into the bundle or copy it: it changes with golem.
+If the app sets a Content-Security-Policy, allow golem's origin (the script's) in
+`script-src` and `frame-src`.
+
 ## bin/test
 
 One executable script that runs all the project's tests, so CI, golem's Test

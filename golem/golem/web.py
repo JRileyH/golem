@@ -34,13 +34,14 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, quote
 
 from starlette.applications import Starlette
+from starlette.middleware import Middleware
 from starlette.requests import Request
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Host, Route, Router
 
 from . import brand, config, conversation, gallery, home, insights, intake, ledger, options, pages, plan, pwa, turns
 from . import now as now_page
-from . import jobhistory, modes, newproject, projectpage, reports, reportspage, trials, trialspage, triage
+from . import jobhistory, modes, newproject, projectpage, reports, reportspage, trials, trialspage, triage, widget
 from .cards import fallback
 from .config import Settings
 from .control import Control, ControlError
@@ -116,6 +117,8 @@ def create_app(
     control = Control(store, scheduler)
     live = LiveRuns()
     secure = settings.base_domain != "localhost"
+    # Cookies for every site golem serves (the widget's, a trial's): set on the domain they share. Locally, the browser's own rules.
+    shared = settings.base_domain if "." in settings.base_domain else None
 
     def signed_in(request: Request) -> bool:
         return auth.valid(request.cookies.get(COOKIE))
@@ -338,7 +341,8 @@ def create_app(
     async def settings_page(request: Request) -> Response:
         signed = signed_in(request)
         body = home.settings(signed, scheduler.paused, modes.load(), store.get("default_mode") or "",
-                             store.tags(), store.tag_counts(), scheduler.upgrades, scheduler.workers, config.memory_cap())  # fmt: skip
+                             store.tags(), store.tag_counts(), scheduler.upgrades, scheduler.workers, config.memory_cap(),
+                             request.cookies.get(widget.COOKIE) == "1")  # fmt: skip
         return respond(request, "Settings", body, signed, here="settings")
 
     async def step_page(request: Request) -> Response:
@@ -780,11 +784,49 @@ def create_app(
         seconds = KEEP_SECONDS if form.get("keep") else TOKEN_SECONDS
         response = _back(form, "Signed in for 90 days on this device." if form.get("keep") else "Signed in for 24 hours.")
         response.set_cookie(COOKIE, auth.token(seconds), max_age=seconds, httponly=True, samesite="lax", secure=secure)
+        show_widget(response, seconds)  # golem's apps show the Architect the widget on this device (widget.py)
         return response
 
     async def logout(request: Request) -> Response:
         response = _back(await _form(request), "Signed out.")
         response.delete_cookie(COOKIE, httponly=True, samesite="lax", secure=secure)
+        show_widget(response, 0)
+        return response
+
+    def show_widget(response: Response, seconds: int) -> None:
+        """Whether golem's apps load the widget in this browser: a flag for every site on the
+        domain, not a secret (the widget asks golem, with its own sign-in, what to show)."""
+        if seconds:
+            response.set_cookie(widget.COOKIE, "1", max_age=seconds, domain=shared, path="/", samesite="lax", secure=secure)
+        else:
+            response.delete_cookie(widget.COOKIE, domain=shared, path="/", samesite="lax", secure=secure)
+
+    async def widget_js(request: Request) -> Response:
+        """What golem's apps load: nothing happens without the widget's cookie (widget.py)."""
+        headers = {"Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff"}
+        return Response(widget.script(settings.url("golem")), media_type="text/javascript; charset=utf-8", headers=headers)
+
+    async def widget_page(request: Request) -> Response:
+        """The widget's panel, framed on one of golem's apps: only they may frame it. Signed out,
+        it tells the app's page to drop it, and the widget's cookie goes."""
+        site = request.path_params["site"]
+        slug = widget.slug_of(site, settings.base_domain)
+        project = visible_project(slug) if slug else None
+        signed = signed_in(request)
+        trial, sides, viewing = None, [], ""
+        if signed and project:
+            trial = trials.open_trial(store, project.slug)
+            if trial:
+                now = datetime.now(UTC)
+                sides = [trials.side(j, store.steps(j.id), store.runs(j.id), now) for j in store.arms(trial.id)]
+            viewing = request.cookies.get(trials.cookie(project.slug), "")
+        parent = f"{'https' if secure else 'http'}://{site}"
+        body = widget.page(parent, shared or "", secure, project, signed, trial, sides, viewing, request.query_params.get("msg", "")[:300], site)
+        headers = {"Content-Security-Policy": widget.frame_ancestors(settings.base_domain, secure), "Cache-Control": "no-store",
+                   "X-Content-Type-Options": "nosniff"}  # fmt: skip
+        response = HTMLResponse(body, headers=headers)
+        if not signed:
+            show_widget(response, 0)
         return response
 
     async def act(request: Request) -> Response:
@@ -793,6 +835,10 @@ def create_app(
             return _back(form, "Sign in first.")
         action, job, step = form.get("action", ""), _int(form.get("job")), _int(form.get("step"))
         slug, value, position = form.get("slug", ""), form.get("value", ""), _int(form.get("position"))
+        if action == "widget":  # golem's widget on its apps, on this device: its cookie
+            response = _back(form, "golem's apps show you the widget on this device." if value == "on" else "golem's apps don't show you the widget on this device.")
+            show_widget(response, KEEP_SECONDS if value == "on" else 0)
+            return response
         try:
             match action:
                 case "skip":
@@ -925,8 +971,33 @@ def create_app(
             Route("/login", login, methods=["POST"]),
             Route("/logout", logout, methods=["POST"]),
             Route("/act", act, methods=["POST"]),
-        ]
+            Route("/widget.js", widget_js),
+            Route("/widget/{site}", widget_page),
+        ],
+        middleware=[Middleware(NoFraming)],
     )
+
+
+class NoFraming:
+    """No page of golem's may be framed by any site, unless it says who may (the widget's panel:
+    golem's apps). Stops another page from laying golem's buttons under its own."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+
+        async def framed(message):
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers") or [])
+                if not any(k.lower() == b"content-security-policy" for k, _ in headers):
+                    headers.append((b"content-security-policy", b"frame-ancestors 'none'"))
+                message = {**message, "headers": headers}
+            await send(message)
+
+        await self.app(scope, receive, framed)
 
 
 def _dt_seconds(at: str | None) -> float:

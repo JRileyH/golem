@@ -1739,6 +1739,7 @@ class Scheduler:
             # golem's own jobs (its triage) file no reports about golem: they'd be about themselves.
             GOLEM_REPORTS="" if project.slug == INTERNAL else str(self.reports_path(job)),
             GOLEM_URL=self.settings.project_url(project.slug),
+            GOLEM_WIDGET=f"{self.settings.url('golem')}/widget.js",  # every page of the app loads it (skills/new-repo.md)
             GITHUB_ORG=self.settings.org,
             GOLEM_PLATFORM=self.settings.platform,
             DEPLOYER_URL=self.settings.deployer_url,

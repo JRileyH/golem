@@ -151,6 +151,15 @@ phone.
   a change to theirs). Each trial's CSV has every step, run and message of both
   arms, as `just compare` writes. One trial at a time on a project, and only
   for changes.
+- **golem on your apps:** every golem app loads golem's widget (a script tag,
+  `skills/new-repo.md`; older apps need a change to add it). Where you're signed
+  in to golem it shows a small panel on the site, which you can drag anywhere or
+  tuck into a tab on the side; for everyone else it does nothing. Its Trials tab
+  switches what the site shows you between the live site and each arm's preview,
+  and picks one, without leaving the site. Settings turns it off or on for a
+  device. The panel is golem's own page, framed: your sign-in stays with golem,
+  the app's code can't read it or press its buttons, and only golem's apps may
+  frame it (no other golem page can be framed at all).
 - **Adopting a repo golem didn't make:** on the New project page, "Adopt a repo
   golem didn't make": the repo, what it is (or its README says), and its name
   and tag. Golem checks it over first: its CI, build workflow,

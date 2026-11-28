@@ -22,7 +22,7 @@ COLORS = ("lapis", "rust", "verdigris", "ochre", "madder", "moss", "amethyst", "
 
 
 def settings(signed_in: bool, paused: bool, found: dict[str, modes.Mode], default_mode: str, tags: list[Tag], counts: dict[str, int],
-             upgrades: Upgrades | None = None, workers: int = 1, memory: int | None = None) -> str:  # fmt: skip
+             upgrades: Upgrades | None = None, workers: int = 1, memory: int | None = None, widget: bool = False) -> str:  # fmt: skip
     if signed_in:
         account = (
             "<section class=card><h2>Signed in</h2><p class=sub>On this device. Sign out to stop it changing things.</p>"
@@ -36,7 +36,7 @@ def settings(signed_in: bool, paused: bool, found: dict[str, modes.Mode], defaul
             + action_form("resume-all" if paused else "pause-all", "Resume all" if paused else "Pause all", back="/settings")
             + "</div></section>"
         )
-        account += pwa.panel().replace("class=notify-panel", "class='card notify-panel'") + work + workers_card(workers, memory)
+        account += pwa.panel().replace("class=notify-panel", "class='card notify-panel'") + work + workers_card(workers, memory) + widget_card(widget)
         account += version_card(upgrades) if upgrades else ""
     else:
         account = signin_card("/settings")
@@ -48,6 +48,17 @@ def settings(signed_in: bool, paused: bool, found: dict[str, modes.Mode], defaul
         "</ul></section>"
     )
     return account + more + modes_card(found, default_mode, signed_in) + tags_card(tags, counts, signed_in)
+
+
+def widget_card(on: bool) -> str:
+    """golem's widget on its apps, on this device (widget.py)."""
+    toggle = action_form("widget", "Widget: on" if on else "Widget: off", value="off" if on else "on", back="/settings")
+    return (
+        "<section class=card id=widget><h2>golem on your apps</h2><p class=sub>A small golem panel on your projects' sites, "
+        "on this device: see a trial's arms at the site's own address and pick one without leaving it. You can drag it "
+        "anywhere and tuck it into a tab on the side. Only you see it: it shows where you're signed in to golem, "
+        f"and signing in turns it on.</p><div class=row-form>{toggle}</div></section>"
+    )
 
 
 def modes_card(found: dict[str, modes.Mode], default_mode: str, signed_in: bool) -> str:
