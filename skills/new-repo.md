@@ -35,19 +35,26 @@ dev and test tooling never assumes a port is free: configs take it from `PORT`
 when that's set (`Number(process.env.PORT ?? 5173)`), and a Playwright
 `webServer` has `reuseExistingServer: !process.env.CI`.
 
-## golem's widget
+## golem's widget: on every page, always
 
-Every page the app serves to a browser loads golem's widget, last in `<body>`:
+Every page the app serves to a browser loads golem's widget, last in `<body>`,
+with no exceptions:
 
 ```html
 <script src="<$GOLEM_WIDGET>" defer></script>
 ```
 
-It shows only the Architect a small golem panel (where they're signed in to golem)
-and does nothing for anyone else, so leave it in every page, including error
-pages. Don't wrap it, move it into the bundle or copy it: it changes with golem.
-If the app sets a Content-Security-Policy, allow golem's origin (the script's) in
-`script-src` and `frame-src`.
+- **Every page:** `index.html`, every other HTML file, every server-rendered
+  layout and template, and error and 404 pages. Put it in the shared layout
+  where there is one, so new pages get it without thinking.
+- **As it is:** don't wrap it, load it from the bundle, copy the script or change
+  its address. It changes with golem, and the apps pick that up by loading it.
+- **A Content-Security-Policy,** if the app sets one, allows golem's origin (the
+  script's) in `script-src` and `frame-src`.
+
+It shows the Architect a small golem panel where they're signed in to golem, and
+does nothing for anyone else. It's how they view and pick a trial's previews on the
+site itself, so a page without it is a page they can't review.
 
 ## bin/test
 
@@ -168,4 +175,7 @@ pushed on the same condition.
   `build` workflow passes on it (see golem's deploy skill).
 - **Gotchas:** ...
 - **Design:** anything visible follows `docs/design.md` (once there is one).
+- **golem's widget:** every page served to a browser loads
+  `<script src="<$GOLEM_WIDGET>" defer></script>` last in `<body>` (in <where:
+  the shared layout, or each HTML file>). Every new page gets it too.
 ```

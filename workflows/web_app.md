@@ -29,5 +29,10 @@ generated, and feel good to use.
   a game with one level isn't done.
 - **Games are fun.** Clear goal, quick start, a sense of progress (score,
   streaks, levels), something that makes you want another round.
+- **golem's widget on every page. Always.** Every page the app serves to a
+  browser loads golem's widget, last in `<body>`: `<script src="…" defer></script>`
+  with the address in your `GOLEM_WIDGET` environment variable. New pages, error and 404
+  pages, every layout and template: no exceptions. Never remove it, move it into
+  the bundle or change its address (skills/new-repo.md).
 - **Verify by looking.** Use the browser (skills/browser.md) and look at the
   screenshots yourself. Don't report something works until you've seen it.
