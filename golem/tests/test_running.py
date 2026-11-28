@@ -50,7 +50,7 @@ def test_an_agent_with_several_outputs_chooses_the_way_on(own):
         golem.harness.script = by_label({"judge": [verdict("fail", "The score is still wrong."), verdict("pass", "Works now.")]})
         await golem.finish()
         assert golem.store.job(job.id).state == "done"
-        assert trail(golem, job.id)[:6] == ["set up", "build", "judge", "build#2", "judge#2", "push"]
+        assert trail(golem, job.id)[:6] == ["set up", "build", "judge", "build#2", "judge#2", "lint"]
         judge = next(c for c in golem.harness.calls if c.label == "judge")
         assert judge.schema["properties"]["verdict"]["enum"] == ["pass", "fail", "blocked"]
         assert "## How this step ends" in judge.prompt and "- `fail`: it doesn't yet" in judge.prompt
@@ -186,15 +186,15 @@ def test_a_jobs_route_is_its_blocks_in_order_loops_once_and_containers_as_one(ow
         add_workflow(golem, "judged", JUDGED, JUDGED_MD)
         job = change_job(golem, "judged")
         golem.harness.script = by_label({"judge": [verdict("fail", "Not yet."), verdict("pass", "Works.")]})
-        await golem.until("push")
+        await golem.until("lint")
         job = golem.store.job(job.id)
         chips = route.chips(job, plan.planned(golem.settings, golem.store, job))
         assert [(c.label, c.state, c.visits) for c in chips] == [
             ("set up", "done", 1), ("build", "done", 2), ("judge", "done", 2), ("Ship", "next", 1),
         ]  # counters and conditions left out; the end's alert too
         ship = chips[-1]
-        assert ship.container and ship.fill == 0 and ship.last.name == "push"
-        await golem.step()  # pushed
+        assert ship.container and ship.fill == 0 and ship.last.name == "lint"
+        await golem.step()  # linted
         ship = route.chips(golem.store.job(job.id), plan.planned(golem.settings, golem.store, golem.store.job(job.id)))[-1]
         assert 0 < ship.fill < 1 and ship.state == "next"
 

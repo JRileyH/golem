@@ -28,6 +28,7 @@ generated, and feel good to use.
   browser loads golem's widget, last in `<body>`: `<script src="…" defer></script>`
   with the address in your `GOLEM_WIDGET` environment variable. New pages, error and 404
   pages, every layout and template: no exceptions. Never remove it, move it into
-  the bundle or change its address (skills/new-repo.md).
+  the bundle or change its address (skills/new-repo.md). golem's lint checks
+  every page for it, in code, before each push.
 - **Verify by looking.** Use the browser (skills/browser.md) and look at the
   screenshots yourself. Don't report something works until you've seen it.

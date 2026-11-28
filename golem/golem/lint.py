@@ -1,0 +1,223 @@
+"""golem's lint: the Architect's decisions about golem's apps, checked by code before every push.
+
+The workflows tell workers the house rules (every page loads golem's widget…), and a review step
+looks for them, but an agent can miss one or decide it doesn't apply. A check in code can't. The
+lint block runs before every push (ship.yml; workflows.py refuses a push with anything else in
+front of it), so whatever an agent step changed is checked before it reaches the repo. A rule
+broken fails the step: its problems, file by file, with the decision behind the rule, go to the
+fix step after it, and the lint runs again, as after failed CI.
+
+A rule is one decision: what it is, why (the fix step is told), whether it applies to a project
+(a setting of the project's, like golem's widget), and a check of the job's checkout. Checks
+read files and nothing else: no agents, no network, a second or so. They see what a push
+would send, the files git doesn't ignore. The rules live here, in golem, not in the app's repo,
+where a worker could change them.
+
+They check the code, so they can't see what a page becomes when it's served. Each says what it
+looks for, simply enough that a rule that can't tell passes, rather than failing work that's fine.
+
+Pure, but for reading the checkout.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .store import INTERNAL, Project
+
+MAX_BYTES = 512 * 1024  # bigger files are data or bundles, not what anyone edits
+MAX_LISTED = 30  # problems listed per rule; the count says the rest
+# Folders that aren't the app's own code, when there's no git to say what it ignores.
+NOT_OURS = {".git", "node_modules", "vendor", "vendors", "third_party", "dist", "build", ".next", ".svelte-kit", ".nuxt",
+            ".output", "coverage", "target", ".venv", "venv", "__pycache__", ".pytest_cache", ".cache"}  # fmt: skip
+# Files that are never pages the app serves: tests, copies of others' code, and docs/, golem's
+# documentation of the project (specs, and the options and design rounds it showed the Architect).
+NOT_SERVED_RE = re.compile(r"^docs/|(^|/)(tests?|__tests__|spec|e2e|fixtures|__snapshots__|vendor|vendors|third_party)/|\.(test|spec)\.[^/]+$|\.min\.[a-z]+$")
+
+
+@dataclass
+class Checkout:
+    """The files a rule looks at: the job's checkout, what a push would send."""
+
+    root: Path
+    files: list[str]  # relative paths, /-separated
+    golem: str  # golem's address (https://golem.<domain>)
+
+    def text(self, name: str) -> str | None:
+        """A file's text; None for one too big to be code, or not text."""
+        path = self.root / name
+        try:
+            if path.stat().st_size > MAX_BYTES:
+                return None
+            data = path.read_bytes()
+        except OSError:
+            return None
+        if b"\0" in data[:8192]:
+            return None
+        return data.decode("utf-8", errors="replace")
+
+
+@dataclass
+class Found:
+    """What a rule found: its problems (each a file and what's wrong), and when there are
+    none, what it checked, for the step's summary."""
+
+    problems: list[str] = field(default_factory=list)
+    checked: str = ""
+
+
+@dataclass(frozen=True)
+class Rule:
+    key: str
+    name: str  # how it reads: "golem's widget on every page"
+    failed: Callable[[int], str]  # the step's summary when it's broken in n places: "2 pages don't load golem's widget"
+    why: Callable[[Checkout], str]  # the decision and how to keep to it, for the fix step
+    applies: Callable[[Project], bool]
+    check: Callable[[Checkout], Found]
+
+
+@dataclass
+class Result:
+    rule: Rule
+    found: Found
+
+    @property
+    def ok(self) -> bool:
+        return not self.found.problems
+
+
+# --- golem's widget on every page -------------------------------------------------------
+
+
+def widget_address(golem: str) -> str:
+    return f"{golem}/widget.js"
+
+
+def widget_tag(golem: str) -> str:
+    return f'<script src="{widget_address(golem)}" defer></script>'
+
+
+# A page starts where an HTML document does: `<!doctype html>` or an `<html>` tag, in an HTML file,
+# a layout or template of any kind, a JSX root layout or a string a server sends.
+DOCUMENT_RE = re.compile(r"<!doctype\s+html|<html[\s>]", re.I)
+COMMENT_RE = re.compile(r"<!--.*?-->", re.S)  # a script tag in a comment loads nothing
+# Files that can't be a page, though they may show one in an example.
+NOT_PAGES = {".md", ".markdown", ".txt", ".rst", ".json", ".lock", ".yml", ".yaml", ".toml", ".csv", ".svg", ".xml", ".map",
+             ".css", ".scss", ".sql", ".ini", ".cfg", ".env", ".sh"}  # fmt: skip
+
+
+def _loads_widget(golem: str) -> re.Pattern:
+    """A script tag (<script>, or Next's <Script>) loading golem's widget from its own address."""
+    return re.compile(rf"<script\b[^>]*?\bsrc\s*=\s*\{{?\s*[\"']?{re.escape(widget_address(golem))}[\"'\s>]", re.I)
+
+
+def check_widget(c: Checkout) -> Found:
+    """Every file that starts an HTML page loads golem's widget."""
+    loads, pages, missing = _loads_widget(c.golem), 0, []
+    for name in c.files:
+        if NOT_SERVED_RE.search(name) or Path(name).suffix.lower() in NOT_PAGES:
+            continue
+        text = c.text(name)
+        if text is None or not DOCUMENT_RE.search(text):
+            continue
+        text = COMMENT_RE.sub(lambda m: "\n" * m.group().count("\n"), text)  # its lines where they were
+        start = DOCUMENT_RE.search(text)
+        if start is None:  # only ever in a comment
+            continue
+        pages += 1
+        if not loads.search(text):
+            missing.append(f"{name} (its page starts on line {text.count(chr(10), 0, start.start()) + 1})")
+    if missing:
+        return Found(missing)
+    return Found(checked=f"{pages} page{'s' if pages != 1 else ''} load{'s' if pages == 1 else ''} golem's widget" if pages else
+                 "no pages found to check for golem's widget")  # fmt: skip
+
+
+def widget_why(c: Checkout) -> str:
+    return (
+        "The Architect views and picks a trial's previews (and, later, staged changes) in golem's panel on the site "
+        "itself, so a page without golem's widget is a page they can't review there. Every file that starts an HTML "
+        "page (`<!doctype html>` or an `<html>` tag: each HTML file, layout and template, error and 404 pages) "
+        f"loads it, exactly as\n\n    {widget_tag(c.golem)}\n\nlast in `<body>`, in that same file (not an include "
+        "or partial), at that address: not bundled, copied or wrapped (skills/new-repo.md). Put it in the shared layout "
+        "where there is one. Tests, docs/ and HTML comments don't count. If AGENTS.md doesn't say every page loads it, add "
+        "that line too."
+    )
+
+
+WIDGET = Rule(
+    key="widget",
+    name="golem's widget on every page",
+    failed=lambda n: "1 page doesn't load golem's widget" if n == 1 else f"{n} pages don't load golem's widget",
+    why=widget_why,
+    applies=lambda project: project.widget and project.slug != INTERNAL,
+    check=check_widget,
+)
+
+RULES = (WIDGET,)
+
+
+# --- running them ---------------------------------------------------------------------
+
+
+def files(root: Path) -> list[str]:
+    """The checkout's files a push would send: those git doesn't ignore (tracked, or new). Without
+    git, every file outside the folders that are never the app's own (NOT_OURS)."""
+    try:
+        out = subprocess.run(
+            ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+            cwd=root, capture_output=True, check=True, timeout=60,
+        ).stdout.decode(errors="replace")  # fmt: skip
+        return sorted({name for name in out.split("\0") if name and (root / name).is_file()})
+    except (OSError, subprocess.SubprocessError):
+        pass
+    found = []
+    for at, dirs, names in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in NOT_OURS]
+        found += [(Path(at) / n).relative_to(root).as_posix() for n in names]
+    return sorted(found)
+
+
+def applying(project: Project) -> list[Rule]:
+    return [rule for rule in RULES if rule.applies(project)]
+
+
+def run(root: Path, project: Project, golem: str) -> list[Result]:
+    """Each rule that applies to the project, checked on the checkout at `root`."""
+    rules = applying(project)
+    if not rules:
+        return []
+    checkout = Checkout(root, files(root), golem)
+    return [Result(rule, rule.check(checkout)) for rule in rules]
+
+
+def summary(results: list[Result]) -> str:
+    """The step's summary: what's broken, else what was checked."""
+    broken = [r for r in results if not r.ok]
+    if broken:
+        return "; ".join(r.rule.failed(len(r.found.problems)) for r in broken)
+    return "Kept to golem's rules: " + "; ".join(r.found.checked for r in results) + "."
+
+
+def problem(results: list[Result], root: Path, golem: str) -> str:
+    """What the fix step is told: each rule broken, why it's a rule, and where it's broken."""
+    checkout = Checkout(root, [], golem)
+    parts = [
+        "golem's lint found work that breaks a rule golem checks with code before every push. It isn't a judgement call: the push waits until the lint passes."
+    ]
+    for r in results:
+        if r.ok:
+            continue
+        listed = r.found.problems[:MAX_LISTED]
+        more = len(r.found.problems) - len(listed)
+        parts.append(
+            f"## {r.rule.name}\n\n{r.rule.why(checkout)}\n\nWhere it's broken:\n"
+            + "\n".join(f"- {p}" for p in listed)
+            + (f"\n- …and {more} more" if more > 0 else "")
+        )
+    return "\n\n".join(parts)

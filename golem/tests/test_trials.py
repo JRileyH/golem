@@ -86,7 +86,7 @@ def test_a_trial_runs_one_change_two_ways_and_ships_the_arm_the_architect_picks(
         assert len(golem.deployer.deploys) == 1 and golem.workspace.closed == []  # A's PR closes the issue
         steps = [(s.kind, s.summary) for s in golem.store.steps(a.id)]
         after = steps[[k for k, _ in steps].index("pick") :]
-        assert [k for k, _ in after] == ["pick", "sync", "push", "pr", "checks", "merge", "deploy", "pick", "alert"]  # caught up first
+        assert [k for k, _ in after] == ["pick", "sync", "lint", "push", "pr", "checks", "merge", "deploy", "pick", "alert"]  # caught up first
         assert after[0][1] == "You picked it: shipping it." and after[-2][1] == "Shipped: you picked it."
         assert golem.store.steps(b.id)[-1].summary == "Closed its PR: you picked arm A."
         trial = golem.store.trial(trial.id)
@@ -155,10 +155,10 @@ def test_a_question_has_nothing_to_compare(golem):
     run(go())
 
 
-def test_an_arms_copy_waits_at_a_pick_that_goes_back_to_its_last_push_to_ship(tmp_path):
+def test_an_arms_copy_waits_at_a_pick_that_goes_back_to_its_last_push_to_ship_lint_first(tmp_path):
     library = workflows.Library(Store(tmp_path / "golem.db"), REPO / "workflows", "secret")
     snap = trials.with_pick(library.pin(library.get("change"), "change"))
-    assert snap["edges"]["ship/deploy"]["pass"] == "pick" and snap["edges"]["pick"] == {"end": "end", "ship": "ship/push"}
+    assert snap["edges"]["ship/deploy"]["pass"] == "pick" and snap["edges"]["pick"] == {"end": "end", "ship": "ship/lint"}
     assert engine.happy_path(snap)[-3:] == ["ship/deploy", "pick", "end"]
     with pytest.raises(engine.GraphError, match="only a workflow that ships"):
         trials.with_pick(library.pin(library.get("question"), "look"))

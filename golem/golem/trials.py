@@ -50,8 +50,8 @@ KEEPS_PREVIEWS = re.compile(r"labels\.\*\.name,\s*['\"]preview['\"]")
 def with_pick(snap: dict) -> dict:
     """An arm's copy of its workflow: everything that went to End goes to a pick first, which
     leaves for End once the Architect's picked (its usual way on: nothing more is predicted), or for the
-    arm they picked, back to its last push first, to ship it. Only workflows that ship can be run
-    two ways."""
+    arm they picked, back to its last push first (to the lint in front of it), to ship it. Only
+    workflows that ship can be run two ways."""
     nodes, edges = snap["nodes"], snap["edges"]
     ends = [nid for nid, n in nodes.items() if n["type"] == "end"]
     pushes = [nid for nid in engine.happy_path(snap) if nodes[nid]["type"] == "push"]
@@ -62,7 +62,8 @@ def with_pick(snap: dict) -> dict:
             if to in ends:
                 outs[port] = PICK
     nodes[PICK] = {"id": PICK, "type": "pick", "ref": PICK, "path": "", "name": PICK}
-    edges[PICK] = {"end": ends[0], "ship": pushes[-1]}
+    lint = next((nid for nid, outs in edges.items() if nodes[nid]["type"] == "lint" and outs.get("pass") == pushes[-1]), pushes[-1])
+    edges[PICK] = {"end": ends[0], "ship": lint}
     return snap
 
 

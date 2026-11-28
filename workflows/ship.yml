@@ -3,6 +3,7 @@ name: Ship
 start: sub
 md: ship.md
 blocks:
+  - {do: lint, fail: tired}
   - push
   - pr
   - {do: checks, fail: tired}
@@ -15,4 +16,4 @@ blocks:
     turn: ship
     message: "I've tried to fix $failed $fixes times and it still fails: $failure.\n\nReply with a hint and I'll try again, or stop the job."
   - {stage: fix, fixes: failed, turns: 150, turn: ship}
-  - {counter: fixes, next: push}
+  - {counter: fixes, next: lint}

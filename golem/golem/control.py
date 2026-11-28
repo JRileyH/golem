@@ -228,6 +228,13 @@ class Control:
             said = "No proposals now" if every == "off" else f"Proposals {every}, when there's nothing else to do"
             self.scheduler.wake()
             return f"{project.name}: {said.lower()}."
+        if name == "widget":  # its pages load golem's widget, and golem's lint checks they do (lint.py)
+            if value not in ("on", "off"):
+                raise ControlError("golem's widget is on or off.")
+            self.store.update_project(slug, widget=int(value == "on"))
+            if value == "on":
+                return f"{project.name}: every page loads golem's widget, and golem's lint checks it before each push."
+            return f"{project.name}: golem's widget is off, and golem's lint doesn't look for it."
         if name == "tag":
             tag = self._tag(value) if value else None
             self.store.update_project(slug, tag=tag.name if tag else "")

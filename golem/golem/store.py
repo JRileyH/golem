@@ -34,7 +34,8 @@ CREATE TABLE IF NOT EXISTS projects (
     proposals_off TEXT NOT NULL DEFAULT '',  -- kinds of proposal (proposals.LENSES) the Architect turned off, comma-separated
     parallel_jobs INTEGER NOT NULL DEFAULT 1, -- changes that may be under way at once, taking turns (turns.py)
     vacuum INTEGER NOT NULL DEFAULT 0, -- 1: it runs as on a fresh golem, sharing nothing with other projects (Settings.lessons, job_claude)
-    proposals_mode TEXT NOT NULL DEFAULT '' -- the mode its proposals jobs run in (proposals.py), '' for its own default mode
+    proposals_mode TEXT NOT NULL DEFAULT '', -- the mode its proposals jobs run in (proposals.py), '' for its own default mode
+    widget INTEGER NOT NULL DEFAULT 1 -- 1: every page of it loads golem's widget, and golem's lint checks it does (lint.py)
 );
 -- The few big-picture sorts of project ("Game"), shown on the projects page in their color.
 CREATE TABLE IF NOT EXISTS tags (
@@ -251,6 +252,7 @@ MIGRATIONS = {
         "parallel_jobs": "INTEGER NOT NULL DEFAULT 1",
         "vacuum": "INTEGER NOT NULL DEFAULT 0",
         "proposals_mode": "TEXT NOT NULL DEFAULT ''",
+        "widget": "INTEGER NOT NULL DEFAULT 1",
     },
     # Jobs from before trees have 0 and finish in the project's checkout, where their work is.
     "jobs": {
@@ -346,6 +348,9 @@ class Project:
     # with nothing in it (Scheduler.lessons_path, worker_env).
     vacuum: bool = False
     proposals_mode: str = ""  # the mode its proposals jobs run in (proposals.start), "" for its default mode
+    # Every page of it loads golem's widget (widget.py), and golem's lint checks that before each push (lint.py).
+    # Off for a project with no pages (an API).
+    widget: bool = True
 
 
 @dataclass
@@ -644,7 +649,7 @@ class Store:
 
     def update_project(self, slug: str, **fields: str | int) -> Project:
         assert set(fields) <= {"name", "mode", "model", "effort", "tag", "proposals", "proposals_max", "proposals_off", "parallel_jobs", "vacuum",
-                               "proposals_mode"}, fields  # fmt: skip
+                               "proposals_mode", "widget"}, fields  # fmt: skip
         columns = ", ".join(f"{name} = ?" for name in fields)
         self.db.execute(f"UPDATE projects SET {columns} WHERE slug = ?", (*fields.values(), slug))
         return self.project(slug)
@@ -654,8 +659,8 @@ class Store:
         with self.db:
             self.db.execute("BEGIN")
             self.db.execute(
-                "INSERT INTO projects (slug, name, summary, mode, model, effort, paused, created_at, tag, proposals, proposals_max, proposals_off, parallel_jobs, vacuum, proposals_mode)"
-                " SELECT ?, name, summary, mode, model, effort, paused, created_at, tag, proposals, proposals_max, proposals_off, parallel_jobs, vacuum, proposals_mode"
+                "INSERT INTO projects (slug, name, summary, mode, model, effort, paused, created_at, tag, proposals, proposals_max, proposals_off, parallel_jobs, vacuum, proposals_mode, widget)"
+                " SELECT ?, name, summary, mode, model, effort, paused, created_at, tag, proposals, proposals_max, proposals_off, parallel_jobs, vacuum, proposals_mode, widget"
                 " FROM projects WHERE slug = ?",
                 (new, old),
             )
@@ -1378,4 +1383,5 @@ def _project(row: sqlite3.Row | dict) -> Project:
     data = {f.name: row[f.name] for f in fields(Project)}
     data["paused"] = bool(data["paused"])
     data["vacuum"] = bool(data["vacuum"])
+    data["widget"] = bool(data["widget"])
     return Project(**data)

@@ -17,7 +17,8 @@ another; its other outputs name theirs by block id.
       - end
 
 A block's id is its name (an agent's, a container's workflow…) unless it says `id:`; a name
-used twice gets -2, -3.
+used twice gets -2, -3. Nothing goes to a push but a lint's pass: golem's rules are checked
+before anything reaches a repo (lint.py).
 """
 
 from __future__ import annotations
@@ -91,6 +92,7 @@ def _load_all(folder: Path) -> dict[str, Builtin]:
         md = (folder / spec["md"]).read_text() if spec.get("md") else ""
         try:
             graph = build(spec["blocks"], md, spec["start"] == "sub", outputs)
+            linted(graph)
         except ValueError as e:
             raise ValueError(f"{key}.yml: {e}") from None
         names = {n["name"] for n in graph["nodes"] if n["type"] == "agent"}
@@ -136,6 +138,15 @@ def build(blocks: list, md: str, sub: bool, outputs: dict[str, list[str]]) -> di
     if bad := [e["to"] for e in edges if e["to"] not in known]:
         raise ValueError(f"wired to {bad[0]!r}, which isn't a block")
     return graph
+
+
+def linted(graph: dict) -> None:
+    """Nothing goes to a push but a lint's pass: golem's rules are checked before anything
+    reaches a repo (lint.py)."""
+    types = {n["id"]: n["type"] for n in graph["nodes"]}
+    for e in graph["edges"]:
+        if types[e["to"]] == "push" and (types[e["from"]], e["port"]) != ("lint", "pass"):
+            raise ValueError(f"{e['to']} comes only after a lint block's pass, and {e['from']}'s {e['port']} goes to it")
 
 
 def _block(item: str | dict, sections: dict[str, str]) -> tuple[dict, dict[str, str]]:

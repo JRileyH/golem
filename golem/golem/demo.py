@@ -167,7 +167,7 @@ SAID = {
     "mvp": "The quiz works: ten trees a round.", "build": "Built the whole thing in one pass.",
     "change": "Made the change, with tests.", "review": "Fixed a scoring bug on skip.", "docs": "Docs and lessons up to date.",
     "examine": "It's quiet because the first clip is normalised lower; I'd raise it.", "propose": "Looked at its features.",
-    "fix": "Fixed the failing test.", "setup": "Repo, checkout and issue ready.", "push": "Pushed.", "pr": "PR #1 is open.",
+    "fix": "Fixed the failing test.", "setup": "Repo, checkout and issue ready.", "lint": "Kept to golem's rules: 3 pages load golem's widget.", "push": "Pushed.", "pr": "PR #1 is open.",
     "checks": "CI passed.", "merge": "Merged.", "deploy": "Live.", "guide": "Wrote the design guide.", "apply": "Restyled it.",
     "options": "Three styles for the map pins.",
 }  # fmt: skip

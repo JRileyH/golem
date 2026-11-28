@@ -23,7 +23,7 @@ def run(coro):
 
 
 PASSED = {"tests": {"result": "passed", "command": "uv run pytest", "detail": "559 passed"}, "missing": [], "needs": []}
-STEPS = ["check it over", "set up", "adopt", "push", "PR", "CI", "merge", "deploy", "done"]
+STEPS = ["check it over", "set up", "adopt", "lint", "push", "PR", "CI", "merge", "deploy", "done"]
 
 
 async def adopt(golem: Golem, words: str = "", brief: dict = BRIEF, about: About = ABOUT, then: list | None = None, **more) -> str:
@@ -110,7 +110,7 @@ def test_a_repo_that_passes_everything_is_adopted_and_main_deployed(tmp_path):
         job = golem.store.jobs()[0]
         assert job.state == "done"
         assert states(golem, job.id) == [
-            ("check it over", "done"), ("set up", "done"), ("push", "skipped"), ("PR", "skipped"),
+            ("check it over", "done"), ("set up", "done"), ("lint", "done"), ("push", "skipped"), ("PR", "skipped"),
             ("CI", "skipped"), ("merge", "skipped"), ("deploy", "done"), ("done", "done"),
         ]  # fmt: skip
         main = golem.workspace.main["mimic"]

@@ -12,7 +12,7 @@ from golem import engine, triage, workflows
 from golem.store import Store
 
 REPO = Path(__file__).resolve().parents[2]
-SHIP = ["push", "pr", "checks", "merge", "deploy"]
+SHIP = ["lint", "push", "pr", "checks", "merge", "deploy"]
 
 
 def ship(at: str = "ship") -> list[str]:
@@ -108,13 +108,13 @@ def test_each_builtin_goes_its_usual_way_taking_its_turns(builtins, key):
 
 
 @pytest.mark.parametrize("key", sorted(HAPPY))
-def test_failures_go_to_a_fix_and_back_to_the_last_push(builtins, key):
-    """A fix, then the steps from the last push again; after four, a hint asked of the Architect."""
+def test_failures_go_to_a_fix_and_back_to_the_lint_before_the_last_push(builtins, key):
+    """A fix, then the steps from the last push again, golem's lint first; after four, a hint asked of the Architect."""
     snap = snapshot(builtins, key)
     nodes, edges = snap["nodes"], snap["edges"]
     path = engine.happy_path(snap)
     for i, nid in enumerate(path):
-        if nodes[nid]["type"] not in ("checks", "deploy"):
+        if nodes[nid]["type"] not in ("lint", "checks", "deploy"):
             continue
         at = edges[nid]["fail"]
         assert nodes[at]["type"] == "condition" and nodes[edges[at]["true"]]["type"] == "checkin"
@@ -123,7 +123,22 @@ def test_failures_go_to_a_fix_and_back_to_the_last_push(builtins, key):
         back = edges[at]["done"]
         while nodes[back]["type"] in engine.CONTROL:
             back = edges[back]["next"]
-        assert back == [n for n in path[: i + 1] if nodes[n]["type"] == "push"][-1]
+        assert back == [n for n in path[: i + 1] if nodes[n]["type"] == "lint"][-1]
+        assert edges[back]["pass"] == next(n for n in path[path.index(back) :] if nodes[n]["type"] == "push")
+
+
+def test_nothing_reaches_a_repo_without_golems_lint(builtins, tmp_path):
+    """Every push in every built-in comes straight from a lint's pass, and a workflow file that
+    pushes any other way isn't loaded."""
+    for wf in builtins.values():
+        types = {n["id"]: n["type"] for n in wf.graph["nodes"]}
+        into = [(types[e["from"]], e["port"]) for e in wf.graph["edges"] if types[e["to"]] == "push"]
+        assert set(into) <= {("lint", "pass")}, wf.key
+    folder = tmp_path / "workflows"
+    shutil.copytree(REPO / "workflows", folder)
+    (folder / "ship.yml").write_text((folder / "ship.yml").read_text().replace("  - {do: lint, fail: tired}\n", "").replace("next: lint", "next: push"))
+    with pytest.raises(ValueError, match="ship.yml: push comes only after a lint block's pass, and input's next goes to it"):
+        workflows.load_all(folder)
 
 
 @pytest.mark.parametrize("key", sorted(HAPPY))

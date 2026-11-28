@@ -140,6 +140,7 @@ def settings_html(project: Project, tags: list[str], modes: list[tuple[str, str]
         + (f"<div class=row-form><span>Default mode</span>{mode}</div>" if mode else "")
         + f"<div class=row-form>{_pause(project, back)}</div></section>"
         + changes_card(project, back)
+        + widget_card(project, back)
         + "<section class='card settings'><h2>Tag</h2><p class=sub>What sort of project it is, on the projects page. "
         "<a href=/settings#tags>The tags</a></p><div class=row-form>"
         + select_form("tag", project.tag, tuple(tags), "none", action="setting", slug=slug, back=back)
@@ -159,6 +160,21 @@ def changes_card(project: Project, back: str) -> str:
         f"<form method=post action=/act class=row-form>{_hidden(action='setting', slug=project.slug, name='parallel_jobs', back=back)}"
         f"<label for=changes-at-once>At once</label><select id=changes-at-once name=value onchange='this.form.submit()'>{options}</select>"
         "</form></section>"
+    )
+
+
+def widget_card(project: Project, back: str) -> str:
+    """Whether its pages load golem's widget, which golem's lint checks before every push (lint.py)."""
+    on = project.widget
+    toggle = (
+        f"<form method=post action=/act class=inline>{_hidden(action='setting', slug=project.slug, name='widget', value='off' if on else 'on', back=back)}"
+        f"<button>{'Widget: on' if on else 'Widget: off'}</button></form>"
+    )
+    return (
+        "<section class='card settings' id=widget><h2>golem's widget</h2><p class=sub>Every page of it loads golem's widget, "
+        "the panel where you see a trial's previews on the site itself and pick one. Workers are told to keep it on every "
+        "page, and golem's lint checks that it is, in code, before every push: a page without it gets a fix before it ships. "
+        f"Turn it off for a project with no pages, like an API.</p><div class=row-form>{toggle}</div></section>"
     )
 
 

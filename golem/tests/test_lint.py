@@ -1,0 +1,167 @@
+"""golem's lint (lint.py): the Architect's decisions about golem's apps, checked by code before every push."""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+from conftest import Golem
+from test_flow import by_label, run, verdict
+
+from golem import lint, plan
+from golem.store import INTERNAL, Project
+
+GOLEM = "https://golem.unlaunched.dev"
+TAG = f'<script src="{GOLEM}/widget.js" defer></script>'
+
+
+def project(widget: bool = True, slug: str = "trees") -> Project:
+    return Project(slug, "Trees", "Tree flashcards.", "", "", "", False, "2026-11-28T00:00:00+00:00", widget=widget)
+
+
+def write(root: Path, files: dict[str, str]) -> Path:
+    for name, text in files.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text)
+    return root
+
+
+def check(root: Path, files: dict[str, str]) -> lint.Found:
+    write(root, files)
+    [result] = lint.run(root, project(), GOLEM)
+    return result.found
+
+
+def page(body: str = "<h1>Trees</h1>", tag: str = TAG) -> str:
+    return f"<!doctype html>\n<html lang=en>\n<head><title>Trees</title></head>\n<body>\n{body}\n{tag}\n</body>\n</html>\n"
+
+
+def test_every_page_loads_the_widget_however_the_app_makes_its_pages(tmp_path):
+    found = check(tmp_path, {
+        "index.html": page(),
+        "templates/base.html": page("{% block content %}{% endblock %}"),  # a server's layout
+        "templates/quiz.html": "{% extends 'base.html' %}{% block content %}<p>Quiz</p>{% endblock %}",  # starts no page
+        "app/layout.tsx": f"export default function Root({{children}}) {{\n  return <html lang='en'><body>{{children}}"
+                          f"<script src='{GOLEM}/widget.js' defer /></body></html>\n}}\n",  # JSX
+        "src/app.html": f"<!DOCTYPE html>\n<html>\n<head>%sveltekit.head%</head>\n<body>%sveltekit.body%\n{TAG}</body></html>",
+        "server.py": f'PAGE = """<!doctype html><html><body>{{}}<script src={{"{GOLEM}/widget.js"}} defer></script></body></html>"""',
+        "src/main.js": "document.querySelector('#app').innerHTML = '<p>no page starts here</p>'",
+    })  # fmt: skip
+    assert found.problems == [] and found.checked == "5 pages load golem's widget"
+
+
+def test_a_page_without_it_or_with_it_elsewhere_breaks_the_rule(tmp_path):
+    found = check(tmp_path, {
+        "index.html": page(),
+        "404.html": page("<h1>Not found</h1>", tag=""),
+        "about.html": page(tag=f"<!-- {TAG} -->"),  # a comment loads nothing
+        "copied.html": page(tag='<script src="/static/widget.js" defer></script>'),  # not golem's own address
+        "app/layout.tsx": "export default () => <html><body><Widget /></body></html>",  # an include doesn't count
+    })  # fmt: skip
+    assert found.problems == [
+        "404.html (its page starts on line 1)",
+        "about.html (its page starts on line 1)",
+        "app/layout.tsx (its page starts on line 1)",
+        "copied.html (its page starts on line 1)",
+    ]
+
+
+def test_tests_docs_others_code_and_what_git_ignores_are_not_the_apps_pages(tmp_path):
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    found = check(tmp_path, {
+        ".gitignore": "dist/\nnode_modules/\ngenerated/\n",
+        "index.html": page(),
+        "dist/index.html": page(tag=""),  # built: never pushed
+        "generated/report.html": page(tag=""),  # whatever else git ignores
+        "node_modules/x/index.html": page(tag=""),
+        "tests/fixtures/page.html": page(tag=""),
+        "src/app.test.tsx": "render(<html><body/></html>)",
+        "docs/design/rounds/job-3/round-1/a/index.html": page(tag=""),  # a design round's mockup, never served
+        "static/vendor/lib.min.js": "x='<html>'",
+        "README.md": "```html\n<!doctype html>\n```",
+    })  # fmt: skip
+    assert found.problems == [] and found.checked == "1 page loads golem's widget"
+
+
+def test_a_project_with_the_widget_off_or_golems_own_has_no_rules(tmp_path):
+    write(tmp_path, {"index.html": page(tag="")})
+    assert lint.run(tmp_path, project(widget=False), GOLEM) == []
+    assert lint.run(tmp_path, project(slug=INTERNAL), GOLEM) == []
+    [result] = lint.run(tmp_path, project(), GOLEM)
+    assert not result.ok and lint.summary([result]) == "1 page doesn't load golem's widget"
+
+
+def test_the_fix_step_is_told_the_rule_why_and_every_file_that_breaks_it(tmp_path):
+    write(tmp_path, {f"p{n:02}.html": page(tag="") for n in range(33)})
+    results = lint.run(tmp_path, project(), GOLEM)
+    told = lint.problem(results, tmp_path, GOLEM)
+    assert lint.summary(results) == "33 pages don't load golem's widget"
+    assert "## golem's widget on every page" in told and f"    {TAG}\n" in told and "a page they can't review there" in told
+    assert "- p00.html (its page starts on line 1)" in told and "- p29.html" in told and "p30.html" not in told
+    assert told.endswith("- …and 3 more")
+
+
+# --- the lint block, in front of every push -------------------------------------------------
+
+
+def writes(files: dict[str, str]):
+    """An agent step that writes these files in its checkout."""
+
+    def step(call):
+        write(Path(call.cwd), files)
+        return verdict("done", "Wrote the pages.")
+
+    return step
+
+
+def test_a_page_without_the_widget_is_fixed_before_it_is_pushed(golem: Golem):
+    async def go():
+        golem.store.add_project("trees", "Trees", "Tree flashcards.")
+        job = golem.store.add_job("trees", "change", "add an about page", "feature")
+        golem.harness.script = by_label({
+            "change": [writes({"index.html": page(), "about.html": page("<h1>About</h1>", tag="")})],
+            "fix": [writes({"about.html": page("<h1>About</h1>")})],
+        })  # fmt: skip
+        await golem.finish()
+        assert golem.store.job(job.id).state == "done"
+        assert golem.labels(job.id) == ["set up", "change", "review", "docs", "lint", "fix", "lint", "push", "PR", "CI", "merge", "deploy", "done"]
+        steps = [s for s in golem.store.steps(job.id) if s.kind == "lint"]
+        assert [(s.state, s.summary) for s in steps] == [
+            ("failed", "1 page doesn't load golem's widget"), ("done", "Kept to golem's rules: 2 pages load golem's widget."),
+        ]  # fmt: skip
+        fix = next(c for c in golem.harness.calls if c.label == "fix")
+        assert "- about.html (its page starts on line 1)" in fix.prompt and TAG in fix.prompt
+        assert "✗ lint: 1 page doesn't load golem's widget. Fixing it." in golem.chat.texts("trees")
+        assert [x for x in golem.workspace.actions if x.startswith("push")] == [f"push golem/job-{job.id}"]  # pushed once, fixed
+
+    run(go())
+
+
+def test_with_the_widget_off_the_lint_has_nothing_to_check(golem: Golem):
+    async def go():
+        golem.store.add_project("trees", "Trees", "Tree flashcards.")
+        golem.store.update_project("trees", widget=0)
+        job = golem.store.add_job("trees", "change", "add an endpoint", "feature")
+        golem.harness.script = by_label({"change": [writes({"api.html": page(tag="")})]})
+        await golem.finish()
+        lint_step = next(s for s in golem.store.steps(job.id) if s.kind == "lint")
+        assert (lint_step.state, lint_step.summary) == ("skipped", "No rules to check: golem's widget is off for this project.")
+        assert plan.label(lint_step) == "lint" and golem.store.job(job.id).state == "done"
+
+    run(go())
+
+
+def test_the_widget_is_a_projects_setting_on_its_settings_page(golem: Golem):
+    from starlette.testclient import TestClient
+
+    from golem.web import create_app
+
+    app = TestClient(create_app(golem.settings, golem.store, golem.scheduler, golem.bot), base_url="https://golem.unlaunched.dev")
+    golem.store.add_project("trees", "Trees", "Tree flashcards.")
+    app.post("/login", data={"password": "pw", "back": "/"})
+    html = app.get("/p/trees/settings").text
+    assert "<h2>golem's widget</h2>" in html and "<button>Widget: on</button>" in html and golem.store.project("trees").widget
+    r = app.post("/act", data={"action": "setting", "slug": "trees", "name": "widget", "value": "off", "back": "/p/trees/settings"})
+    assert "Trees: golem&#x27;s widget is off, and golem&#x27;s lint doesn&#x27;t look for it." in r.text
+    assert "<button>Widget: off</button>" in r.text and not golem.store.project("trees").widget
+    assert not golem.store.move_project("trees", "tree-cards").widget  # it goes with the project

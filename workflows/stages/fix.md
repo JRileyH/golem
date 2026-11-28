@@ -11,6 +11,9 @@ $problem
 3. If the deployer rejected `deploy/compose.yml`, its rules are in
    skills/deploy.md. If the site didn't answer after deploying, the logs above
    (or `golem-deploy logs`) say why.
+4. If golem's lint failed, the rule it checks and every file that breaks it are
+   above: keep to the rule in each one. The lint is code, so the files are the
+   whole story: it passes once they keep to it.
 
 ## fixes.gaps
 

@@ -52,6 +52,11 @@ the usual way on.
   `nothing`); Look's `propose` makes proposals.
 - **Test** (`do: test`) runs the project's `bin/test`: `pass` on exit 0, else `fail`
   with what it printed.
+- **Lint** (`do: lint`) checks the job's checkout against golem's rules, in code
+  (`golem/golem/lint.py`): `pass`, or `fail` with each rule broken, why it's a rule and
+  every file that breaks it. Nothing goes to a push but a lint's `pass`: golem won't load
+  a workflow file that pushes any other way, so every change is checked before it reaches
+  a repo. Ship starts with one, and its fix loop goes back to it.
 - **Ask the Architect** (`checkin`): posts a message and waits; their reply goes to
   `reply_to` (or the next agent). With several outputs, a cheap call reads which the
   Architect means.
@@ -60,8 +65,8 @@ the usual way on.
 - **Counter** and **Condition**: a count kept for the job (each container's its own),
   and true or false from counts or a block's visits. Ship's fix loop is the one that
   uses them.
-- **Golem's own** (a bare name, or `do:`): setup, vet, refresh, push, pr, checks, merge,
-  deploy, answer, proposals. `checks` and `deploy` pass or fail (the failure goes on
+- **Golem's own** (a bare name, or `do:`): setup, vet, refresh, lint, push, pr, checks, merge,
+  deploy, answer, proposals. `lint`, `checks` and `deploy` pass or fail (the failure goes on
   to the next agent). A trial's arm also gets a `pick` before End, where it waits for
   the Architect's pick (`golem/golem/trials.py`); only golem puts one in, never a workflow file.
 - **Container** (`use:`): a whole sub-workflow as one block, its outputs the

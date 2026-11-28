@@ -17,7 +17,7 @@ from golem.workspace import CI
 
 TREES = {"name": "Tree Cards", "slug": "tree-cards", "summary": "A flashcard game for northeastern US trees.", "title": "Tree Flashcard Game"}
 URL = "https://tree-cards.unlaunched.dev/"
-CHECKIN = ["set up", "spec", "scaffold", "push", "PR", "CI", "merge", "deploy", "mvp", "push", "PR", "CI", "merge", "deploy"]
+CHECKIN = ["set up", "spec", "scaffold", "lint", "push", "PR", "CI", "merge", "deploy", "mvp", "lint", "push", "PR", "CI", "merge", "deploy"]
 
 
 def run(coro):
@@ -158,7 +158,7 @@ def test_standard_steps_walk_to_the_mvp_checkin_and_on_to_a_deployed_done(golem)
         job = golem.store.job(job.id)
         assert job.state == "done"
         steps = golem.store.steps(job.id)
-        assert [s.state for s in steps] == ["done"] * 33
+        assert [s.state for s in steps] == ["done"] * 37
         assert [plan.label(s) for s in steps[-2:]] == ["deploy", "done"]
         assert len(golem.deployer.deploys) == 4  # the skeleton, the MVP, its new look, and the rest
         assert golem.workspace.bodies[-1].startswith("Closes #1")
@@ -265,14 +265,14 @@ def test_failed_ci_gets_a_fix_step_and_the_delivery_again(golem):
         failed = [s for s in golem.store.steps(job.id) if s.state == "failed"]
         assert [(plan.label(s), s.links) for s in failed] == [("CI", {"ci": failure.url})]
         upcoming = [plan.label(s) for s in plan.planned(golem.settings, golem.store, golem.store.job(job.id)) if s.state == "pending"]
-        assert upcoming[:6] == ["fix", "push", "PR", "CI", "merge", "deploy"]
+        assert upcoming[:7] == ["fix", "lint", "push", "PR", "CI", "merge", "deploy"]
 
         golem.harness.script = [verdict("done", "The tests expected the old deck size.")]
         await golem.step()
         fix = golem.harness.calls[-1]
         assert "# Your step: fix" in fix.prompt and "npm test: 2 failing" in fix.prompt
         await golem.until("mvp")
-        assert golem.labels(job.id)[3:] == ["push", "PR", "CI", "fix", "push", "PR", "CI", "merge", "deploy"]
+        assert golem.labels(job.id)[3:] == ["lint", "push", "PR", "CI", "fix", "lint", "push", "PR", "CI", "merge", "deploy"]
         assert len(golem.workspace.bodies) == 1  # the same PR, fixed
 
     run(go())
@@ -286,7 +286,7 @@ def test_a_refused_deploy_is_fixed_and_merged_again(golem):
         await golem.step()
         job = golem.store.jobs()[0]
         upcoming = [plan.label(s) for s in plan.planned(golem.settings, golem.store, golem.store.job(job.id)) if s.state == "pending"]
-        assert upcoming[:7] == ["fix", "push", "PR", "CI", "merge", "deploy", "mvp"]
+        assert upcoming[:8] == ["fix", "lint", "push", "PR", "CI", "merge", "deploy", "mvp"]
         golem.harness.script = [verdict("done")]
         await golem.step()
         assert "ports: not allowed" in golem.harness.calls[-1].prompt
@@ -363,8 +363,8 @@ def test_nothing_to_merge_still_ends_deployed(golem):
         golem.workspace.has_work = False
         await golem.until("mvp")
         job = golem.store.jobs()[0]
-        states = [(plan.label(s), s.state) for s in golem.store.steps(job.id)][3:8]
-        assert states == [("push", "skipped"), ("PR", "skipped"), ("CI", "skipped"), ("merge", "skipped"), ("deploy", "done")]
+        states = [(plan.label(s), s.state) for s in golem.store.steps(job.id)][3:9]
+        assert states == [("lint", "done"), ("push", "skipped"), ("PR", "skipped"), ("CI", "skipped"), ("merge", "skipped"), ("deploy", "done")]
         assert len(golem.deployer.deploys) == 1
 
     run(go())
@@ -388,7 +388,7 @@ def test_a_message_in_an_idle_project_room_is_a_change_request(golem):
         await golem.step()
         assert golem.chat.texts(room)[-1] == "Working on it: i dont like how the score works, count streaks instead"
         await golem.finish()
-        assert golem.labels(job.id) == ["set up", "change", "review", "docs", "push", "PR", "CI", "merge", "deploy", "done"]
+        assert golem.labels(job.id) == ["set up", "change", "review", "docs", "lint", "push", "PR", "CI", "merge", "deploy", "done"]
         assert "✓ change: Scores count streaks.\nNext: review." in golem.chat.texts(room)
         assert golem.chat.texts(room)[-1] == f"Done: Scores now count streaks.\n{URL}"
         assert golem.workspace.issues[-1] == ("tree-cards", "i dont like how the score works, count streaks instead")
@@ -570,7 +570,7 @@ def test_asking_to_see_options_shows_them_then_builds_the_pick(golem):
         assert f"- your pick: {said}" in prompt and "> b but bigger eyes" in prompt and "Build what the Architect picked" in prompt
         await golem.finish()
         assert golem.labels(job.id) == [
-            "set up", "options", "your pick", "change", "review", "docs", "push", "PR", "CI", "merge", "deploy", "done"
+            "set up", "options", "your pick", "change", "review", "docs", "lint", "push", "PR", "CI", "merge", "deploy", "done"
         ]  # fmt: skip
 
     run(go())
@@ -710,7 +710,7 @@ def test_a_design_pass_shows_its_doc_and_builds_the_pick(golem):
         assert "- your pick: You picked A (Field guide)." in guide.prompt and "> a, 1 oxanium, leaf icon" in guide.prompt
         await golem.finish()
         assert golem.labels(job.id) == [
-            "set up", "design", "your pick", "guide", "apply", "review", "docs", "push", "PR", "CI", "merge", "deploy", "done",
+            "set up", "design", "your pick", "guide", "apply", "review", "docs", "lint", "push", "PR", "CI", "merge", "deploy", "done",
         ]  # fmt: skip
 
     run(go())
@@ -1440,7 +1440,7 @@ def test_a_running_step_passes_on_progress_and_says_what_it_is_on(golem, monkeyp
         texts = golem.chat.texts(room)
         assert "▸ The spec is drafted; checking it against the idea." in texts
         still = [t for t in texts if t.startswith("Still on")]
-        assert still[0] == 'Still on spec (step 2/33), 0s in. Last said: "Reading the brief." Now running Bash npm test.'
+        assert still[0] == 'Still on spec (step 2/37), 0s in. Last said: "Reading the brief." Now running Bash npm test.'
         assert texts[-1].startswith("✓ spec: Spec written.")
 
     run(go())
@@ -1570,7 +1570,7 @@ def test_a_job_in_a_mode_runs_on_its_harness_and_models_and_keeps_it(golem, care
         assert plan.vars_of(job)["free_model"] == "opencode/fake-free"  # …kept for the whole job
         assert plan.snapshot(job)["mode"]["key"] == careful and plan.snapshot(job)["mode"]["harness"] == "opencode"
         assert golem.store.runs()[0]["model"] == "opencode/fake-free"
-        assert len(plan.planned(golem.settings, golem.store, job)) == 33
+        assert len(plan.planned(golem.settings, golem.store, job)) == 37
 
     run(go())
 
@@ -2118,7 +2118,7 @@ def test_two_changes_overlap_take_turns_building_and_ship_together(golem):
         # B gets to shipping first and waits for A, still reviewing, so they go out together.
         await soon(lambda: turns.waiting_for(golem.store, golem.store.job(b.id)) == f"waiting for job {a.id} so they ship together")
         await asyncio.sleep(0.05)
-        assert golem.deployer.deploys == [] and plan.label(current(golem, b.id)) == "push"
+        assert golem.deployer.deploys == [] and plan.label(current(golem, b.id)) == "lint"
         gate.let_go(a.id, "review")
         await soon(lambda: golem.store.job(a.id).state == golem.store.job(b.id).state == "done")
         actions = [x for x in golem.workspace.actions if x.startswith(("push", "open PR", "merge", "back to main"))]
@@ -2224,9 +2224,9 @@ def test_changes_ready_to_ship_go_out_together_in_one_pr_ci_run_and_deploy(golem
         deploy = next(s for s in golem.store.steps(a.id) if s.kind == "deploy")
         assert deploy.summary.endswith(f"is live, with jobs {b.id} and {c.id}.")
         theirs = ship_steps(golem, b.id)
-        assert [(label, state) for label, state, _ in theirs] == [("push", "done"), ("PR", "done"), ("CI", "done"), ("merge", "done"), ("deploy", "done")]
-        assert theirs[1][2] == f"With job {a.id}: PR #1 is open, with jobs {b.id} and {c.id}."
-        assert theirs[4][2] == f"With job {a.id}: {deploy.summary}"
+        assert [(label, state) for label, state, _ in theirs] == [("lint", "done"), ("push", "done"), ("PR", "done"), ("CI", "done"), ("merge", "done"), ("deploy", "done")]
+        assert theirs[2][2] == f"With job {a.id}: PR #1 is open, with jobs {b.id} and {c.id}."
+        assert theirs[5][2] == f"With job {a.id}: {deploy.summary}"
         assert set(next(s for s in golem.store.steps(b.id) if s.kind == "deploy").links) >= {"pr", "site", "commit"}
         [shipment] = golem.store.shipments_of(c.id)
         assert (shipment.carrier, list(shipment.jobs), shipment.state) == (a.id, [a.id, b.id, c.id], "shipped")
@@ -2276,8 +2276,8 @@ def test_changes_shipping_together_that_conflict_are_merged_by_one_resolve(golem
         golem.workspace.merges = [(2, ["src/app.js", "README.md"])]  # B's branch into A's, the first time
         await golem.finish()
         assert golem.store.job(a.id).state == golem.store.job(b.id).state == "done"
-        assert [(plan.label(s), s.state) for s in plan.shown(golem.store.steps(a.id)) if s.turn == "ship"][:4] == [
-            ("catch up with main", "failed"), ("resolve", "done"), ("catch up with main", "done"), ("push", "done"),
+        assert [(plan.label(s), s.state) for s in plan.shown(golem.store.steps(a.id)) if s.turn == "ship"][:5] == [
+            ("catch up with main", "failed"), ("resolve", "done"), ("catch up with main", "done"), ("lint", "done"), ("push", "done"),
         ]  # fmt: skip
         resolve = next(c for c in golem.harness.calls if c.label == "resolve")
         assert f"Job {b.id} (“Change 2”) is ready to ship too, so it ships with this job" in resolve.prompt
@@ -2341,9 +2341,9 @@ def test_a_change_catches_up_with_main_before_it_builds_and_ships_and_merges_con
         golem.workspace.syncs = [(0, []), (2, ["src/app.js", "README.md"]), (2, [])]  # building, shipping, after the merge
         await golem.finish()
         assert golem.store.job(job.id).state == "done"
-        assert [(plan.label(s), s.state) for s in golem.store.steps(job.id)][:9] == [
+        assert [(plan.label(s), s.state) for s in golem.store.steps(job.id)][:10] == [
             ("set up", "done"), ("catch up with main", "skipped"), ("change", "done"), ("review", "done"), ("docs", "done"),
-            ("catch up with main", "failed"), ("resolve", "done"), ("catch up with main", "done"), ("push", "done"),
+            ("catch up with main", "failed"), ("resolve", "done"), ("catch up with main", "done"), ("lint", "done"), ("push", "done"),
         ]  # fmt: skip
         resolve = next(c for c in golem.harness.calls if c.label == "resolve")
         assert "Other work on this project shipped while this job was under way" in resolve.prompt

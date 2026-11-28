@@ -625,11 +625,11 @@ def test_changes_ready_to_ship_say_who_they_wait_for_and_who_ships_them(golem, p
     a = golem.store.add_job("trees", "change", "bigger cards", "feature", title="Bigger Cards")
     b = golem.store.add_job("trees", "change", "a round timer", "feature", title="Round Timer")
     start(golem, a, "review")
-    start(golem, b, "push")  # its work's done: it waits for A's, so they ship together
+    start(golem, b, "lint")  # its work's done: it waits for A's, so they ship together
     home = page.get("/").text
     assert f"Waiting for job {a.id} so they ship together." in home and "Write the docs:" not in home  # not still writing them
 
-    start(golem, a, "push")
+    start(golem, a, "lint")
     shipments.form(golem.store, golem.store.job(a.id), plan.current(golem.store.steps(a.id)).id)
     home = page.get("/").text
     assert f"Shipping with job {a.id}." in home

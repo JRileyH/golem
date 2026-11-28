@@ -36,6 +36,8 @@ TAB_OF = {"now": "now", "settings": "settings", "insights": "settings", "reports
 # What golem's own steps do, for their sheets.
 DOES = {
     "setup": "Makes sure the repo, the checkout and the job's issue exist.",
+    "lint": "Checks the job's checkout against golem's rules, in code: every page loads golem's widget (if the project's "
+    "setting says so). Always right before a push. If a rule's broken, a fix step goes in and the lint runs again.",
     "push": "Commits anything left and pushes the job's branch to GitHub.",
     "pr": "Opens a pull request for the work since the last merge.",
     "checks": "Waits for CI to pass on the pull request. If it fails, a fix step goes in and the shipping steps run again.",
@@ -820,7 +822,7 @@ def _doing(lane: LaneData, s: Step, now: datetime) -> str:
         about = f" (usually {span(timedelta(seconds=usual))})" if plan.label(s) in lane.known else ""
         return f"{s.name}, {span(so_far)} in{about}"
     return {"checks": "waiting for CI", "deploy": "deploying", "merge": "merging", "pr": "opening a PR",
-            "push": "pushing", "setup": "setting up",
+            "lint": "checking golem's rules", "push": "pushing", "setup": "setting up",
             "checkin": "waiting for you to try it", "choose": "waiting for your pick",
             "pick": "waiting for your pick of its trial's arms"}.get(s.kind, plan.label(s))  # fmt: skip
 

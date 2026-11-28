@@ -32,6 +32,7 @@ LABELS = {
     "vet": "check it over",
     "sync": "catch up with main",
     "test": "test",
+    "lint": "lint",
 }
 TITLE_CHARS = 60  # a job's title (title)
 # Golem's steps that wait for the Architect's reply: the time they take is the Architect's, not the work's.
@@ -46,7 +47,7 @@ CLASSES = {
     "guide": "build", "apply": "build",
     "review": "finish", "second-pass": "finish", "docs": "finish", "alert": "finish", "test": "finish",
     "checkin": "wait", "choose": "wait", "pick": "wait",
-    "push": "ship", "pr": "ship", "checks": "ship", "merge": "ship", "deploy": "ship",
+    "lint": "ship", "push": "ship", "pr": "ship", "checks": "ship", "merge": "ship", "deploy": "ship",
     "refresh": "look", "examine": "look", "answer": "look", "propose": "look", "proposals": "look", "triage": "look",
 }  # fmt: skip
 # Steps golem puts in where they're needed: each is part of the section it's in (the class of the
@@ -346,7 +347,7 @@ def upcoming(steps: list[Step], after: Step) -> str:
     for s in ahead:
         if s.kind == "agent":
             return ", ".join(names + [f"then {s.name}"]) if names else s.name
-        if s.kind not in ("push", "sync"):
+        if s.kind not in ("lint", "push", "sync"):
             names.append(label(s))
     return ", ".join(names) or "nothing"
 

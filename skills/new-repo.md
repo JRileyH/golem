@@ -51,6 +51,10 @@ with no exceptions:
   its address. It changes with golem, and the apps pick that up by loading it.
 - **A Content-Security-Policy,** if the app sets one, allows golem's origin (the
   script's) in `script-src` and `frame-src`.
+- **Checked:** golem's lint checks it in code before every push. Each file that
+  starts an HTML page (`<!doctype html>` or `<html>`) outside tests and `docs/`
+  must have that exact tag in the file itself, not in a comment or an include. A
+  file without it fails the push until it's fixed.
 
 It shows the Architect a small golem panel where they're signed in to golem, and
 does nothing for anyone else. It's how they view and pick a trial's previews on the

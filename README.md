@@ -152,7 +152,8 @@ phone.
   arms, as `just compare` writes. One trial at a time on a project, and only
   for changes.
 - **golem on your apps:** every golem app loads golem's widget (a script tag,
-  `skills/new-repo.md`; older apps need a change to add it). Where you're signed
+  `skills/new-repo.md`; an older app gets it with its next change, when golem's
+  lint finds it missing). Where you're signed
   in to golem it shows a small panel on the site, which you can drag anywhere or
   tuck into a tab on the side; for everyone else it does nothing. Its Trials tab
   switches what the site shows you between the live site and each arm's preview,
@@ -160,6 +161,15 @@ phone.
   device. The panel is golem's own page, framed: your sign-in stays with golem,
   the app's code can't read it or press its buttons, and only golem's apps may
   frame it (no other golem page can be framed at all).
+- **golem's lint:** some decisions hold for every golem app, so golem checks
+  them itself, in code, instead of trusting every worker and review to
+  remember. Right before every push, the lint step checks the job's files
+  against golem's rules; a rule broken gets a fix step and a re-check, like
+  failed CI. The first rule: every page loads golem's widget (each file that
+  starts an HTML page, outside tests and `docs/`). A project's settings turn its
+  widget, and so that rule, off, for an API with no pages. The rules live in
+  golem (`golem/golem/lint.py`), not in the app's repo, so no worker can change
+  them.
 - **Adopting a repo golem didn't make:** on the New project page, "Adopt a repo
   golem didn't make": the repo, what it is (or its README says), and its name
   and tag. Golem checks it over first: its CI, build workflow,

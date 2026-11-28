@@ -45,7 +45,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from . import about, adopt, engine, glance, modes, options, plan, proposals, reports, shipments, stages, teardown, trials, triage, turns
+from . import about, adopt, engine, glance, lint, modes, options, plan, proposals, reports, shipments, stages, teardown, trials, triage, turns
 from .workflows import Library, parts_for
 from .cards import Cards
 from .config import Settings
@@ -101,7 +101,7 @@ WORKER_ENV_DENY = frozenset({"DEPLOYER_ADMIN_SECRET", "GOLEM_WEB_PASSWORD"})
 # failures are always posted.
 ANNOUNCED = {"pr", "deploy", "choose"}
 # Steps that work in the job's tree (made by setup, vet or refresh, the first step).
-USES_TREE = ("agent", "test", "push", "merge", "deploy", "alert", "sync")
+USES_TREE = ("agent", "test", "lint", "push", "merge", "deploy", "alert", "sync")
 TREE_STEPS = ("setup", "vet", "agent", "test", "sync", "push", "merge")  # steps after which the branch's commit is kept
 
 
@@ -1192,6 +1192,17 @@ class Scheduler:
         if not done:
             return Outcome("skipped", "Up to date with main" + (f", and has {shipments.names(riders)} in already." if riders else "."))
         return Outcome("done", f"Caught up: {' and '.join(done)}." if gathered else f"Caught up with main: merged in {merged} new commit(s).")
+
+    async def do_lint(self, job: Job, project: Project, step: Step) -> Outcome:
+        """golem's rules, checked by code on the job's checkout before its push (lint.py). A rule
+        broken fails it, and what's wrong, file by file, goes to the fix step after it."""
+        if not lint.applying(project):
+            return Outcome("skipped", "No rules to check: golem's widget is off for this project.", port="pass")
+        root, golem = self.checkout(project, job), self.settings.url("golem")
+        results = await asyncio.to_thread(lint.run, root, project, golem)
+        if all(r.ok for r in results):
+            return Outcome("done", lint.summary(results), port="pass")
+        return self.carrying(job, Outcome("failed", lint.summary(results), problem=lint.problem(results, root, golem), port="fail"))
 
     async def do_push(self, job: Job, project: Project, step: Step) -> Outcome:
         branch, tree = self.branch(job), self.tree(job)
