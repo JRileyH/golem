@@ -11,14 +11,18 @@ both remembered on that site. The panel's inside is golem's own page, /widget/<t
   or press its buttons. Only golem's apps' addresses may frame it (`frame-ancestors`); signed out,
   it tells the script to go, and clears the cookie.
 - It acts only on the Architect's clicks inside it, through the same actions golem's pages take
-  (/act). The script and the panel speak by postMessage, each checking the other's origin, and
-  the panel only ever tells the script to resize it, reload the page or go: what the app's page
-  could say to golem is nothing. (When the panel takes the page's word for something, such as an
-  element the Architect highlights, it will only ever show it, for them to send or not.)
-- It has tabs, so it can do more without taking more room: Staged, to see each staged change's
-  preview at the site's own address and promote or drop it (staged.py), and Trials, to see a
-  trial's arms the same way and pick one (trials.py). Both switch what the site shows by the
-  project's cookie, so one preview shows at a time.
+  (/act). The script and the panel speak by postMessage, each checking the other's origin. The
+  panel only ever tells the script to resize it, reload the page, go, start or stop pointing, or
+  outline an element it pointed at: it hands the app's page nothing of golem's. The script tells
+  the panel only about the page (its address, title and window) and the elements the Architect
+  picks on it, and the panel only shows those, for them to send with a request or not: nothing
+  the page says reaches golem without their click.
+- It has tabs, so it can do more without taking more room: Ask, to ask for a change to what's on
+  the page, pointing at the elements it's about (pointing.py: the job's agents get the page and
+  each element, its selector, text, attributes, look and HTML); Staged, to see each staged
+  change's preview at the site's own address and promote or drop it (staged.py); and Trials, to
+  see a trial's arms the same way and pick one (trials.py). Staged and Trials switch what the
+  site shows by the project's cookie, so one preview shows at a time.
 """
 
 from __future__ import annotations
@@ -33,7 +37,7 @@ from .store import ACTIVE, Job, Project, Trial
 from .trials import Side
 
 COOKIE = "golem-widget"  # on a browser where the Architect is signed in to golem: the apps load the panel
-TABS = (("staged", "Staged"), ("trials", "Trials"))  # (key, name): what the panel can do, a tab each
+TABS = (("ask", "Ask"), ("staged", "Staged"), ("trials", "Trials"))  # (key, name): what the panel can do, a tab each
 SHOWN = ("ready", "promoting")  # a staged change whose preview is up to look at
 
 
@@ -55,13 +59,27 @@ def frame_ancestors(base_domain: str, secure: bool) -> str:
     return f"frame-ancestors https://*.{base_domain}" if secure else "frame-ancestors http://*.localhost:*"
 
 
+def showing(viewing: str, staged_jobs: list[Job], arms: list[Job]) -> str:
+    """What the site shows a browser whose cookie says `viewing`, as a job's agents read it
+    (pointing.Pointed.showing): "" for the live site, or a preview that's gone."""
+    for job in staged_jobs:
+        if viewing and staged.variant(job) == viewing:
+            return f"the preview of staged change #{job.id} ({plan.title(job)}), which isn't live yet"
+    for job in arms:
+        if viewing and trials.variant(job) == viewing:
+            return f"arm {trials.arm_name(job)} of trial {job.trial} ({plan.title(job)}), which isn't live"
+    return ""
+
+
 def page(parent: str, cookie_domain: str, secure: bool, project: Project | None, signed_in: bool,
-         trial: Trial | None, sides: list[Side], viewing: str, flash: str, site: str, items: list[Item] = ()) -> str:  # fmt: skip
+         trial: Trial | None, sides: list[Side], viewing: str, flash: str, site: str, items: list[Item] = (),
+         asked: int = 0) -> str:  # fmt: skip
     """The panel's inside. `parent`: the origin of the site it's on, the only one it speaks to;
     `viewing`: the variant that site's cookie says this browser sees ("" for the live site);
-    `items`: the project's staged changes."""
+    `items`: the project's staged changes; `asked`: the job a request from the Ask tab just started."""
     config = {"parent": parent, "domain": cookie_domain, "secure": secure, "signedIn": signed_in,
-              "cookie": trials.cookie(project.slug) if project else "", "stale": False, "acted": bool(flash)}  # fmt: skip
+              "cookie": trials.cookie(project.slug) if project else "", "stale": False, "acted": bool(flash),
+              "asked": bool(asked), "draft": f"golem-ask-{site}"}  # fmt: skip
     if not signed_in:
         body = ""
     elif project is None:
@@ -71,15 +89,17 @@ def page(parent: str, cookie_domain: str, secure: bool, project: Project | None,
         shown = {staged.variant(i.job) for i in items if i.where in SHOWN}
         config["stale"] = bool(viewing) and viewing not in up | shown  # its preview is gone: the live site again
         now = "" if config["stale"] else viewing
-        counts = {"staged": len(items), "trials": 1 if trial else 0}
+        counts = {"ask": 0, "staged": len(items), "trials": 1 if trial else 0}
+        first = next((key for key, _ in TABS if counts[key]), TABS[0][0])  # what's waiting, else Ask (unless they were elsewhere: PANEL_JS)
         tabs = "".join(
-            f"<button role=tab data-tab={key} aria-selected={'true' if i == 0 else 'false'}>{escape(name)}"
+            f"<button role=tab data-tab={key} aria-selected={'true' if key == first else 'false'}>{escape(name)}"
             + (f" <span class=count>{counts[key]}</span>" if counts[key] else "") + "</button>"
-            for i, (key, name) in enumerate(TABS)
+            for key, name in TABS
         )  # fmt: skip
         body = (
             f"<nav class=tabs role=tablist>{tabs}</nav>"
-            + (f"<p class=flash>{escape(flash)}</p>" if flash else "")
+            + (f"<p class=flash>{escape(flash)}" + (f" <a href='/jobs/{asked}' target=_blank rel=noopener>Open ↗</a>" if asked else "") + "</p>" if flash else "")
+            + f"<section data-panel=ask role=tabpanel>{_ask(project, site, showing(now, [i.job for i in items], [s.job for s in sides]))}</section>"
             + f"<section data-panel=staged role=tabpanel>{_staged(project, items, now, shown, site)}</section>"
             + f"<section data-panel=trials role=tabpanel>{_trials(project, trial, sides, now, up, site)}</section>"
         )
@@ -87,6 +107,25 @@ def page(parent: str, cookie_domain: str, secure: bool, project: Project | None,
         "<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width, initial-scale=1'>"
         f"<title>golem</title><style>{TOKENS}{STYLE}</style><body>{body}"
         f"<script>const GOLEM = {json.dumps(config)};{PANEL_JS}</script></body></html>"
+    )
+
+
+def _ask(project: Project, site: str, shows: str) -> str:
+    """A request about what's on the page, pointing at what it's about: the panel's script fills in
+    the page and what's picked (PANEL_JS), and sends them only with the request."""
+    ships = ("YOLO is on here: it goes straight to the live site." if project.yolo
+             else "It's staged: its preview shows up under Staged, to promote.")  # fmt: skip
+    seeing = (f"<p class=sub>You're looking at {escape(shows)}. This asks for a new change to the live site, built without it.</p>"
+              if shows else "")  # fmt: skip
+    return (
+        f"<form method=post action='/widget/{escape(site)}/ask' class=ask>"
+        "<input type=hidden name=pointed>"
+        "<textarea name=text rows=3 required maxlength=8000 placeholder='What should change? Point at things to show what you mean…' "
+        "aria-label='What you would like changed'></textarea>"
+        "<div class=row><button type=button data-pick aria-pressed=false>Point at something</button>"
+        "<button class=primary>Ask golem</button></div>"
+        "<ol class=picked aria-label='What you pointed at'></ol>"
+        f"<p class=sub data-where>On this page.</p>{seeing}<p class=sub>{ships}</p></form>"
     )
 
 
@@ -198,11 +237,19 @@ button.primary { background:var(--accent); color:var(--accent-ink); border-color
 .arms li:first-child { border-top:0; } .sub { display:block; color:var(--muted); font-size:.8rem; }
 .pick textarea { width:100%; box-sizing:border-box; font:inherit; padding:.35rem; border-radius:var(--radius); border:1px solid var(--line); background:var(--bg); color:var(--ink); }
 .row { display:flex; gap:.3rem; flex-wrap:wrap; margin-top:.35rem; } .row form { margin:0; }
+.ask textarea { width:100%; box-sizing:border-box; font:inherit; padding:.35rem; border-radius:var(--radius); border:1px solid var(--line); background:var(--bg); color:var(--ink); resize:vertical; }
+button[aria-pressed=true] { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+.picked { margin:.4rem 0 0; padding:0 0 0 1.2rem; } .picked:empty { display:none; }
+.picked li { padding:.15rem 0; } .picked .what { display:flex; gap:.3rem; align-items:baseline; }
+.picked .what span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.picked code { display:block; color:var(--muted); font-size:.72rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.picked button { padding:0 .35rem; font-size:.75rem; line-height:1.4; }
 .count { display:inline-block; min-width:1.1em; padding:0 .3em; border-radius:999px; background:var(--accent); color:var(--accent-ink); font-size:.7rem; }
 """
 
-# The panel's own script: its size, its tabs, and switching which arm the site shows, by the
-# trial's cookie on the whole domain (as golem's trial page sets it). Says only size, reload or hide.
+# The panel's own script: its size, its tabs, switching which preview the site shows (by the
+# project's cookie on the whole domain, as golem's pages set it), and the Ask tab. It says only
+# size, reload, hide, pick and outline; what the page says back it only shows, until a click sends it.
 PANEL_JS = """
 (() => {
   const tell = (m) => { if (parent !== window) parent.postMessage(m, GOLEM.parent); };
@@ -223,10 +270,78 @@ PANEL_JS = """
   tabs.forEach((t) => t.addEventListener("click", () => show(t.dataset.tab)));
   let last = null;
   try { last = localStorage.getItem("golem-widget-tab"); } catch (e) {}
-  if (tabs.length) show(tabs.some((t) => t.dataset.tab === last) ? last : tabs[0].dataset.tab);
+  const first = tabs.find((t) => t.getAttribute("aria-selected") === "true") || tabs[0];
+  if (tabs.length) show(tabs.some((t) => t.dataset.tab === last) ? last : first.dataset.tab);
   const size = () => tell({golem: "size", height: document.documentElement.scrollHeight});
   new ResizeObserver(size).observe(document.body);
   size();
+
+  // Ask: what's on the page, and what the Architect points at there (the page's word: shown, sent only with their request).
+  const form = document.querySelector("form.ask");
+  if (!form) return;
+  const text = form.querySelector("textarea"), pick = form.querySelector("[data-pick]"), list = form.querySelector(".picked");
+  const where = form.querySelector("[data-where]"), MAX = 5;
+  let page = null, elements = [], pointing = false;
+  const str = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
+  const save = () => { try { sessionStorage.setItem(GOLEM.draft, JSON.stringify({text: text.value, elements})); } catch (e) {} };
+  const setPointing = (on) => {
+    pointing = on;
+    pick.setAttribute("aria-pressed", String(on));
+    pick.textContent = on ? "Click it on the page · Esc stops" : elements.length ? "Point at another" : "Point at something";
+    pick.disabled = !on && elements.length >= MAX;
+  };
+  const render = () => {
+    list.replaceChildren(...elements.map((el, i) => {
+      const li = document.createElement("li"), what = document.createElement("div"), name = document.createElement("span");
+      const code = document.createElement("code"), drop = document.createElement("button");
+      what.className = "what";
+      name.textContent = el.text ? `${el.tag} “${el.text.slice(0, 60)}”` : el.tag;
+      code.textContent = el.selector;
+      drop.type = "button"; drop.textContent = "×"; drop.title = "Leave this out"; drop.setAttribute("aria-label", "Leave this out");
+      drop.addEventListener("click", () => { elements.splice(i, 1); tell({golem: "outline", selector: ""}); save(); render(); });
+      li.addEventListener("mouseenter", () => tell({golem: "outline", selector: el.selector}));
+      li.addEventListener("mouseleave", () => tell({golem: "outline", selector: ""}));
+      what.append(name, drop);
+      li.append(what, code);
+      return li;
+    }));
+    setPointing(pointing);
+  };
+  const clean = (el) => (el && typeof el === "object" && typeof el.selector === "string" && el.selector ? {
+    selector: str(el.selector, 400), tag: str(el.tag, 40), text: str(el.text, 300), html: str(el.html, 1500), box: str(el.box, 40),
+    attrs: el.attrs && typeof el.attrs === "object" ? el.attrs : {}, style: el.style && typeof el.style === "object" ? el.style : {},
+  } : null);
+  const setPage = (p) => {
+    if (!p || typeof p !== "object" || typeof p.url !== "string") return;
+    page = {url: str(p.url, 1000), title: str(p.title, 200), width: p.width, height: p.height, dark: p.dark === true};
+    let at = page.url;
+    try { const u = new URL(page.url); at = u.pathname + u.search; } catch (e) {}
+    where.textContent = at === "/" ? "On the home page." : `On ${at}`;
+  };
+  addEventListener("message", (e) => {
+    if (e.source !== parent || e.origin !== GOLEM.parent || !e.data || typeof e.data !== "object") return;
+    if (e.data.golem === "page") setPage(e.data.page);
+    else if (e.data.golem === "picking") setPointing(e.data.on === true);
+    else if (e.data.golem === "picked") {
+      setPage(e.data.page);
+      const el = clean(e.data.element);
+      if (el && elements.length < MAX && !elements.some((x) => x.selector === el.selector)) elements.push(el);
+      setPointing(false); save(); render(); text.focus();
+    }
+  });
+  pick.addEventListener("click", () => { setPointing(!pointing); tell({golem: "pick", on: pointing}); });
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && pointing) { setPointing(false); tell({golem: "pick", on: false}); } });
+  text.addEventListener("input", save);
+  form.addEventListener("submit", () => {
+    form.querySelector("[name=pointed]").value = JSON.stringify({page, elements});
+    if (pointing) tell({golem: "pick", on: false});
+  });
+  if (GOLEM.asked) { try { sessionStorage.removeItem(GOLEM.draft); } catch (e) {} }
+  else {
+    try { const d = JSON.parse(sessionStorage.getItem(GOLEM.draft) || "null"); if (d) { text.value = str(d.text, 8000); elements = (d.elements || []).map(clean).filter(Boolean).slice(0, MAX); } } catch (e) {}
+  }
+  render();
+  tell({golem: "ready"});
 })();
 """
 
@@ -259,14 +374,21 @@ SCRIPT = r"""/* golem's widget: shown only where the Architect is signed in to g
       font:600 12px/1 system-ui, sans-serif; letter-spacing:.06em; box-shadow:0 4px 14px rgba(0,0,0,.3); }
     .tab.right { right:0; border-radius:6px 0 0 6px; box-shadow:inset 2px 0 0 #d8684b, 0 4px 14px rgba(0,0,0,.3); }
     .tab.left { left:0; border-radius:0 6px 6px 0; box-shadow:inset -2px 0 0 #d8684b, 0 4px 14px rgba(0,0,0,.3); }
+    .box { position:fixed; z-index:2147482999; pointer-events:none; box-sizing:border-box; border:2px solid #d8684b;
+      background:rgba(216,104,75,.14); border-radius:3px; }
+    .box span { position:absolute; left:-2px; bottom:100%; max-width:60vw; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+      padding:3px 6px; border-radius:3px 3px 3px 0; background:#d8684b; color:#fff; font:600 11px/1.2 system-ui, sans-serif; }
+    .box.low span { bottom:auto; top:100%; border-radius:0 3px 3px 3px; }
   </style>
   <div class=panel role=dialog aria-label=golem>
     <div class=bar title="Drag to move"><span class=grip aria-hidden=true>⋮⋮</span><span class=name>golem</span>
       <button class=tuck title="Tuck it away" aria-label="Tuck golem away">–</button></div>
     <iframe title=golem></iframe>
   </div>
-  <button class=tab aria-label="Open golem">golem</button>`;
+  <button class=tab aria-label="Open golem">golem</button>
+  <div class=box hidden><span></span></div>`;
   const panel = root.querySelector(".panel"), bar = root.querySelector(".bar"), frame = root.querySelector("iframe"), tab = root.querySelector(".tab");
+  const box = root.querySelector(".box"), label = box.querySelector("span");
   frame.src = `${GOLEM}/widget/${encodeURIComponent(location.host)}`;
 
   const place = () => {
@@ -295,12 +417,105 @@ SCRIPT = r"""/* golem's widget: shown only where the Architect is signed in to g
   root.querySelector(".tuck").addEventListener("click", () => tuck(true));
   tab.addEventListener("click", () => tuck(false));
   addEventListener("resize", place);
+
+  // Pointing (the panel's Ask tab): the element under the pointer is outlined; a click picks it,
+  // instead of doing what it would on the page, and the panel's told what it is. Esc stops.
+  const send = (m) => { if (frame.contentWindow) frame.contentWindow.postMessage(m, GOLEM); };  // to golem's panel, and no one else
+  const ours = (el) => el === host || host.contains(el);
+  const where = () => ({ url: location.href, title: document.title, width: innerWidth, height: innerHeight,
+    dark: !!(window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches) });
+  const esc = (s) => (window.CSS && CSS.escape ? CSS.escape(s) : s.replace(/[^\w-]/g, "\\$&"));
+  const selector = (el) => {
+    const parts = [];
+    for (let n = el; n && n.nodeType === 1 && n !== document.documentElement; n = n.parentElement) {
+      if (n.id && document.querySelectorAll(`#${esc(n.id)}`).length === 1) { parts.unshift(`#${esc(n.id)}`); break; }
+      let part = n.tagName.toLowerCase();
+      part += [...n.classList].filter((c) => /^[A-Za-z_][\w-]{0,48}$/.test(c)).slice(0, 2).map((c) => `.${esc(c)}`).join("");
+      const same = n.parentElement ? [...n.parentElement.children].filter((c) => c.tagName === n.tagName) : [];
+      if (same.length > 1) part += `:nth-of-type(${same.indexOf(n) + 1})`;
+      parts.unshift(part);
+      if (n === document.body) break;
+    }
+    return parts.join(" > ");
+  };
+  const KEEP = /^(id|class|role|name|type|href|src|alt|title|placeholder|for|aria-[\w-]+|data-(testid|test|cy|qa|id))$/;
+  const describe = (el) => {
+    const r = el.getBoundingClientRect(), cs = getComputedStyle(el), attrs = {};
+    for (const a of el.attributes) if (KEEP.test(a.name) && Object.keys(attrs).length < 12) attrs[a.name] = a.value.slice(0, 200);
+    const bg = cs.backgroundImage && cs.backgroundImage !== "none" ? `${cs.backgroundColor} ${cs.backgroundImage}` : cs.backgroundColor;
+    return {
+      selector: selector(el), tag: el.tagName.toLowerCase(), attrs,
+      text: (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 300),
+      html: el.outerHTML.slice(0, 1500),
+      style: { color: cs.color, background: bg.slice(0, 120), font: `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`.slice(0, 120),
+        display: cs.display },
+      box: `${Math.round(r.left + scrollX)},${Math.round(r.top + scrollY)} ${Math.round(r.width)}×${Math.round(r.height)}`,
+    };
+  };
+  let pointing = false, under = null, outlined = null;
+  const outline = (el) => {
+    under = el;
+    if (!el || !el.isConnected) { box.hidden = true; return; }
+    const r = el.getBoundingClientRect();
+    Object.assign(box.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${Math.max(r.width, 2)}px`, height: `${Math.max(r.height, 2)}px` });
+    box.classList.toggle("low", r.top < 22);
+    label.textContent = selector(el).split(" > ").pop();
+    box.hidden = false;
+  };
+  const block = (e) => { if (!ours(e.target)) { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); } };
+  const hover = (e) => outline(ours(e.target) ? null : e.target);
+  const choose = (e) => {
+    if (ours(e.target)) return;
+    block(e);
+    const el = e.target;
+    stop();
+    send({ golem: "picked", element: describe(el), page: where() });
+    outline(el);
+    setTimeout(() => { if (!pointing && under === el) outline(outlined); }, 900);
+  };
+  const key = (e) => { if (e.key === "Escape") { block(e); stop(); send({ golem: "picking", on: false }); } };
+  const again = () => outline(under);
+  const BLOCKED = ["pointerdown", "pointerup", "mousedown", "mouseup", "dblclick", "contextmenu", "auxclick"];
+  const cursor = document.createElement("style");
+  cursor.textContent = "*, *::before, *::after { cursor: crosshair !important; }";
+  const start = () => {
+    if (pointing) return;
+    pointing = true;
+    BLOCKED.forEach((t) => addEventListener(t, block, true));
+    addEventListener("click", choose, true);
+    addEventListener("mouseover", hover, true);
+    addEventListener("keydown", key, true);
+    (document.head || document.documentElement).appendChild(cursor);
+  };
+  const stop = () => {
+    if (!pointing) return;
+    pointing = false;
+    BLOCKED.forEach((t) => removeEventListener(t, block, true));
+    removeEventListener("click", choose, true);
+    removeEventListener("mouseover", hover, true);
+    removeEventListener("keydown", key, true);
+    cursor.remove();
+    outline(null);
+  };
+  addEventListener("scroll", again, true);
+  addEventListener("resize", again);
+  let seen = location.href;
+  setInterval(() => { if (location.href !== seen) { seen = location.href; send({ golem: "page", page: where() }); } }, 1000);
+
   // The panel says only these. Anything else, or from anyone else, is ignored.
   addEventListener("message", (e) => {
     if (e.origin !== GOLEM || e.source !== frame.contentWindow || !e.data || typeof e.data !== "object") return;
     if (e.data.golem === "size") { frame.style.height = `${Math.min(Math.max(Number(e.data.height) || 0, 48), innerHeight * 0.7)}px`; place(); }
     else if (e.data.golem === "reload") location.reload();
-    else if (e.data.golem === "hide") host.remove();
+    else if (e.data.golem === "hide") { stop(); host.remove(); }
+    else if (e.data.golem === "ready") send({ golem: "page", page: where() });
+    else if (e.data.golem === "pick") { if (e.data.on === true) start(); else stop(); }
+    else if (e.data.golem === "outline" && !pointing) {
+      let el = null;
+      try { el = typeof e.data.selector === "string" && e.data.selector ? document.querySelector(e.data.selector) : null; } catch (err) {}
+      outlined = el && !ours(el) ? el : null;
+      outline(outlined);
+    }
   });
   const mount = () => { document.body.appendChild(host); place(); };
   if (document.body) mount(); else addEventListener("DOMContentLoaded", mount);

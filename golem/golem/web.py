@@ -41,7 +41,7 @@ from starlette.routing import Host, Route, Router
 
 from . import brand, config, conversation, gallery, home, insights, intake, ledger, options, pages, plan, pwa, turns
 from . import now as now_page
-from . import jobhistory, modes, newproject, projectpage, reports, reportspage, staged, stepreport, trials, trialspage, triage, widget
+from . import jobhistory, modes, newproject, pointing, projectpage, reports, reportspage, staged, stepreport, trials, trialspage, triage, widget
 from .cards import fallback
 from .config import Settings
 from .control import Control, ControlError
@@ -847,13 +847,40 @@ def create_app(
                 if i.ready and viewing == staged.variant(i.job) and i.unseen:
                     i.job, i.unseen = store.update_job(i.job.id, seen=i.preview), False
         parent = f"{'https' if secure else 'http'}://{site}"
-        body = widget.page(parent, shared or "", secure, project, signed, trial, sides, viewing, request.query_params.get("msg", "")[:300], site, items)
+        flash = request.query_params.get("msg", "")[:300]
+        asked = _int(request.query_params.get("asked")) if flash else 0
+        body = widget.page(parent, shared or "", secure, project, signed, trial, sides, viewing, flash, site, items, asked)
         headers = {"Content-Security-Policy": widget.frame_ancestors(settings.base_domain, secure), "Cache-Control": "no-store",
                    "X-Content-Type-Options": "nosniff"}  # fmt: skip
         response = HTMLResponse(body, headers=headers)
         if not signed:
             show_widget(response, 0)
         return response
+
+    async def widget_ask(request: Request) -> Response:
+        """A request from the widget's Ask tab, on one of golem's apps: a job like one asked on the
+        project's page (bot.ask), with the page it was asked on and what the Architect pointed at
+        (pointing.py), and back to the panel."""
+        site = request.path_params["site"]
+        form = await _form(request, 120_000)  # what was pointed at, URL-encoded, can be long
+        back = f"/widget/{quote(site, safe=':')}"
+        form["back"] = back
+        if not signed_in(request) or not _same_site(request):
+            return _back(form, "Sign in first.")
+        slug = widget.slug_of(site, settings.base_domain)
+        project = visible_project(slug) if slug else None
+        if project is None or bot is None:
+            return _back(form, "golem can't take that here.")
+        text = form.get("text", "").strip()[:8000]
+        if not text:
+            return _back(form, "Write something first.")
+        trial = trials.open_trial(store, project.slug)
+        shows = widget.showing(request.cookies.get(trials.cookie(project.slug), ""), store.staged_jobs(project.slug),
+                               store.arms(trial.id) if trial else [])  # fmt: skip
+        pointed = pointing.read(form.get("pointed", ""), site, shows)
+        job = await bot.ask(project, text, pointed=pointing.dumps(pointed))
+        said = f"Started job #{job.id}: {plan.title(job)}."
+        return RedirectResponse(f"{back}?msg={quote(said)}&asked={job.id}", status_code=303)
 
     async def act(request: Request) -> Response:
         form = await _form(request, 120_000)  # a block's text, URL-encoded, can be long
@@ -1012,6 +1039,7 @@ def create_app(
             Route("/act", act, methods=["POST"]),
             Route("/widget.js", widget_js),
             Route("/widget/{site}", widget_page),
+            Route("/widget/{site}/ask", widget_ask, methods=["POST"]),
         ],
         middleware=[Middleware(NoFraming)],
     )

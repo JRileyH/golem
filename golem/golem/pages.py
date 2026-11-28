@@ -21,7 +21,7 @@ from datetime import UTC, datetime, timedelta
 from html import escape
 from pathlib import Path
 
-from . import brand, glance, options, plan, progress, pwa, trials
+from . import brand, glance, options, plan, pointing, progress, pwa, trials
 from .control import SKIPPED
 from .glance import Glance
 from .insights import Eta, Report, Tally, estimate
@@ -379,9 +379,10 @@ def tail(lines: list[Line], signed_in: bool, key: str, limit: int = 14, title: s
 
 
 def request_card(job: Job) -> str:
-    """Where the job came from: the words that started it, in full, as they were said. Its title
-    (plan.title) is what the rest of the app calls it."""
-    return f"<section class=card><h2>The request</h2><p class=asked>{escape(job.request.strip())}</p></section>"
+    """Where the job came from: the words that started it, in full, as they were said, and asked from
+    golem's widget, the page and what they pointed at (pointing.card). Its title (plan.title) is
+    what the rest of the app calls it."""
+    return f"<section class=card><h2>The request</h2><p class=asked>{escape(job.request.strip())}</p>{pointing.card(job.pointed)}</section>"
 
 
 def job_controls(lane: LaneData) -> str:
@@ -1099,7 +1100,7 @@ main { flex:1; width:100%; max-width:46rem; margin:0 auto; padding:1rem max(.75r
 .design { margin:.4rem 0 .2rem; } .design p { margin:.4rem 0; } .questions { margin:.2rem 0 .4rem; padding-left:1.3rem; }
 .shared { display:flex; gap:.4rem; overflow-x:auto; padding-bottom:.3rem; }
 .shared img { height:9rem; width:auto; display:block; border-radius:var(--radius); border:1px solid var(--line); }
-.asked { white-space:pre-wrap; margin:.3rem 0 0; }
+.asked { white-space:pre-wrap; margin:.3rem 0 0; } .pointed { margin:.2rem 0 0; padding-left:1.4rem; } .pointed code { font-size:.85em; overflow-wrap:anywhere; }
 .foot { color:var(--muted); font-size:.8rem; margin:.5rem 0 0; }
 .badge { display:inline-block; padding:.1rem .5rem; border-radius:1px; font-size:.75rem; font-weight:700; line-height:1.45; white-space:nowrap;
   background:var(--s-q); color:var(--s-q-on); }

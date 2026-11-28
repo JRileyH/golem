@@ -71,7 +71,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     arm TEXT NOT NULL DEFAULT '',        -- which arm: a | b; '' for a job that isn't one
     release TEXT NOT NULL DEFAULT '',    -- how its request said to ship it: staged | live (yolo); '' for its project's way (staged.py)
     staged TEXT NOT NULL DEFAULT '',     -- a staged change, where it is: building | staged | promote | drop; '' for one that isn't (staged.py)
-    seen TEXT NOT NULL DEFAULT ''        -- a staged change: the commit of its preview the Architect last looked at in golem's widget
+    seen TEXT NOT NULL DEFAULT '',       -- a staged change: the commit of its preview the Architect last looked at in golem's widget
+    pointed TEXT NOT NULL DEFAULT ''     -- JSON: asked from golem's widget, the page and what they pointed at on it (pointing.py); '' otherwise
 );
 CREATE TABLE IF NOT EXISTS notes (
     id INTEGER PRIMARY KEY,
@@ -274,6 +275,7 @@ MIGRATIONS = {
         "release": "TEXT NOT NULL DEFAULT ''",
         "staged": "TEXT NOT NULL DEFAULT ''",
         "seen": "TEXT NOT NULL DEFAULT ''",
+        "pointed": "TEXT NOT NULL DEFAULT ''",
     },
     "proposals": {"issue": "INTEGER", "card": "TEXT NOT NULL DEFAULT '{}'"},
     "runs": {"step_id": "INTEGER", "glance": "TEXT NOT NULL DEFAULT ''"},  # glance: where its time went (glance.py), once it ended
@@ -526,6 +528,7 @@ class Job:
     # Architect), promote (promoted: shipping to the live site), drop (dropped). "" for a change that isn't staged.
     staged: str = ""
     seen: str = ""  # a staged change: its preview's commit the Architect last looked at in golem's widget
+    pointed: str = ""  # JSON: asked from golem's widget, the page and what they pointed at on it (pointing.py)
 
 
 # A job's columns but those only its own page needs (its graph and vars, which can be large): for listing many.

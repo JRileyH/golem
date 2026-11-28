@@ -8,9 +8,10 @@ import re
 
 import pytest
 from starlette.testclient import TestClient
+from test_flow import by_label
 from test_trials import a_trial, keeps_previews, trees
 
-from golem import widget
+from golem import pointing, widget
 from golem.web import create_app
 
 SITE = "trees.unlaunched.dev"
@@ -37,7 +38,7 @@ def test_the_script_does_nothing_without_the_widgets_cookie_and_hears_only_golem
     assert 'const GOLEM = "https://golem.unlaunched.dev"' in js
     assert "golem-widget=1" in js and js.index("golem-widget=1") < js.index("createElement")  # nothing made without it
     assert "e.origin !== GOLEM || e.source !== frame.contentWindow" in js  # the panel's word, and no one else's
-    assert "postMessage" not in js  # it tells the panel nothing
+    assert js.count("postMessage") == 1 and "frame.contentWindow.postMessage(m, GOLEM)" in js  # what it tells, only golem's panel hears
     assert "/widget/${encodeURIComponent(location.host)}" in js and 'attachShadow({ mode: "closed" })' in js
 
 
@@ -81,8 +82,9 @@ def test_the_panel_shows_a_trials_arms_lets_the_site_show_either_and_picks_one(g
     asyncio.run(golem.finish())
 
     html = app.get(f"/widget/{SITE}").text
-    assert "role=tab data-tab=staged aria-selected=true>Staged</button>" in html  # tabs, so it can do more
-    assert "role=tab data-tab=trials aria-selected=false>Trials <span class=count>1</span></button>" in html
+    assert "role=tab data-tab=ask aria-selected=false>Ask</button>" in html  # tabs, so it can do more
+    assert "role=tab data-tab=staged aria-selected=false>Staged</button>" in html
+    assert "role=tab data-tab=trials aria-selected=true>Trials <span class=count>1</span></button>" in html  # what's waiting
     assert "Trial 1: Quiz Mode" in html and "<b>A</b> Claude power" in html and "<b>B</b> OpenCode free" in html
     assert "<button class='view on' data-view=''>Live</button>" in html  # no cookie: the live site
     assert "data-view='t1a'>A · Claude power</button>" in html and "data-view='t1b'>B · OpenCode free</button>" in html
@@ -112,3 +114,48 @@ def test_workers_know_where_the_widget_is(golem):
     job = golem.store.add_job("trees", "change", "x", "feature")
     env = golem.scheduler.worker_env(golem.store.project("trees"), job)
     assert env["GOLEM_WIDGET"] == "https://golem.unlaunched.dev/widget.js"
+
+
+POINTED = {"page": {"url": f"https://{SITE}/settings", "title": "Trees", "width": 1280, "height": 800, "dark": False},
+           "elements": [{"selector": "main > button.reset", "tag": "button", "text": "Reset", "html": '<button class="reset">Reset</button>',
+                         "attrs": {"class": "reset"}, "style": {"color": "rgb(0, 0, 0)"}, "box": "10,20 88×32"}]}  # fmt: skip
+
+
+def test_asking_from_the_widget_starts_a_job_with_the_page_and_what_was_pointed_at(golem, app):
+    trees(golem)
+    sign_in(app)
+    html = app.get(f"/widget/{SITE}").text
+    assert "role=tab data-tab=ask aria-selected=true>Ask</button>" in html  # nothing waiting: Ask
+    assert f"<form method=post action='/widget/{SITE}/ask' class=ask>" in html and "Point at something" in html
+    golem.harness.script = by_label({"request": [{"workflow": "change", "title": "Blue Reset Button"}]})
+
+    r = app.post(f"/widget/{SITE}/ask", data={"text": "this should be blue", "pointed": json.dumps(POINTED)}, follow_redirects=False)
+    [job] = golem.store.change_jobs("trees")
+    assert r.headers["location"] == f"/widget/{SITE}?msg=Started%20job%20%23{job.id}%3A%20Blue%20Reset%20Button.&asked={job.id}"
+    assert job.request == "this should be blue"  # their words, as they said them; what they pointed at rides apart
+    assert [e.selector for e in pointing.loads(job.pointed).elements] == ["main > button.reset"]
+    asked = golem.harness.calls[0].prompt  # the call that titles it hears where, too
+    assert "this should be blue\n\n(Asked on the page /settings of the site, pointing at the button “Reset”.)" in asked
+
+    back = app.get(r.headers["location"]).text
+    assert config(back)["asked"] and f"Started job #{job.id}: Blue Reset Button. <a href='/jobs/{job.id}'" in back  # the draft goes
+    page = app.get(f"/jobs/{job.id}").text
+    assert f"Asked from golem's widget on <a href='https://{SITE}/settings'" in page and "<code>main &gt; button.reset</code>" in page
+
+    asyncio.run(golem.finish())
+    told = [c.prompt for c in golem.harness.calls if "The Architect's request that started this job" in c.prompt]
+    assert told and all("> this should be blue\n\nThey asked it from golem's widget" in t for t in told)  # every agent step
+    assert '1. `main > button.reset`: a `button` saying "Reset"' in told[0] and '<button class="reset">Reset</button>' in told[0]
+
+
+def test_the_widget_takes_a_request_only_signed_in_from_golems_own_panel(golem, app):
+    trees(golem)
+    ask = {"text": "make it blue", "pointed": json.dumps(POINTED)}
+    assert "msg=Sign%20in%20first." in app.post(f"/widget/{SITE}/ask", data=ask, follow_redirects=False).headers["location"]
+    sign_in(app)
+    r = app.post(f"/widget/{SITE}/ask", data=ask, headers={"Origin": f"https://{SITE}"}, follow_redirects=False)
+    assert "msg=Sign%20in%20first." in r.headers["location"]  # a form on the app's own page isn't golem's
+    r = app.post("/widget/elsewhere.example.com/ask", data=ask, follow_redirects=False)
+    assert r.headers["location"] == "/widget/elsewhere.example.com?msg=golem%20can%27t%20take%20that%20here."
+    assert "Write%20something%20first." in app.post(f"/widget/{SITE}/ask", data={"text": " "}, follow_redirects=False).headers["location"]
+    assert golem.store.change_jobs("trees") == []

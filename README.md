@@ -179,8 +179,12 @@ phone.
   `skills/new-repo.md`; an older app gets it with its next change, when golem's
   lint finds it missing). Where you're signed
   in to golem it shows a small panel on the site, which you can drag anywhere or
-  tuck into a tab on the side; for everyone else it does nothing. Its Staged tab
-  switches what the site shows you between the live site and each staged
+  tuck into a tab on the side; for everyone else it does nothing. Its Ask tab
+  asks for a change right there: point at things on the page ("this button
+  should be blue"), say what you want, and it's a job like one asked on the
+  project's page, its agents told the page and each element you picked (its
+  selector, text, attributes, look and HTML) to find it in the code. Its Staged
+  tab switches what the site shows you between the live site and each staged
   change, and promotes or drops each; its Trials tab does the same for a
   trial's arms, and picks one, without leaving the site. Settings turns it off or on for a
   device. The panel is golem's own page, framed: your sign-in stays with golem,

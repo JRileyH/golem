@@ -342,10 +342,11 @@ class Kind:
     ingest: str
 
 
-async def read_request(harness: Harness, settings: Settings, text: str, kinds: list[Kind], fallback: str = "") -> Request:
+async def read_request(harness: Harness, settings: Settings, text: str, kinds: list[Kind], fallback: str = "", aside: str = "") -> Request:
     """Which workflow a request is for (`kinds`, by what each is for: a change, options to pick
     from first, a design pass, only an answer…). The same call names the job it starts. Without
-    a model, golem's built-ins by rule; anything else is the `fallback`."""
+    a model, golem's built-ins by rule, on the request's words alone; anything else is the
+    `fallback`. `aside`: for the model, after the words (where it was asked: pointing.aside)."""
     by_key = {k.key: k for k in kinds}
     if settings.harness != "fake" and kinds:
         props = {"workflow": {"enum": list(by_key)}, "title": TITLE}
@@ -355,7 +356,7 @@ async def read_request(harness: Harness, settings: Settings, text: str, kinds: l
             for k in kinds
         )
         schema = {"type": "object", "properties": props, "required": required, "additionalProperties": False}
-        values = {"$workflows": listed, "$request": text.strip()}
+        values = {"$workflows": listed, "$request": text.strip() + aside}
         v = await _ask(harness, settings, "request", values, schema)
         if v and v.get("workflow") in by_key:
             return Request(v["workflow"], plan.clean_title(v.get("title")))

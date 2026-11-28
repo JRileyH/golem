@@ -12,7 +12,7 @@ projects, and your step is to answer it.
 
 # The Architect's question
 
-> $request
+> $request$pointed
 
 $feedback
 

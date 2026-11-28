@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from string import Template
 
-from . import plan
+from . import plan, pointing
 from .config import Settings
 from .proposals import LENSES, Lens, kinds, past
 from .reports import KIND_HELP
@@ -68,6 +68,7 @@ class Prompts:
             branch=branch,
             kind={"new": "new project", "adopt": "adopting a repo golem didn't make"}.get(job.kind, "change to an existing project"),
             request=job.request,
+            pointed=pointing.for_agent(job.pointed),
             issue=f"#{job.issue} ({s.repo_url(project.slug)}/issues/{job.issue})" if job.issue else "none",
             intro=intro,
             done=format_done(steps),
@@ -97,6 +98,7 @@ class Prompts:
             branch=branch,
             where=" (a job is under way: this is its work so far, not yet live)" if busy else " (what's live)",
             request=job.request,
+            pointed=pointing.for_agent(job.pointed),
             feedback=f"They added:\n\n{format_feedback(feedback)}" if more else "",
             jobs="\n".join(jobs) or "(none yet)",
             said="\n".join(said) or "(nothing yet)",

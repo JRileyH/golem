@@ -21,7 +21,7 @@ import asyncio
 import logging
 import os
 
-from . import adopt, intake, modes, options, plan, teardown, trials
+from . import adopt, intake, modes, options, plan, pointing, teardown, trials
 from .config import Settings
 from .deployer_client import Deployer, DeployerError
 from .harness import Harness
@@ -156,24 +156,28 @@ class Bot:
         return wf if wf and wf.start == start else self.library.fallback(start)
 
     def start_job(self, project: Project, wf: Builtin, mode: str, request: str, title: str = "", priority: int = 0, kind: str = "",
-                  release: str = "") -> Job:  # fmt: skip
-        """A job for a request, running a workflow in a mode; a change staged or straight to live as `release` says, or its project's way (staged.py)."""
+                  release: str = "", pointed: str = "") -> Job:  # fmt: skip
+        """A job for a request, running a workflow in a mode; a change staged or straight to live as `release` says, or its
+        project's way (staged.py). `pointed`: asked from golem's widget, the page and what was pointed at (pointing.py)."""
         kind = kind or {"new": "new", "adopt": "adopt"}.get(wf.start, "change")
         job = self.store.add_job(project.slug, kind, request, wf.key, priority=priority, title=title, start=wf.start, release=release)
-        job = self.store.update_job(job.id, workflow=wf.key, mode=mode)
+        job = self.store.update_job(job.id, workflow=wf.key, mode=mode, pointed=pointed)
         self.scheduler.wake()
         return job
 
     # --- requests on a project's page -------------------------------------------
 
-    async def ask(self, project: Project, text: str, *, workflow: str = "", mode: str | None = None, compare: str = "", release: str = "") -> Job:
-        """What the Architect asked for on a project's page: always a job of its own, queued behind any
-        change under way (turns.behind). The request call titles it and, unless they picked them,
-        says which workflow it's for. `mode` None for the project's default, "" for none. A change
-        to `compare` with another mode is a trial (start_trial): its first arm's job. A question
-        has nothing to compare. `release`: a change staged, or straight to live; "" for the project's way."""
+    async def ask(self, project: Project, text: str, *, workflow: str = "", mode: str | None = None, compare: str = "", release: str = "",
+                  pointed: str = "") -> Job:  # fmt: skip
+        """What the Architect asked for on a project's page, or from golem's widget on its site: always a
+        job of its own, queued behind any change under way (turns.behind). The request call titles it
+        and, unless they picked them, says which workflow it's for. `mode` None for the project's
+        default, "" for none. A change to `compare` with another mode is a trial (start_trial): its
+        first arm's job. A question has nothing to compare. `release`: a change staged, or straight to
+        live; "" for the project's way. `pointed`: from the widget, the page it was asked on and what
+        they pointed at there (pointing.py), for the request call and the job's agents."""
         fallback = self.library.fallback("change")
-        asked = await options.read_request(self.harness, self.settings, text, self.kinds(), fallback.key if fallback else "")
+        asked = await options.read_request(self.harness, self.settings, text, self.kinds(), fallback.key if fallback else "", pointing.aside(pointed))
         picked = self.library.get(workflow)
         if picked is None or picked.start not in ("change", "look"):
             picked = self.library.get(asked.workflow) or fallback
@@ -183,7 +187,8 @@ class Bot:
                 jobs = self.start_trial(project, picked, mode, compare, text, asked.title)
             else:
                 look = picked.start == "look"
-                jobs = [self.start_job(project, picked, mode, text, asked.title, priority=QUESTION_PRIORITY if look else 0, release="" if look else release)]
+                jobs = [self.start_job(project, picked, mode, text, asked.title, priority=QUESTION_PRIORITY if look else 0,
+                                       release="" if look else release, pointed=pointed)]  # fmt: skip
         for job in jobs:  # each job's activity starts with what the Architect said
             await self.chat.heard(project.slug, text, job=job.id)
         return jobs[0]

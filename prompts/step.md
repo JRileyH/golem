@@ -17,7 +17,7 @@ merging, deploying and telling the Architect, where the job's workflow has them)
 
 The Architect's request that started this job:
 
-> $request
+> $request$pointed
 
 $intro
 
