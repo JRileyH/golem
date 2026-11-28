@@ -45,7 +45,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from . import about, adopt, engine, glance, lint, modes, options, plan, proposals, reports, shipments, stages, teardown, trials, triage, turns
+from . import about, adopt, engine, glance, lint, modes, options, plan, proposals, reports, shipments, stages, stepreport, teardown, trials, triage, turns
 from .workflows import Library, parts_for
 from .cards import Cards
 from .config import Settings
@@ -55,7 +55,7 @@ from .history import records
 from .talk import STATUS, Talk
 from .upgrade import Upgrades
 from .prompts import Prompts
-from .store import ACTIVE, INTERNAL, LOOKS, MAX_WORKERS, TRIAGE, Job, Project, Proposal, Shipment, Step, Store, Trial, later, now
+from .store import ACTIVE, INTERNAL, LOOKS, MAX_WORKERS, REPORT, TRIAGE, Job, Project, Proposal, Shipment, Step, Store, Trial, later, now
 from .watch import Steps, Tail, span
 from .workspace import JOB_BRANCHES, Workspace, WorkspaceError
 
@@ -383,13 +383,15 @@ class Scheduler:
     def pin(self, job: Job) -> Job:
         """The job's own copy of its workflow: nothing done to the workflow from now on changes it.
         One golem doesn't have (any more), its start type's fallback, and the Architect is told. A triage
-        job took its copy when it was made, from golem's code (triage.py): no workflow is one."""
-        if job.start == TRIAGE:
+        job took its copy when it was made, from golem's code (triage.py), as does a report job
+        (stepreport.py): no workflow is one."""
+        if job.start in (TRIAGE, REPORT):
             if job.graph:
                 return job
             mode = plan.mode_of(self.store, job)
-            snap = {**triage.snapshot(), "mode": mode.record()}
-            return self.store.update_job(job.id, workflow="triage", mode=mode.key, graph=json.dumps(snap), graph_hash=engine.digest(snap))
+            made = triage if job.start == TRIAGE else stepreport
+            snap = {**made.snapshot(), "mode": mode.record()}
+            return self.store.update_job(job.id, workflow=job.start, mode=mode.key, graph=json.dumps(snap), graph_hash=engine.digest(snap))
         project = self.store.project(job.slug)
         key, _ = plan.workflow_for(job, project)
         mode = plan.mode_of(self.store, job, project)
@@ -637,10 +639,11 @@ class Scheduler:
             self.store.update_job(job.id, state="parked", attempts=attempts, retry_at=later(wait), resume_session=None)
             log.warning("job %s attempt %s failed: %s", job.id, attempts, error)
             return
-        if job.start in ("propose", TRIAGE):  # nobody asked for it: no reason to interrupt the Architect, just stop
+        if job.start in ("propose", TRIAGE, REPORT):  # nothing waits on it: no reason to interrupt the Architect, just stop
             self.store.update_job(job.id, state="failed", attempts=0, resume_session=None)
             self.store.stop_steps(job.id)
-            what = "triaging the reports about golem" if job.start == TRIAGE else "looking for proposals"
+            what = {TRIAGE: "triaging the reports about golem", REPORT: f"the report you asked for on step #{stepreport.step_of(job)}"}
+            what = what.get(job.start, "looking for proposals")
             await self.say(project, f"I couldn't finish {what}: {error[:300]}", notice=True)
             return
         # Stuck after retries is one of the few reasons to interrupt the Architect.
@@ -685,6 +688,8 @@ class Scheduler:
             prompt, resume = self.prompts.question(project, job, intro, instructions, step, branch, busy, jobs, said, feedback), None
         elif job.start == TRIAGE:
             prompt, resume = self.triage_prompt(job, project), None
+        elif job.start == REPORT:
+            prompt, resume = self.report_prompt(job, project), None
         else:
             lessons_path = self.lessons_path(project)
             lessons = lessons_path.read_text() if lessons_path.exists() else ""
@@ -696,6 +701,8 @@ class Scheduler:
         schema = {"options": options.SCHEMA, "design": options.DESIGN_SCHEMA, "propose": proposals.SCHEMA}.get(contract)
         if job.start == TRIAGE:
             schema = triage.SCHEMA
+        elif job.start == REPORT:
+            schema = stepreport.SCHEMA
         if outputs:  # its verdict is the output it takes, or blocked
             schema = {**VERDICT_SCHEMA, "properties": {**VERDICT_SCHEMA["properties"], "verdict": {"enum": [*(o["name"] for o in outputs), "blocked"]}}}
         turns = step.max_turns or FIX_TURNS
@@ -747,6 +754,8 @@ class Scheduler:
             made = self.store.add_triaged(job.id, triage.upto(job), found, said)
             await self.say(project, triage.announcement(len(read), made, f"{self.settings.url('golem')}/reports"), notice=True)
             return Outcome("done", message or f"Proposed {len(made)} fix(es) to golem.", links)
+        if job.start == REPORT:  # nor here: its verdict is the report, or it tries again
+            return await self.file_asked_report(job, v, message)
         if v["verdict"] == "blocked":
             return Outcome("blocked", message, links, session_id=result.session_id)
         if not looking:
@@ -763,6 +772,41 @@ class Scheduler:
         earlier = [p for p in self.store.proposals(INTERNAL, limit=proposals.PAST_SHOWN) if p.job_id != job.id]
         lines = [triage.line(r) for r in triage.asked_first(read)]
         return self.prompts.triage(lines, path, path.parent, triage.SOURCE, self.version(), earlier, triage.MAX_PER_RUN)
+
+    def report_prompt(self, job: Job, project: Project) -> str:
+        """A report job's prompt (stepreport.py): what golem knows of the step, written out in full
+        where it works, and where the step's logs are."""
+        about = self.store.step(stepreport.step_of(job))
+        of = self.store.job(about.job_id) if about else None
+        if about is None or of is None:
+            raise WorkspaceError(f"the step to report on (#{stepreport.step_of(job)}) is gone")
+        said = stepreport.said_of(job)
+        path = self.checkout(project, job) / "step.json"
+        stepreport.write_facts(path, stepreport.facts(self.store, of, about, said))
+        where = self.store.project(of.slug)
+        return self.prompts.report_step(where.name if where else of.slug, of, about, said, path, path.parent, stepreport.SOURCE,
+                                        self.version(), self.settings.job_logs(of.id))  # fmt: skip
+
+    async def file_asked_report(self, job: Job, v: dict, message: str) -> Outcome:
+        """The report a report job wrote (stepreport.py), filed where its step was, with what the
+        Architect said, and said in that job's activity. No report golem can take: an error, so
+        it tries again."""
+        about = self.store.step(stepreport.step_of(job))
+        of = self.store.job(about.job_id) if about else None
+        made = stepreport.collect(v.get("report"), stepreport.said_of(job))
+        if made is None or about is None or of is None:
+            return Outcome("error", problem="no report golem could take: it needs a kind, an impact and a summary")
+        runs = [r for r in self.store.runs(of.id) if r["step_id"] == about.id]
+        filed = self.store.add_report(
+            made["kind"], made["impact"], reports.redact(made["summary"], os.environ), reports.redact(made["detail"], os.environ),
+            source="architect", job_id=of.id, step_id=about.id, run_id=runs[-1]["id"] if runs else None, slug=of.slug,
+            label=plan.label(about), model=runs[-1]["model"] if runs else "", version=self.version(),
+        )  # fmt: skip
+        where = self.store.project(of.slug)
+        if where is not None:
+            on = self.store.get("triage") == triage.ON
+            await self.say(where, stepreport.announcement(filed, plan.label(about), on), notice=True, job=of.id, step=about.id)
+        return Outcome("done", message or f"Filed report #{filed.id}.")
 
     def after(self, job: Job, step: Step, outputs: list[dict]) -> str:
         """For the worker: what comes after its step, as the job's workflow has it, so its

@@ -104,6 +104,9 @@ class SheetData:
     transcripts: dict[int, list[Line]]  # by run id, for finished runs
     notes: list[str]  # context the Architect gave this step
     configurable: bool
+    reportable: bool = False  # stopped or failed: the Architect can ask for a report on it (stepreport.py)
+    reporting: bool = False  # a report on it is being written
+    reported: int | None = None  # the report on it they asked for, once it's filed
 
 
 # --- the page -------------------------------------------------------------------------
@@ -473,9 +476,28 @@ def sheet_controls(d: SheetData) -> str:
         out.append(action_form("restore", "Undo skip", job=job.id, step=s.id, position=s.position, back=back))
     if job.state in ACTIVE and s.state in OPEN and lane.position != 1:
         out.append(action_form("move", f"Run {lane.project.name} next", job=job.id, value="first", back=back))
+    if report := report_part(d, back):
+        out.append(report)
     if not out:
         return ""
     return "<section class='controls sheet-controls'>" + "".join(out) + "</section>"
+
+
+def report_part(d: SheetData, back: str) -> str:
+    """Asking for a report about golem on a step that was stopped or failed (stepreport.py), with
+    what the Architect saw; or, once they have, where it's at."""
+    if d.reported:
+        return f"<p class=hint>You reported this step: <a href='/reports?source=architect&amp;state='>report #{d.reported}</a>.</p>"
+    if d.reporting:
+        return "<p class=hint>An agent's writing a report on this step from its logs.</p>"
+    if not d.reportable:
+        return ""
+    return (
+        f"<form method=post action=/act class='reply report-ask'>{_hidden(action='report-step', job=d.lane.job.id, step=d.step.id, back=back)}"
+        "<textarea name=value rows=2 maxlength=2000 placeholder='What did you see? (optional) It hung for an hour on…' "
+        "aria-label='What you saw (optional)'></textarea><button>Create a report</button></form>"
+        "<p class=hint>For trouble with golem itself: an agent reads this step's logs and files a report for golem's triage.</p>"
+    )
 
 
 # --- the job page's step lists --------------------------------------------------------

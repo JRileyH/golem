@@ -308,9 +308,11 @@ STARTS = ("new", "change", "look", "propose", "adopt")
 # golem's triage of the reports about itself (triage.py): a job's start too, but none of a
 # workflow's, so no workflow can start one or be one.
 TRIAGE = "triage"
+# A report the Architect asked for on a step that was stopped or failed (stepreport.py): the same.
+REPORT = "report"
 # Jobs that only look: nothing is committed, pushed or deployed, so they can run between the
 # steps of a project's change.
-LOOKS = ("look", "propose", TRIAGE)
+LOOKS = ("look", "propose", TRIAGE, REPORT)
 EVERY = ("off", "hourly", "daily", "weekly")  # how often a project gets proposals
 # golem's own project, hidden from every list of projects (its slug is reserved: intake.RESERVED):
 # where its jobs about itself belong, its triage of reports about golem (triage.py).
@@ -843,7 +845,7 @@ class Store:
     ) -> Job:
         """A new job, which works in a tree of its own (Job.worktree)."""
         start = start or start_of(kind, playbook)
-        assert start in (*STARTS, TRIAGE), start
+        assert start in (*STARTS, TRIAGE, REPORT), start
         cur = self.db.execute(
             "INSERT INTO jobs (slug, kind, request, playbook, priority, created_at, updated_at, title, worktree, start)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)",

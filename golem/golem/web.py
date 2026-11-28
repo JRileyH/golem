@@ -41,7 +41,7 @@ from starlette.routing import Host, Route, Router
 
 from . import brand, config, conversation, gallery, home, insights, intake, ledger, options, pages, plan, pwa, turns
 from . import now as now_page
-from . import jobhistory, modes, newproject, projectpage, reports, reportspage, trials, trialspage, triage, widget
+from . import jobhistory, modes, newproject, projectpage, reports, reportspage, stepreport, trials, trialspage, triage, widget
 from .cards import fallback
 from .config import Settings
 from .control import Control, ControlError
@@ -213,6 +213,7 @@ def create_app(
         else:
             does = pages.DOES.get(step.kind, "")
         href = pages.step_href(job, step)
+        reportable = signed and stepreport.reportable(job, step)
         return pages.sheet(
             SheetData(
                 lane=data,
@@ -225,6 +226,9 @@ def create_app(
                 transcripts={r["id"]: live.transcript(r) for r in runs if r["outcome"] is not None},
                 notes=(store.step_notes(step.id) if step.id else []) + (store.node_notes(job.id, step.node_id) if step.node_id else []),
                 configurable=control.configurable(job, step),
+                reportable=reportable,
+                reporting=reportable and stepreport.under_way(store, step.id) is not None,
+                reported=filed.id if reportable and (filed := stepreport.filed(store, step.id)) else None,
             ),
             signed,
             now,
@@ -855,6 +859,8 @@ def create_app(
                     message = control.workers(value)
                 case "kill":
                     message = await control.kill(job)
+                case "report-step":
+                    message = control.report_step(job, step, value)
                 case "setting":
                     message = await control.setting(slug, form.get("name", ""), value)
                 case "proposal-kind":

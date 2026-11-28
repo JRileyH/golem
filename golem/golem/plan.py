@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from . import engine as graphs
 from . import modes
 from .config import Settings
-from .store import ACTIVE, OPEN, TRIAGE, Job, Project, Step, Store
+from .store import ACTIVE, OPEN, REPORT, TRIAGE, Job, Project, Step, Store
 
 # How golem's own steps read in messages and on the status page.
 LABELS = {
@@ -48,7 +48,7 @@ CLASSES = {
     "review": "finish", "second-pass": "finish", "docs": "finish", "alert": "finish", "test": "finish",
     "checkin": "wait", "choose": "wait", "pick": "wait",
     "lint": "ship", "push": "ship", "pr": "ship", "checks": "ship", "merge": "ship", "deploy": "ship",
-    "refresh": "look", "examine": "look", "answer": "look", "propose": "look", "proposals": "look", "triage": "look",
+    "refresh": "look", "examine": "look", "answer": "look", "propose": "look", "proposals": "look", "triage": "look", "report": "look",
 }  # fmt: skip
 # Steps golem puts in where they're needed: each is part of the section it's in (the class of the
 # next step that has one). A fix after failed CI is shipping; a catch-up with main before
@@ -137,13 +137,17 @@ def planned(settings: Settings, store: Store, job: Job) -> list[Step]:
 
 def preview(settings: Settings, store: Store, job: Job) -> dict | None:
     """The copy of its workflow a job that hasn't started will take, as it is now. A triage's is
-    golem's code, never a workflow (triage.py)."""
+    golem's code, never a workflow (triage.py), and so is a report's (stepreport.py)."""
     from .workflows import Library
 
     if job.start == TRIAGE:
         from .triage import snapshot
 
         return snapshot()
+    if job.start == REPORT:
+        from .stepreport import snapshot as report_snapshot
+
+        return report_snapshot()
     key, _ = workflow_for(job, store.project(job.slug))
     library = Library(store, settings.process_dir / "workflows", settings.web_password)
     wf = library.get(key)

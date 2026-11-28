@@ -439,6 +439,30 @@ def test_a_stopped_job_and_the_step_it_was_on_are_red_not_under_way(golem, page)
     assert "<span class='badge trouble'>■ stopped</span>" in sheet and "So far" not in sheet
 
 
+def test_the_architect_asks_for_a_report_from_a_stopped_steps_sheet(golem, page):
+    from golem import stepreport
+
+    job = page.job
+    start(golem, job, "mvp")
+    golem.scheduler.prepare(golem.store.job(job.id))
+    golem.scheduler.kill(job.id)
+    mvp, spec = by_name(golem, job, "mvp"), by_name(golem, job, "spec")
+    assert "Create a report" not in page.get(sheet_of(job, mvp)).text  # signed out: nothing to ask
+    sign_in(page)
+    assert "Create a report" in page.get(sheet_of(job, mvp)).text and "Create a report" not in page.get(sheet_of(job, spec)).text  # spec was done
+    said = unquote(act(page, action="report-step", job=job.id, step=mvp.id, value="It hung for an hour."))
+    assert "An agent's reading the step's logs" in said
+    assert stepreport.said_of(golem.store.jobs_from("report")[-1]) == "It hung for an hour."
+    sheet = page.get(sheet_of(job, mvp)).text
+    assert "An agent's writing a report on this step" in sheet and "Create a report" not in sheet
+    assert "being%20written%20already" in act(page, action="report-step", job=job.id, step=mvp.id)
+    assert page.get("/").status_code == 200 and page.get("/reports").status_code == 200  # with it queued
+
+    golem.store.update_job(golem.store.jobs_from("report")[-1].id, state="done")
+    filed = golem.store.add_report("environment", "blocked", "pkill hung", source="architect", job_id=job.id, step_id=mvp.id, slug="trees")
+    assert f"report #{filed.id}</a>" in page.get(sheet_of(job, mvp)).text
+
+
 def test_a_step_before_it_starts_can_get_its_own_model_effort_and_context(golem, page):
     sign_in(page)
     job = page.job

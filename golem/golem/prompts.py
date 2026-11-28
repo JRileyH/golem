@@ -8,6 +8,7 @@ from string import Template
 from . import plan
 from .config import Settings
 from .proposals import LENSES, Lens, kinds, past
+from .reports import KIND_HELP
 from .store import Job, Project, Proposal, Step
 
 # Golem's own steps worth telling a worker about in "Done so far".
@@ -166,6 +167,28 @@ class Prompts:
             logs=s.state_dir / "jobs",
             past=past(earlier),
             max=most,
+            cwd=cwd,
+        )
+
+    def report_step(self, name: str, job: Job, step: Step, said: str, step_file: Path, cwd: Path, source: Path, version: str,
+                    logs: Path) -> str:  # fmt: skip
+        """A report the Architect asked for on a step that was stopped or failed (stepreport.py):
+        the step, what they said, and where its logs and golem's source and process files are."""
+        how = {"stopped": "was under way when the job was stopped", "failed": "failed"}.get(step.state, step.state)
+        return self.render(
+            "report-step",
+            project=name,
+            job=job.id,
+            title=plan.title(job),
+            label=plan.label(step),
+            how=how,
+            said=said or "(nothing: they only asked for a report)",
+            step_file=step_file,
+            logs=logs,
+            source=source,
+            version=version[:12] or "unknown",
+            process=self.settings.process_dir,
+            kinds="\n".join(f"  - `{k}`: {v}" for k, v in KIND_HELP.items()),
             cwd=cwd,
         )
 

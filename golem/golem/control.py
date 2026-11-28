@@ -20,6 +20,8 @@
 - Turn golem's triage of the reports about itself on or off, and take each fix it proposes
   to golem (a prompt for the Architect to paste into a session in golem's repo) or turn it down, with
   why (triage.py). Or clear all the reports and triage at once, once they're out of date.
+- Ask for a report on a step that was stopped or failed, saying what they saw: a small agent
+  writes it from the step's logs, for triage (stepreport.py).
 
 Each change to a project is posted in its conversation, so it stays the record of the job.
 """
@@ -31,7 +33,7 @@ import re
 import shutil
 from dataclasses import replace
 
-from . import modes, options, plan, shipments, triage
+from . import modes, options, plan, shipments, stepreport, triage
 from .proposals import LENSES, WAITING, kinds
 from .scheduler import Scheduler
 from .talk import STATUS
@@ -394,6 +396,22 @@ class Control:
         if on:
             return "golem triages the reports about itself when it has nothing else to do."
         return "golem keeps the reports about itself, and doesn't triage them."
+
+    def report_step(self, job_id: int, step_id: int, said: str = "") -> str:
+        """The Architect asks for a report on a step that was stopped or failed (stepreport.py): a
+        small agent writes one from its logs, with what they saw, for golem's triage. One a step."""
+        job, step = self.store.job(job_id), self.store.step(step_id) if step_id else None
+        if job is None or step is None or step.job_id != job.id:
+            raise ControlError("No such step.")
+        if not stepreport.reportable(job, step):
+            raise ControlError("Only a step that was stopped or failed can be reported.")
+        if found := stepreport.filed(self.store, step.id):
+            raise ControlError(f"You reported that step already: report #{found.id}, on the Reports page.")
+        if stepreport.under_way(self.store, step.id):
+            raise ControlError("A report on that step is being written already.")
+        stepreport.start(self.store, step, said)
+        self.scheduler.wake()
+        return "An agent's reading the step's logs to write a report. It's filed on the Reports page, for golem's triage."
 
     async def clear_reports(self) -> str:
         """The Architect wipes the reports about golem and its triage of them (Store.clear_reports), once a
