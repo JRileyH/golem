@@ -297,6 +297,9 @@ FINISHED = ("done", "failed", "killed")
 OPEN = ("pending", "running", "waiting")
 # The rest: done, skipped, failed (it left by its fail output, or an agent was blocked), and
 # stopped (it was under way when its job was stopped or given up on: it never finished).
+# Which steps a job stopped leaves stopped: under way, waiting on the Architect, or failed and
+# waiting to be tried again or for a hint (pending again, with its error).
+UNFINISHED_STEP = "(state IN ('running', 'waiting') OR (state = 'pending' AND error IS NOT NULL))"
 # Where a job comes from, which says what it may do: a new project from the inbox, a change to
 # one from its conversation, a question about one (look), golem's own look for improvements
 # (propose), taking on a repo golem didn't make (adopt). `sub` is for workflows used only inside
@@ -605,9 +608,10 @@ class Store:
         if self.get("stopped_steps") is None:
             # A job stopped (or given up on) left the step it was on running for good, so it looked
             # under way, its time counting up. Such steps are stopped, ending when the job did.
+            ended = "COALESCE(ended_at, (SELECT updated_at FROM jobs WHERE jobs.id = steps.job_id))"
             self.db.execute(
-                "UPDATE steps SET state = 'stopped', ended_at = COALESCE(ended_at, (SELECT updated_at FROM jobs WHERE jobs.id = steps.job_id))"
-                " WHERE state IN ('running', 'waiting') AND job_id IN (SELECT id FROM jobs WHERE state IN ('killed', 'failed'))"
+                f"UPDATE steps SET state = 'stopped', ended_at = CASE WHEN started_at IS NULL THEN ended_at ELSE {ended} END"
+                f" WHERE {UNFINISHED_STEP} AND job_id IN (SELECT id FROM jobs WHERE state IN ('killed', 'failed'))"
             )
             self.put("stopped_steps", "1")
 
@@ -1032,9 +1036,11 @@ class Store:
         return self.step(step_id)
 
     def stop_steps(self, job_id: int) -> None:
-        """The job's step under way (or waiting on the Architect) stopped with it: it never finished."""
+        """The job's step under way, waiting on the Architect, or failed and waiting to be tried
+        again (or for a hint) stopped with it: it never finished. One that had started ends now."""
         self.db.execute(
-            "UPDATE steps SET state = 'stopped', ended_at = COALESCE(ended_at, ?) WHERE job_id = ? AND state IN ('running', 'waiting')",
+            f"UPDATE steps SET state = 'stopped', ended_at = CASE WHEN started_at IS NULL THEN ended_at ELSE COALESCE(ended_at, ?) END"
+            f" WHERE job_id = ? AND {UNFINISHED_STEP}",
             (now(), job_id),
         )
 

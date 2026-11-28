@@ -981,14 +981,19 @@ def test_steps_left_under_way_by_jobs_stopped_before_are_stopped_once(tmp_path):
     killed, running = store.add_job("trees", "change", "a", "feature"), store.add_job("trees", "change", "b", "feature")
     for job in (killed, running):
         store.add_steps(job.id, [Step(0, job.id, 0, "agent", "build", state="running", started_at="2026-11-28T10:00:00+00:00")])
+    stuck = store.add_job("trees", "change", "c", "feature")  # its merge failed three times: it waited for the Architect
+    store.add_steps(stuck.id, [Step(0, stuck.id, 0, "merge", "merge"), Step(0, stuck.id, 0, "deploy", "deploy")])
+    store.update_step(store.steps(stuck.id)[0].id, error="GraphQL: Something went wrong")
     store.update_job(killed.id, state="killed")
     store.update_job(running.id, state="running")
+    store.update_job(stuck.id, state="killed")
     ended = store.job(killed.id).updated_at
     store.db.execute("DELETE FROM kv WHERE key = 'stopped_steps'")  # a database from before
     store = Store(tmp_path / "golem.db")
     [stopped], [under_way] = store.steps(killed.id), store.steps(running.id)
     assert (stopped.state, stopped.ended_at) == ("stopped", ended)  # it ended with its job
     assert (under_way.state, under_way.ended_at) == ("running", None)
+    assert [(s.state, s.ended_at) for s in store.steps(stuck.id)] == [("stopped", None), ("pending", None)]  # it never got to deploy
 
 
 def test_tags_move_with_their_project(tmp_path):
