@@ -10,7 +10,7 @@ Every project repo has the same shape, so any worker can pick it up later.
 | `bin/test` | Runs the tests, from a fresh checkout. CI runs it, and so do golem's Test steps. |
 | `Dockerfile` | Builds the image CI pushes. |
 | `deploy/compose.yml` | What the deployer runs (rules in skills/deploy.md). |
-| `.github/workflows/build.yml` | Tests, then builds and pushes the image. |
+| `.github/workflows/build.yml` | Tests, then builds and pushes the image (a PR's too, with the `preview` label). |
 | `docs/brief.md` | Riggy's original request and the brief. |
 | `docs/specs/` | Specs: `mvp.md`, then one per bigger change. |
 | `docs/decisions.md` | One line per decision: what, and why. |
@@ -81,6 +81,11 @@ server's architecture: write the value of `$GOLEM_PLATFORM` (e.g.
 failing test blocks the image. Free private repos get 2,000 Actions minutes a month across all projects:
 keep CI quick and cache dependencies.
 
+Main's commits are pushed as images; a PR's only when it has the `preview` label
+(golem puts it on a trial's arms), tagged with the PR's own commit, so the
+deployer can run it as a preview at the project's address. Keep those lines as
+they are: golem looks for them before it asks for a preview.
+
 ```yaml
 name: build
 
@@ -88,6 +93,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
 
 permissions:
   contents: read
@@ -109,10 +115,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}  # a PR's own commit, as its tag says
       - uses: docker/setup-qemu-action@v3  # the runner is x86; the server may not be
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'preview')
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -121,15 +129,16 @@ jobs:
         with:
           context: .
           platforms: <$GOLEM_PLATFORM>
-          push: ${{ github.event_name == 'push' }}
-          tags: ghcr.io/${{ github.repository }}:${{ github.sha }}
+          push: ${{ github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'preview') }}
+          tags: ghcr.io/${{ github.repository }}:${{ github.event.pull_request.head.sha || github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 ```
 
 For a Python project, swap the setup for `astral-sh/setup-uv@v6`.
 If a project needs a second image, add another build step tagged
-`ghcr.io/${{ github.repository }}/<name>:${{ github.sha }}`.
+`ghcr.io/${{ github.repository }}/<name>:${{ github.event.pull_request.head.sha || github.sha }}`,
+pushed on the same condition.
 
 ## AGENTS.md template
 

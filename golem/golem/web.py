@@ -415,6 +415,22 @@ def create_app(
         return respond(request, f"Trial {trial.id}", pages.region("trial", part), signed, here="trials", up=("/trials", "Trials"),
                        parts={"trial": part})  # fmt: skip
 
+    async def trial_view(request: Request) -> Response:
+        """See an arm's preview, or the live site: the cookie that says which, for the project's
+        address (on the whole domain golem's sites share), then the site. Not a secret: anyone
+        who guessed the cookie would see a preview, and nothing more (trials.py)."""
+        trial, which = store.trial(request.path_params["trial_id"]), request.path_params["which"]
+        if trial is None or which not in (*trials.ARMS, "live"):
+            return HTMLResponse("No such trial.", 404)
+        response = RedirectResponse(settings.project_url(trial.slug), 303)
+        domain = settings.base_domain if "." in settings.base_domain else None  # localhost: the browser's own rules
+        name = trials.cookie(trial.slug)
+        if which == "live":
+            response.delete_cookie(name, domain=domain, path="/")
+        else:
+            response.set_cookie(name, f"t{trial.id}{which}", max_age=7 * 86400, domain=domain, path="/", samesite="lax", secure=secure)
+        return response
+
     async def trial_csv(request: Request) -> Response:
         """A trial's arms in compare.py's CSV: what was said is in it, so signed in only."""
         trial = store.trial(request.path_params["trial_id"])
@@ -904,6 +920,7 @@ def create_app(
             Route("/trials", trials_page),
             Route("/trials/{trial_id:int}", trial_page),
             Route("/trials/{trial_id:int}/csv", trial_csv),
+            Route("/trials/{trial_id:int}/view/{which}", trial_view),
             Route("/reports/proposals/{proposal_id:int}", fix_page),
             Route("/login", login, methods=["POST"]),
             Route("/logout", logout, methods=["POST"]),

@@ -8,15 +8,21 @@ project's request box ("Compare with"). Each arm:
 - takes no turns on its project, and nothing waits for it (turns.py, shipments.py)
 - runs in a worker slot of its own, beside the workers setting's, so neither arm's step waits
   for the other's to free one (Scheduler.fill)
-- opens its PR and runs CI like any change, but merges and deploys nothing: its work waits on
-  its PR
+- opens its PR and runs CI like any change, but merges nothing: its work waits on its PR
+- deploys a preview instead: its PR's commit as a variant of the project, at the project's own
+  address for anyone with its cookie (golem-<slug>=t<trial><arm>), on a copy of the project's
+  data, so whatever it migrates or writes never touches the live site's (the deployer's
+  deploy.py). Its PR has the `preview` label, which has the project's CI keep its image; a
+  project whose CI doesn't yet (skills/new-repo.md) gets no preview
 
 At the end of its workflow, an arm waits at its pick (a block golem puts in the arm's copy of
 the workflow, `with_pick`). The Trials page shows the arms side by side: what each did, how long
 it took and what it cost, its PR and its CI. Riggy picks one, or neither, with a note: the
 trial's verdict. The arm he picks ships the usual way, from its push on (catching up with main
 first: Scheduler.needs_sync), and is from then on a change like any other. The other closes its
-PR. Picking while an arm is still working stops it.
+PR. Picking while an arm is still working stops it. Either way each preview comes down, its
+copies with it: a variant lives only while its arm waits on Riggy's pick, and golem stops any
+other it finds (Scheduler.tidy_variants), so copies of a project's data never pile up.
 
 Pure, but for `csv`, which reads the arms' logs (compare.py).
 """
@@ -25,8 +31,10 @@ from __future__ import annotations
 
 import csv as _csv
 import io
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 
 from . import engine, ledger, modes, plan
 from .store import ACTIVE, Job, Step, Store, Trial
@@ -34,6 +42,9 @@ from .store import ACTIVE, Job, Step, Store, Trial
 ARMS = ("a", "b")
 NEITHER = "neither"
 PICK = "pick"  # the id of the block an arm waits at
+PREVIEW_LABEL = "preview"  # on an arm's PR: the project's CI keeps its image, for its preview
+# The line of a project's build workflow that keeps a labelled PR's image (skills/new-repo.md).
+KEEPS_PREVIEWS = re.compile(r"labels\.\*\.name,\s*['\"]preview['\"]")
 
 
 def with_pick(snap: dict) -> dict:
@@ -53,6 +64,22 @@ def with_pick(snap: dict) -> dict:
     nodes[PICK] = {"id": PICK, "type": "pick", "ref": PICK, "path": "", "name": PICK}
     edges[PICK] = {"end": ends[0], "ship": pushes[-1]}
     return snap
+
+
+def variant(job: Job) -> str:
+    """An arm's preview, as the deployer names it: "t3a" (trial 3, arm a)."""
+    return f"t{job.trial}{job.arm}"
+
+
+def cookie(slug: str) -> str:
+    """The cookie that says which of a project's variants a browser sees (the deployer's compose.cookie_name)."""
+    return f"golem-{slug}"
+
+
+def keeps_previews(checkout: Path) -> bool:
+    """Whether the project's CI keeps a PR's image when it has the preview label."""
+    path = checkout / ".github" / "workflows" / "build.yml"
+    return path.is_file() and KEEPS_PREVIEWS.search(path.read_text(errors="replace")) is not None
 
 
 def arm_name(job: Job) -> str:
@@ -116,6 +143,7 @@ class Side:
     model: str  # its model for every other step ("*"), as it ran: a free model by its name
     cost: ledger.Row
     ready_seconds: float | None  # from its first step to its pick; None until it gets there
+    preview: str  # how its preview went: "up", or why there's none ("" while it's to come)
     pr: str  # its PR's address, once it has one
     ci: str  # passed | failed | waiting | "" for none yet
     ci_link: str
@@ -135,13 +163,15 @@ def side(job: Job, steps: list[Step], runs: list[dict], now: datetime | None = N
     started = [s.started_at for s in steps if s.started_at]
     picks = [s for s in steps if s.kind == "pick" and s.started_at]
     ready = ledger.seconds(min(started), picks[0].started_at) if started and picks else None
+    deploy = next((s for s in reversed(steps) if s.kind == "deploy" and s.started_at), None)
+    preview = ("up" if deploy.links.get("preview") else deploy.summary) if deploy and deploy.state in ("done", "skipped") else ""
     pr = next((s.links["pr"] for s in reversed(steps) if s.kind == "pr" and s.links.get("pr")), "")
     checks = next((s for s in reversed(steps) if s.kind == "checks" and s.started_at), None)
     ci = ""
     if checks is not None:
         ci = {"pass": "passed", "fail": "failed"}.get(checks.port, "waiting" if checks.state in ("running", "pending", "waiting") else checks.state)
     harness = kept.harness if kept else (modes.load().get(job.mode).harness if job.mode in modes.load() else "claude")
-    return Side(job, steps, mode_name(job), harness, model, ledger.row(job, steps, runs, now or datetime.now(UTC)), ready, pr, ci,
+    return Side(job, steps, mode_name(job), harness, model, ledger.row(job, steps, runs, now or datetime.now(UTC)), ready, preview, pr, ci,
                 checks.links.get("ci", "") if checks else "")  # fmt: skip
 
 

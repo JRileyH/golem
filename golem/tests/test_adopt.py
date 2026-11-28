@@ -129,10 +129,11 @@ def test_hellos_workflow_passes_with_nothing_to_test(tmp_path):
     [
         (lambda t: t.replace("  pull_request:\n", ""), "doesn't run on pull requests"),
         (lambda t: t.replace("branches: [main]", "branches: [develop]"), "doesn't run on pushes to main"),
-        (lambda t: t.replace("${{ github.sha }}", "latest"), "doesn't tag the image ghcr.io/unlaunched/mimic:<commit sha>"),
+        (lambda t: t.replace("${{ github.event.pull_request.head.sha || github.sha }}", "latest"), "doesn't tag the image ghcr.io/unlaunched/mimic:<commit sha>"),
         (lambda t: t.replace(f"platforms: {ARM}", "platforms: linux/amd64"), f"doesn't build it for the server ({ARM})"),
         (lambda t: t.replace(f"          platforms: {ARM}\n", ""), f"doesn't build it for the server ({ARM})"),
-        (lambda t: t.replace("push: ${{ github.event_name == 'push' }}", "push: false"), "doesn't push the image"),
+        (lambda t: t.replace("push: ${{ github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'preview') }}", "push: false"),
+         "doesn't push the image"),
         (lambda t: t.replace("    needs: test\n", ""), "builds the image without waiting for the tests"),
     ],
 )
@@ -147,8 +148,9 @@ def test_a_workflow_unlike_the_skills_is_fixable_and_says_how(tmp_path, change, 
 def test_workflows_written_other_ways_still_pass(tmp_path):
     golem_shaped(tmp_path)
     workflow = tmp_path / ".github" / "workflows" / "build.yml"
-    text = workflow.read_text().replace("on:\n  push:\n    branches: [main]\n  pull_request:\n", "on: [push, pull_request]\n")
-    text = text.replace("ghcr.io/${{ github.repository }}:${{ github.sha }}", "ghcr.io/unlaunched/mimic:${{github.sha}}")
+    on = "on:\n  push:\n    branches: [main]\n  pull_request:\n    types: [opened, synchronize, reopened, labeled]\n"
+    text = workflow.read_text().replace(on, "on: [push, pull_request]\n")
+    text = text.replace("ghcr.io/${{ github.repository }}:${{ github.event.pull_request.head.sha || github.sha }}", "ghcr.io/unlaunched/mimic:${{github.sha}}")
     workflow.write_text(text)
     assert adopt.workflow(tmp_path, "unlaunched", "mimic", ARM).state == PASS
     # On x86 a workflow that names no platform builds for the server anyway.

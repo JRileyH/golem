@@ -31,7 +31,9 @@ from .workspace import CI, About
 PASS, FIXABLE, BLOCKING = "pass", "fixable", "blocking"
 MARKS = {PASS: "✓", FIXABLE: "→", BLOCKING: "✗"}
 BRIEF = "docs/brief.md"  # the one gap golem fills itself, without a worker
-SHA_TAG = ":${{github.sha}}"  # how CI tags the image (expressions written without spaces)
+# How CI tags the image (expressions written without spaces): with the commit, and in golem's
+# template a PR's own commit for a PR (its preview, skills/new-repo.md).
+SHA_TAGS = (":${{github.sha}}", ":${{github.event.pull_request.head.sha||github.sha}}")
 RUNNER_PLATFORM = "linux/amd64"  # what an image is built for when the workflow names no platform
 
 
@@ -149,7 +151,7 @@ def workflow_problems(text: str, org: str, slug: str, platform: str, tested: boo
         problems.append("doesn't run on pull requests")
     if not _pushes_to_main(on):
         problems.append("doesn't run on pushes to main")
-    if not _words(opts.get("tags")) & {"ghcr.io/${{github.repository}}" + SHA_TAG, f"ghcr.io/{org}/{slug}" + SHA_TAG}:
+    if not _words(opts.get("tags")) & {image + tag for image in ("ghcr.io/${{github.repository}}", f"ghcr.io/{org}/{slug}") for tag in SHA_TAGS}:
         problems.append(f"doesn't tag the image ghcr.io/{org}/{slug}:<commit sha>")
     platforms = _words(opts.get("platforms"))
     if platform not in platforms and (platforms or platform != RUNNER_PLATFORM):
@@ -324,9 +326,9 @@ def _pushes_to_main(on: object) -> bool:
 
 
 def _words(value: object) -> set[str]:
-    """A workflow value (a string or a list) split into words, with `${{ x }}` written `${{x}}`."""
+    """A workflow value (a string or a list) split into words, with `${{ x || y }}` written `${{x||y}}`."""
     text = " ".join(map(str, value)) if isinstance(value, list) else str(value or "")
-    text = re.sub(r"\$\{\{\s*(.*?)\s*\}\}", lambda m: "${{" + m[1] + "}}", text)
+    text = re.sub(r"\$\{\{(.*?)\}\}", lambda m: "${{" + re.sub(r"\s+", "", m[1]) + "}}", text)
     return {w for w in re.split(r"[\s,]+", text) if w}
 
 

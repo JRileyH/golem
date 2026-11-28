@@ -61,12 +61,30 @@ class FakeDeployer:
         self.fetches: list[bool] = []
         self.upgrades = 0
         self.upgrade_refused = ""  # set to make upgrades fail with this reason
+        self.variant_deploys: list[tuple[str, str, str]] = []  # (slug, variant, sha)
+        self.running_variants: dict[tuple[str, str], str] = {}  # (slug, variant): sha, what /variants lists
+        self.variants_stopped: list[tuple[str, str]] = []
+        self.refuse_variants: list[str] = []  # problems for the next variant deploys, in order
 
     async def deploy(self, slug: str, sha: str) -> Deployment:
         self.deploys.append((slug, sha))
         if self.refuse:
             return Deployment(False, problem=self.refuse.pop(0))
         return Deployment(True, url=f"https://{slug}.unlaunched.dev/")
+
+    async def deploy_variant(self, slug: str, variant: str, sha: str) -> Deployment:
+        self.variant_deploys.append((slug, variant, sha))
+        if self.refuse_variants:
+            return Deployment(False, problem=self.refuse_variants.pop(0))
+        self.running_variants[(slug, variant)] = sha
+        return Deployment(True, url=f"https://{slug}.unlaunched.dev/")
+
+    async def stop_variant(self, slug: str, variant: str) -> None:
+        self.variants_stopped.append((slug, variant))
+        self.running_variants.pop((slug, variant), None)
+
+    async def variants(self) -> list[dict]:
+        return [{"slug": s, "variant": v, "sha": sha, "deployed_at": ""} for (s, v), sha in self.running_variants.items()]
 
     async def validate(self, slug: str, sha: str) -> Deployment:
         self.validated.append((slug, sha))

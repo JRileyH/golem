@@ -88,6 +88,7 @@ GONE = "Checklist mode is gone: passed over"  # a checklist's step left in a job
 PORTS = 20000
 PORTS_PER_SLOT = 100
 MONITOR_SECONDS = 15  # how often a running agent step is checked on
+VARIANTS_EVERY = timedelta(minutes=10)  # how often golem stops the deployer's variants it no longer wants (tidy_variants)
 HEARTBEAT_SECONDS = 20 * 60  # no news from an agent step this long: say what it's on
 # Nothing logged this long and the run is stopped and retried. Claude Code logs while it
 # thinks, and its commands time out after ten minutes, so a live run is never this quiet.
@@ -166,6 +167,7 @@ class Scheduler:
         self.running: dict[int, Running] = {}  # by job id
         self.shipping_out: set[int] = set()  # shipments whose riders are being seen out (ship_out)
         self.trial_locks: dict[int, asyncio.Lock] = {}  # by trial: its arms set up one at a time (do_setup)
+        self.variants_tidied: datetime | None = None  # when tidy_variants last looked
         self._wake = asyncio.Event()
 
     # --- control --------------------------------------------------------------
@@ -207,6 +209,8 @@ class Scheduler:
             if s.carrier == job_id:
                 self.store.end_shipment(s.id, "dropped")
                 log.info("shipment %s dropped: job %s stopped", s.id, job_id)
+        if job.trial:  # a trial's arm: its preview goes at the scheduler's next look (tidy_variants)
+            self.variants_tidied = None
         self.wake()
         return True
 
@@ -236,6 +240,7 @@ class Scheduler:
         try:
             while True:
                 await self.tidy()  # what jobs that ended left
+                await self.tidy_variants()  # previews no arm waits with any more
                 await self.ship_out()  # the jobs that rode along in a shipment that's over
                 if self.upgrades.holding():  # nothing new starts; the upgrade goes once nothing's running
                     if self.upgrades.state == "pending" and not self.running:
@@ -1219,7 +1224,8 @@ class Scheduler:
                 "\n\n".join(p for p in (f"### Job {j.id}: {plan.title(j)}", issue, work) if p) for j, (_, issue, work) in zip(jobs, parts)
             ]
             body = "\n\n".join([*sections, f"Opened by golem (job {job.id}), shipping {shipments.names(jobs)} together; it merges this once CI passes."])
-        pr = await self.workspace.open_pr(project.slug, self.branch(job), title, body)
+        labels = (trials.PREVIEW_LABEL,) if self.store.on_trial(job) else ()  # its CI keeps the image, for its preview
+        pr = await self.workspace.open_pr(project.slug, self.branch(job), title, body, labels)
         if pr is None:
             return Outcome("skipped", "Nothing to merge.")
         return Outcome("done", f"PR #{pr.number} is open{self.along(riders)}.", {"pr": pr.url})
@@ -1263,7 +1269,7 @@ class Scheduler:
         Skipped if this job already deployed that commit (nothing new since: a skipped design pass),
         and by a trial's arm until it's picked: nothing of its is on main."""
         if self.store.on_trial(job):
-            return Outcome("skipped", "Not deployed: a trial's arm ships only if you pick it.", port="pass")
+            return await self.preview(job, project, step)
         sha = await self.workspace.main_sha(project.slug)
         deployed = [s for s in self.store.steps(job.id) if s.kind == "deploy" and s.state == "done" and s.position < step.position]
         if deployed and deployed[-1].links.get("commit") == self.commit_url(project, sha):
@@ -1281,6 +1287,54 @@ class Scheduler:
             await self.refresh_card(project, job)
         live = f"{sha[:7]} is live{self.along(self.riders(job))}."
         return Outcome("done", live, {"site": url, "commit": self.commit_url(project, sha)}, port="pass")
+
+    async def preview(self, job: Job, project: Project, step: Step) -> Outcome:
+        """A trial's arm's deploy: its PR's commit as a variant of the project, at its address for
+        anyone with its cookie, on a copy of its data (trials.py). Nothing if the project's CI
+        doesn't keep PR images; a fix follows if the deployer refuses it or it doesn't answer."""
+        if not trials.keeps_previews(self.checkout(project, job)):
+            return Outcome("skipped", "No preview: this project's CI doesn't keep PR images yet (skills/new-repo.md).", port="pass")
+        pr = await self.workspace.pull_request(project.slug, self.branch(job))
+        if pr is None:
+            return Outcome("skipped", "No preview: it has no PR.", port="pass")
+        ci = await self.wait_for_ci(project, step, pr.sha, f"PR #{pr.number}")
+        if ci.state != "done":
+            return ci
+        deployment = await self.deployer.deploy_variant(project.slug, trials.variant(job), pr.sha)
+        if not deployment.ok:
+            problem = f"The deployer couldn't run {pr.sha[:7]} as a preview:\n{deployment.problem}"
+            return Outcome("failed", f"the deployer refused {pr.sha[:7]} as a preview", {"commit": self.commit_url(project, pr.sha)}, problem, port="fail")
+        view = f"{self.settings.url('golem')}/trials/{job.trial}/view/{job.arm}"
+        return Outcome("done", f"Its preview is up: {pr.sha[:7]}, on a copy of the live site's data.", {"preview": view}, port="pass")
+
+    async def tidy_variants(self, force: bool = False) -> None:
+        """Stop the deployer's variants no arm waits with any more, with their copies of the
+        projects' data: a variant lives only while its arm is under way and its trial undecided.
+        Every VARIANTS_EVERY, or now (`force`). Best effort: the next look tries again."""
+        at = datetime.now(UTC)
+        if not force and self.variants_tidied and at - self.variants_tidied < VARIANTS_EVERY:
+            return
+        self.variants_tidied = at
+        try:
+            found = await self.deployer.variants()
+        except DeployerError as e:
+            log.warning("listing the deployer's variants: %s", e)
+            return
+        wanted = set()
+        for job in self.store.jobs(ACTIVE, limit=10_000):
+            trial = self.store.trial(job.trial) if job.trial else None
+            if trial and not trial.pick:
+                wanted.add((job.slug, trials.variant(job)))
+        for v in found:
+            if (v.get("slug"), v.get("variant")) not in wanted:
+                await self.stop_variant(v.get("slug", ""), v.get("variant", ""))
+
+    async def stop_variant(self, slug: str, variant: str) -> None:
+        try:
+            await self.deployer.stop_variant(slug, variant)
+            log.info("stopped %s's variant %s", slug, variant)
+        except DeployerError as e:
+            log.warning("stopping %s's variant %s: %s", slug, variant, e)
 
     async def do_checkin(self, job: Job, project: Project, step: Step) -> Outcome:
         """Ask Riggy and wait for his reply: by default, to try the live site. His reply goes to
@@ -1430,6 +1484,8 @@ class Scheduler:
                 if job.state in ACTIVE:
                     self.kill(job.id)
                 await self.close_arm(job, f"Closed: {why}.")
+        for job in arms:  # its previews: the arm picked ships to the live site, the other is closing
+            await self.stop_variant(trial.slug, trials.variant(job))
         if pick == trials.NEITHER and trial.issue and project:
             await self.workspace.close_issue(trial.slug, trial.issue, _join(f"Neither arm of trial {trial.id} was picked.", note.strip()))
         said = f"Trial {trial.id}: {why}." + (f" “{_first_line(note, 200)}”" if note.strip() else "")

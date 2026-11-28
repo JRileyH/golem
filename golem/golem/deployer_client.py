@@ -28,6 +28,9 @@ class Deployment:
 
 class Deployer(Protocol):
     async def deploy(self, slug: str, sha: str) -> Deployment: ...
+    async def deploy_variant(self, slug: str, variant: str, sha: str) -> Deployment: ...
+    async def stop_variant(self, slug: str, variant: str) -> None: ...
+    async def variants(self) -> list[dict]: ...
     async def validate(self, slug: str, sha: str) -> Deployment: ...
     async def stop(self, slug: str) -> None: ...
     async def delete(self, slug: str) -> None: ...
@@ -43,8 +46,35 @@ class DeployerClient:
 
     async def deploy(self, slug: str, sha: str) -> Deployment:
         """Deploy a pushed commit whose checks passed."""
+        return await self._deploy("/deploy", {"slug": slug, "sha": sha})
+
+    async def deploy_variant(self, slug: str, variant: str, sha: str) -> Deployment:
+        """A PR's commit, its checks passed, as one of the project's variants (trials.py): at the
+        project's address for anyone with its cookie, on a copy of its data made the first time."""
+        return await self._deploy("/variant", {"slug": slug, "variant": variant, "sha": sha})
+
+    async def stop_variant(self, slug: str, variant: str) -> None:
+        """A variant gone, with its copies of the project's data. Not being there is fine."""
         try:
-            r = await self.client.post("/deploy", json={"slug": slug, "sha": sha}, timeout=DEPLOY_TIMEOUT)
+            r = await self.client.post("/variant/stop", json={"slug": slug, "variant": variant})
+        except httpx.HTTPError as e:
+            raise DeployerError(f"the deployer didn't answer ({type(e).__name__})") from None
+        if r.status_code != 200:
+            raise DeployerError(_problem(r))
+
+    async def variants(self) -> list[dict]:
+        """Every variant the deployer is running: {slug, variant, sha, deployed_at}."""
+        try:
+            r = await self.client.get("/variants")
+        except httpx.HTTPError as e:
+            raise DeployerError(f"the deployer didn't answer ({type(e).__name__})") from None
+        if r.status_code != 200:
+            raise DeployerError(_problem(r))
+        return r.json()["variants"]
+
+    async def _deploy(self, path: str, data: dict) -> Deployment:
+        try:
+            r = await self.client.post(path, json=data, timeout=DEPLOY_TIMEOUT)
             body = r.json()
         except httpx.HTTPError as e:
             raise DeployerError(f"the deployer didn't answer ({type(e).__name__})") from None
@@ -133,6 +163,15 @@ class OfflineDeployer:
 
     async def deploy(self, slug: str, sha: str) -> Deployment:
         return Deployment(True, url=self.url.format(slug=slug))
+
+    async def deploy_variant(self, slug: str, variant: str, sha: str) -> Deployment:
+        return Deployment(True, url=self.url.format(slug=slug))
+
+    async def stop_variant(self, slug: str, variant: str) -> None:
+        pass
+
+    async def variants(self) -> list[dict]:
+        return []
 
     async def validate(self, slug: str, sha: str) -> Deployment:
         return Deployment(True)

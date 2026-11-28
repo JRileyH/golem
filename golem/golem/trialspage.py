@@ -44,9 +44,10 @@ def page(trial: Trial, project: Project | None, sides: list[Side], status: str, 
     """One trial: what was asked, its arms side by side, and the pick (or the form to make it)."""
     where = f"<a href='/p/{escape(trial.slug)}'>{escape(project.name if project else trial.slug)}</a>"
     csv = f" · <a href='/trials/{trial.id}/csv' download>CSV of every step and run</a>" if signed_in else ""
+    live = f" · <a href='/trials/{trial.id}/view/live' target=_blank rel=noopener>The live site ↗</a>" if any(s.preview == "up" for s in sides) else ""
     head = (
         f"<section class=card><h2>Trial {trial.id}: {escape(trials.title(trial))}</h2>"
-        f"<p class=sub>{where} · started {escape(trial.created_at[:16].replace('T', ' '))} · {escape(status)}{csv}</p>"
+        f"<p class=sub>{where} · started {escape(trial.created_at[:16].replace('T', ' '))} · {escape(status)}{live}{csv}</p>"
         f"<p class=request>{escape(trial.request)}</p></section>"
     )
     arms = "<div class=arms>" + "".join(_arm(s, trial, sides, now) for s in sides) + "</div>"
@@ -69,6 +70,7 @@ def _arm(s: Side, trial: Trial, sides: list[Side], now: datetime) -> str:
         ("Runs", f"{s.cost.runs}" + (f", {s.cost.fixes} fix{'es' if s.cost.fixes != 1 else ''}" if s.cost.fixes else "")),
         ("PR", f"<a href='{escape(s.pr)}' target=_blank rel=noopener>#{escape(s.pr.rsplit('/', 1)[-1])} ↗</a>" if s.pr else "<span class=muted>not yet</span>"),
         ("CI", (f"<a href='{escape(s.ci_link)}' target=_blank rel=noopener>{escape(s.ci)} ↗</a>" if s.ci_link else escape(s.ci)) if s.ci else "<span class=muted>not yet</span>"),
+        ("Preview", _preview(s, trial)),
     ]  # fmt: skip
     said = plan.last_said(s.steps)
     return (
@@ -79,6 +81,15 @@ def _arm(s: Side, trial: Trial, sides: list[Side], now: datetime) -> str:
         + (f"<p class=summary>{escape(said)}</p>" if said else "")
         + "</section>"
     )
+
+
+def _preview(s: Side, trial: Trial) -> str:
+    """The way to see the arm: its preview, at the project's own address, while it waits on the pick."""
+    if s.preview == "up" and not trial.pick and s.job.state in ACTIVE:
+        return f"<a class=button href='/trials/{trial.id}/view/{s.job.arm}' target=_blank rel=noopener>View {trials.arm_name(s.job)} ↗</a>"
+    if s.preview == "up":
+        return "<span class=muted>taken down</span>"
+    return f"<span class=muted>{escape(s.preview) if s.preview else 'not yet'}</span>"
 
 
 def _where(s: Side, trial: Trial) -> str:

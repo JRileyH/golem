@@ -133,15 +133,24 @@ phone.
   the project's default), arm B in the other. Both start from the same commit
   of main, on branches of their own, each in a worker slot of its own beside
   the workers setting's, and take no turns on the project, so neither slows the
-  other or anything else. Each opens its PR and runs CI, but merges and deploys
-  nothing, then waits for your pick. Its trial's page (Settings → Modes →
-  Trials) shows the arms side by side: time to ready, agent time, cost at API
-  prices, tokens, runs and fixes, the PR and CI. Pick one, or neither, with a
-  note: the arm you pick catches up with main and ships the usual way, and the
-  other closes its PR. Picking while the other arm is still working stops it.
-  Each trial's CSV has every step, run and message of both arms, as `just
-  compare` writes. One trial at a time on a project, and only for changes;
-  previews of each arm, to try before picking, come next.
+  other or anything else. Each opens its PR (labelled `preview`) and runs CI,
+  merges nothing, and deploys a **preview**: its PR's build at the project's own
+  address, for a browser with its cookie, running on a copy of the live site's
+  data (copied the first time, with the site paused for the moment it takes), so
+  whatever it migrates or writes never touches the real data. Then it waits for
+  your pick. Its trial's page (Settings → Modes → Trials) shows the arms side by
+  side: View A and View B (each sets the cookie and opens the site; "The live
+  site" clears it), time to ready, agent time, cost at API prices, tokens, runs
+  and fixes, the PR and CI. Pick one, or neither, with a note: both previews and
+  their copies come down, the arm you pick catches up with main and ships the
+  usual way, and the other closes its PR. Picking while the other arm is still
+  working stops it. A preview lives only while its arm waits on you, and golem
+  stops any other it finds, but each copy is more of the server's disk until you
+  pick. A project gets previews once its CI keeps a labelled PR's image (the
+  build workflow in `skills/new-repo.md`; new projects have it, older ones need
+  a change to theirs). Each trial's CSV has every step, run and message of both
+  arms, as `just compare` writes. One trial at a time on a project, and only
+  for changes.
 - **Adopting a repo golem didn't make:** on the New project page, "Adopt a repo
   golem didn't make": the repo, what it is (or its README says), and its name
   and tag. Golem checks it over first: its CI, build workflow,

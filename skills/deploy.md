@@ -95,7 +95,9 @@ passwords like this are fine. Prefer SQLite in a named volume when it's enough.
 - **A rule was broken:** the deployer's reasons say which; fix
   `deploy/compose.yml` to follow the rules above.
 - **Image not found:** CI didn't push it. The workflow must push
-  `ghcr.io/${{ github.repository }}:${{ github.sha }}` on pushes to `main`.
+  `ghcr.io/${{ github.repository }}:${{ github.sha }}` on pushes to `main`, and a
+  PR's commit (`github.event.pull_request.head.sha`) when it has the `preview`
+  label: a trial's preview runs that (skills/new-repo.md).
 - **No matching manifest / exec format error:** the image was built for another
   architecture. Set the workflow's `platforms:` to `$GOLEM_PLATFORM`
   (skills/new-repo.md).

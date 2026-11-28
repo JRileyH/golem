@@ -39,6 +39,10 @@ SAID_CHARS = 600  # of a failed command's output in its error's message: the end
 DETAIL_CHARS = 20_000  # of it kept whole (WorkspaceError.detail), for the step's log
 
 
+# What golem's labels on PRs mean, on GitHub.
+LABELS = {"preview": "golem: CI keeps this PR's image, for a preview of it (a trial's arm)"}
+
+
 class WorkspaceError(Exception):
     """Why a checkout or GitHub call failed: a short message, and for a command that failed, all
     it printed (`detail`), kept with the job's logs."""
@@ -110,7 +114,7 @@ class Workspace(Protocol):
     async def merge_branch(self, slug: str, branch: str, *, job: int | None = None) -> tuple[int, list[str]]: ...
     async def back_to_main(self, slug: str, branch: str, *, job: int | None = None) -> None: ...
     async def pull_request(self, slug: str, branch: str) -> PullRequest | None: ...
-    async def open_pr(self, slug: str, branch: str, title: str, body: str) -> PullRequest | None: ...
+    async def open_pr(self, slug: str, branch: str, title: str, body: str, labels: tuple[str, ...] = ()) -> PullRequest | None: ...
     async def close_pr(self, slug: str, branch: str, comment: str) -> int | None: ...
     async def merge(self, slug: str, pr: PullRequest, branch: str, *, job: int | None = None) -> str: ...
     async def merged(self, slug: str, number: int) -> str | None: ...
@@ -462,17 +466,21 @@ class GitHubWorkspace:
         prs = json.loads(out or "[]")
         return PullRequest(prs[0]["number"], prs[0]["url"], prs[0]["headRefOid"]) if prs else None
 
-    async def open_pr(self, slug: str, branch: str, title: str, body: str) -> PullRequest | None:
-        """The branch's open PR, opened now if need be. None if the branch has nothing for main."""
+    async def open_pr(self, slug: str, branch: str, title: str, body: str, labels: tuple[str, ...] = ()) -> PullRequest | None:
+        """The branch's open PR, opened now if need be, with `labels` (made on the repo if it hasn't
+        them: a trial's arm's `preview` has its CI keep its image). None if the branch has nothing for main."""
         pr = await self.pull_request(slug, branch)
         if pr:
             return pr
         code, _ = await run("git", "rev-parse", "--verify", "--quiet", f"origin/{branch}", cwd=self.path(slug))
         if code != 0 or not await self.ahead(slug, f"origin/{branch}"):
             return None
+        for label in labels:  # --force: made, or left as it is
+            await run("gh", "label", "create", label, "--repo", f"{self.org}/{slug}", "--force", "--color", "1f6feb",
+                      "--description", LABELS.get(label, "golem"))  # fmt: skip
         code, out = await run(
             "gh", "pr", "create", "--repo", f"{self.org}/{slug}", "--head", branch, "--base", "main",
-            "--title", title[:200], "--body", body,
+            "--title", title[:200], "--body", body, *(a for label in labels for a in ("--label", label)),
         )  # fmt: skip
         if code != 0:
             raise _failed(f"opening a PR on {slug}", code, out)
@@ -727,10 +735,10 @@ class LocalWorkspace:
         pr = self.prs.get((slug, branch))
         return pr and PullRequest(pr.number, pr.url, self.pushed[(slug, branch)])
 
-    async def open_pr(self, slug: str, branch: str, title: str, body: str) -> PullRequest | None:
+    async def open_pr(self, slug: str, branch: str, title: str, body: str, labels: tuple[str, ...] = ()) -> PullRequest | None:
         if (slug, branch) not in self.prs and (slug, branch) in self.pushed:
             number = len(self.bodies) + 1
-            self.actions.append(f"open PR #{number}: {title}")
+            self.actions.append(f"open PR #{number}: {title}" + (f" [{', '.join(labels)}]" if labels else ""))
             self.bodies.append(body)
             self.prs[(slug, branch)] = PullRequest(number, f"https://github.com/unlaunched/{slug}/pull/{number}", "")
         return await self.pull_request(slug, branch)

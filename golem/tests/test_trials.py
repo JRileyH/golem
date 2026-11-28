@@ -61,13 +61,13 @@ def test_a_trial_runs_one_change_two_ways_and_ships_the_arm_riggy_picks(golem):
         assert made[a.id] == made[b.id] == trial.base != ""  # from the same commit of main
         assert a.issue == b.issue == trial.issue and len(golem.workspace.issues) == 1
         assert shipping(golem) == [
-            f"push golem/job-{a.id}", "open PR #1: Quiz Mode: change + review + docs",
-            f"push golem/job-{b.id}", "open PR #2: Quiz Mode: change + review + docs",
+            f"push golem/job-{a.id}", "open PR #1: Quiz Mode: change + review + docs [preview]",
+            f"push golem/job-{b.id}", "open PR #2: Quiz Mode: change + review + docs [preview]",
         ]  # fmt: skip
-        assert golem.deployer.deploys == []  # nothing near main
+        assert golem.deployer.deploys == golem.deployer.variant_deploys == []  # nothing near main; and no preview, without CI that keeps one
         held = {s.kind: s.summary for s in golem.store.steps(b.id) if s.kind in ("merge", "deploy")}
         assert held == {"merge": "Not merged: a trial's arm waits on its PR until you pick one.",
-                        "deploy": "Not deployed: a trial's arm ships only if you pick it."}  # fmt: skip
+                        "deploy": "No preview: this project's CI doesn't keep PR images yet (skills/new-repo.md)."}  # fmt: skip
         assert "as trial 1, arm A, in Claude power" in golem.workspace.bodies[0] and f"Closes #{trial.issue}" in golem.workspace.bodies[0]
         assert {r["model"] for r in golem.store.runs(b.id)} == {"opencode/fake-free"}  # B on OpenCode's free model
         assert golem.chat.texts("trees")[-1].endswith("Trial 1 is ready: compare its arms and pick one to ship.\nhttps://golem.unlaunched.dev/trials/1")
@@ -219,5 +219,87 @@ def test_a_trials_arm_shows_where_it_is_on_its_job_page(golem):
         assert [plan.label(s) for s in plan.planned(golem.settings, golem.store, a)][-3:] == ["deploy", "trial pick", "done"]  # before it starts, too
         await golem.finish()
         assert plan.label(current(golem, a.id)) == "trial pick"
+
+    run(go())
+
+
+BUILD = """on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+jobs:
+  image:
+    steps:
+      - uses: docker/build-push-action@v6
+        with:
+          push: ${{ github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'preview') }}
+"""
+
+
+def keeps_previews(golem: Golem, slug: str = "trees") -> None:
+    """The project's CI keeps a labelled PR's image (skills/new-repo.md), in the checkout each job's tree copies."""
+    path = golem.workspace.path(slug) / ".github" / "workflows" / "build.yml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(BUILD)
+
+
+def test_each_arm_gets_a_preview_at_the_projects_address_which_goes_once_riggy_picks(golem, app):
+    trees(golem)
+    keeps_previews(golem)
+    sign_in(app)
+    trial, (a, b) = asyncio.run(a_trial(golem))
+    asyncio.run(golem.finish())
+    shas = {j: golem.workspace.pushed[("trees", f"golem/job-{j}")] for j in (a.id, b.id)}
+    assert golem.deployer.variant_deploys == [("trees", "t1a", shas[a.id]), ("trees", "t1b", shas[b.id])]
+    deploy = next(s for s in golem.store.steps(a.id) if s.kind == "deploy")
+    assert deploy.summary == f"Its preview is up: {shas[a.id][:7]}, on a copy of the live site's data."
+    assert deploy.links == {"preview": "https://golem.unlaunched.dev/trials/1/view/a"}
+
+    html = app.get("/trials/1").text
+    assert "href='/trials/1/view/a' target=_blank rel=noopener>View A ↗</a>" in html and "View B ↗" in html and "The live site ↗" in html
+    r = app.get("/trials/1/view/b", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "https://trees.unlaunched.dev/"
+    cookie = r.headers["set-cookie"]
+    assert cookie.startswith("golem-trees=t1b;") and "Domain=unlaunched.dev" in cookie and "SameSite=lax" in cookie
+    gone = app.get("/trials/1/view/live", follow_redirects=False).headers["set-cookie"]
+    assert gone.startswith('golem-trees="";') and "Max-Age=0" in gone  # the live site again
+    assert app.get("/trials/1/view/c").status_code == 404
+
+    asyncio.run(golem.control.pick_arm(1, "b"))
+    assert set(golem.deployer.variants_stopped) == {("trees", "t1a"), ("trees", "t1b")} and golem.deployer.running_variants == {}
+    asyncio.run(golem.finish())
+    assert golem.deployer.deploys == [("trees", golem.workspace.main["trees"])]  # B, merged, on the live site
+    assert "taken down" in app.get("/trials/1").text
+
+
+def test_golem_stops_every_preview_no_arm_waits_with(golem):
+    async def go():
+        trees(golem)
+        keeps_previews(golem)
+        trial, (a, b) = await a_trial(golem)
+        await golem.finish()
+        golem.deployer.running_variants[("birds", "t9a")] = "f" * 40  # from a trial golem has no record of
+        await golem.scheduler.tidy_variants(force=True)
+        assert golem.deployer.variants_stopped == [("birds", "t9a")]  # the arms waiting keep theirs
+        golem.scheduler.kill(b.id)
+        await golem.scheduler.tidy_variants()  # stopping an arm has the next look come at once
+        assert golem.deployer.variants_stopped == [("birds", "t9a"), ("trees", "t1b")]
+        await golem.scheduler.tidy_variants()
+        assert len(golem.deployer.variants_stopped) == 2  # then not again for a while
+
+    run(go())
+
+
+def test_a_preview_that_wont_run_gets_a_fix_like_a_deploy(golem):
+    async def go():
+        trees(golem)
+        keeps_previews(golem)
+        golem.deployer.refuse_variants = ["web: exited with code 1"]
+        trial, (a, b) = await a_trial(golem)
+        await golem.finish()
+        steps = [(s.kind, s.name, s.state) for s in golem.store.steps(a.id)]
+        fix = steps.index(("agent", "fix", "done"))
+        assert steps[fix - 2] == ("deploy", "deploy", "failed") and ("deploy", "deploy", "done") in steps[fix:]
+        assert "web: exited with code 1" in next(s.problem for s in golem.store.steps(a.id) if s.name == "fix")
+        assert ready(golem, a.id)
 
     run(go())
