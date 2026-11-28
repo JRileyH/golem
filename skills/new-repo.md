@@ -52,9 +52,13 @@ with no exceptions:
 - **A Content-Security-Policy,** if the app sets one, allows golem's origin (the
   script's) in `script-src` and `frame-src`.
 - **Checked:** golem's lint checks it in code before every push. Each file that
-  starts an HTML page (`<!doctype html>` or `<html>`) outside tests and `docs/`
-  must have that exact tag in the file itself, not in a comment or an include. A
-  file without it fails the push until it's fixed.
+  starts an HTML page (`<!doctype html>` or `<html>`; `doctype html` or `html` in
+  Pug, Haml or Slim, with the tag in that syntax) outside tests and `docs/` must
+  have that exact tag in the file itself, not in a comment or an include. A file
+  without it fails the push until it's fixed. With a framework that writes the
+  page itself, give it the document file it allows, so the tag has a place the
+  lint sees: `pages/_document.tsx` for Next's pages router, `src/html.js` for
+  Gatsby.
 
 It shows the Architect a small golem panel where they're signed in to golem, and
 does nothing for anyone else. It's how they view and pick a trial's previews on the

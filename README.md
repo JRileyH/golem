@@ -166,8 +166,12 @@ phone.
   remember. Right before every push, the lint step checks the job's files
   against golem's rules; a rule broken gets a fix step and a re-check, like
   failed CI. The first rule: every page loads golem's widget (each file that
-  starts an HTML page, outside tests and `docs/`). A project's settings turn its
-  widget, and so that rule, off, for an API with no pages. The rules live in
+  starts an HTML page, in HTML or a Pug, Haml or Slim template, outside tests
+  and `docs/`). Where a project's pages are made some way the lint can't see (a
+  framework that writes the page itself), it passes and files a report on the
+  Reports page, so you can teach it that stack or turn the widget off. A
+  project's settings turn its widget, and so that rule, off, for an API with no
+  pages. The rules live in
   golem (`golem/golem/lint.py`), not in the app's repo, so no worker can change
   them.
 - **Adopting a repo golem didn't make:** on the New project page, "Adopt a repo

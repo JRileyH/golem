@@ -83,6 +83,35 @@ def test_tests_docs_others_code_and_what_git_ignores_are_not_the_apps_pages(tmp_
     assert found.problems == [] and found.checked == "1 page loads golem's widget"
 
 
+def test_templates_without_angle_brackets_are_pages_too(tmp_path):
+    url = f"{GOLEM}/widget.js"
+    found = check(tmp_path, {
+        "views/layout.pug": f'doctype html\nhtml(lang="en")\n  body\n    block content\n    script(src="{url}" defer)\n',
+        "views/index.pug": "extends layout\nblock content\n  h1 Trees\n",  # starts no page
+        "views/error.pug": f'doctype html\nhtml\n  body\n    h1 Oops\n    //- script(src="{url}" defer)\n',  # a comment
+        "app/views/layouts/application.html.haml": f'!!! 5\n%html\n  %body\n    = yield\n    %script{{src: "{url}", defer: true}}\n',
+        "app/views/layouts/old.html.haml": f'%html\n  %body\n    %script{{:src => "{url}"}}\n',
+        "app/views/layouts/admin.html.haml": "!!!\n%html\n  %body= yield\n",
+        "views/layout.slim": f'doctype html\nhtml\n  body\n    == yield\n    script src="{url}" defer\n',
+        "views/plain.slim": "html\n  body\n    p Hi\n",
+    })  # fmt: skip
+    assert found.problems == [
+        "app/views/layouts/admin.html.haml (its page starts on line 1)",
+        "views/error.pug (its page starts on line 1)",
+        "views/plain.slim (its page starts on line 1)",
+    ]
+
+
+def test_a_project_whose_pages_it_cant_see_is_reported_not_failed(tmp_path):
+    found = check(tmp_path, {"pages/index.tsx": "export default () => <main>Trees</main>", "pages/about.tsx": "x", "package.json": "{}",
+                             "tests/page.html": page(tag="")})  # fmt: skip
+    assert found.problems == [] and found.blind == "golem's lint found no pages to check for golem's widget"
+    assert "Next's pages router without a `_document`" in found.blind_detail and "its widget should be off" in found.blind_detail
+    assert found.blind_detail.endswith("by kind (outside tests, docs/ and others' code): .tsx ×2, .json ×1.")
+    [result] = lint.run(tmp_path, project(), GOLEM)
+    assert lint.summary([result]) == "Couldn't check golem's widget: found no pages (on Reports)."
+
+
 def test_a_project_with_the_widget_off_or_golems_own_has_no_rules(tmp_path):
     write(tmp_path, {"index.html": page(tag="")})
     assert lint.run(tmp_path, project(widget=False), GOLEM) == []
@@ -133,6 +162,23 @@ def test_a_page_without_the_widget_is_fixed_before_it_is_pushed(golem: Golem):
         assert "- about.html (its page starts on line 1)" in fix.prompt and TAG in fix.prompt
         assert "✗ lint: 1 page doesn't load golem's widget. Fixing it." in golem.chat.texts("trees")
         assert [x for x in golem.workspace.actions if x.startswith("push")] == [f"push golem/job-{job.id}"]  # pushed once, fixed
+
+    run(go())
+
+
+def test_where_the_lint_sees_no_pages_golem_files_one_report_about_itself(golem: Golem):
+    async def go():
+        golem.store.add_project("trees", "Trees", "Tree flashcards.")
+        golem.harness.script = by_label({"change": [writes({"pages/index.tsx": "export default () => <main/>"})] * 2})
+        jobs = [golem.store.add_job("trees", "change", f"change {n}", "feature") for n in (1, 2)]
+        await golem.finish()
+        assert [golem.store.job(j.id).state for j in jobs] == ["done", "done"]
+        lint_step = next(s for s in golem.store.steps(jobs[0].id) if s.kind == "lint")
+        assert (lint_step.state, lint_step.summary) == ("done", "Couldn't check golem's widget: found no pages (on Reports).")
+        [report] = golem.store.reports()
+        assert (report.source, report.kind, report.impact, report.label, report.slug) == ("golem", "bug", "minor", "lint", "trees")
+        assert report.summary == "golem's lint found no pages to check for golem's widget in Trees" and report.count == 2  # once a project
+        assert ".tsx ×1" in report.detail
 
     run(go())
 

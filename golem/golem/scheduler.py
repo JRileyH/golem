@@ -1247,6 +1247,9 @@ class Scheduler:
             return Outcome("skipped", "No rules to check: golem's widget is off for this project.", port="pass")
         root, golem = self.checkout(project, job), self.settings.url("golem")
         results = await asyncio.to_thread(lint.run, root, project, golem)
+        for r in results:  # a rule that couldn't see what it's for here: golem's report, so its blind spots come to light
+            if r.found.blind:
+                self.incident(job, step, ("lint", r.rule.key, project.slug), "bug", "minor", f"{r.found.blind} in {project.name}", r.found.blind_detail)
         if all(r.ok for r in results):
             return Outcome("done", lint.summary(results), port="pass")
         return self.carrying(job, Outcome("failed", lint.summary(results), problem=lint.problem(results, root, golem), port="fail"))

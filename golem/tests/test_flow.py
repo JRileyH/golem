@@ -1247,7 +1247,7 @@ def test_stuck_on_one_of_golems_own_steps_asks_only_to_try_again(golem):
         await golem.until("merge")
         golem.workspace.merge_errors = ["merging PR #2 on birds: GraphQL: Something went wrong"]
         await golem.step()
-        [incident] = golem.store.reports()
+        [incident] = [r for r in golem.store.reports() if r.label == "merge"]  # not the lint's: these projects have no pages
         assert (incident.kind, incident.count, incident.impact, incident.slug, incident.job_id) == ("environment", 5, "blocked", "birds", birds.id)
 
     run(go())

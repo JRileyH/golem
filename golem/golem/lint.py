@@ -14,7 +14,9 @@ would send, the files git doesn't ignore. The rules live here, in golem, not in 
 where a worker could change them.
 
 They check the code, so they can't see what a page becomes when it's served. Each says what it
-looks for, simply enough that a rule that can't tell passes, rather than failing work that's fine.
+looks for, simply enough that a rule that can't tell passes, rather than failing work that's fine,
+and says so: golem files a report about itself (reports.py) where a rule couldn't see what it
+checks, so the Architect learns where to teach it more (or turn its setting off).
 
 Pure, but for reading the checkout.
 """
@@ -24,6 +26,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -65,10 +68,14 @@ class Checkout:
 @dataclass
 class Found:
     """What a rule found: its problems (each a file and what's wrong), and when there are
-    none, what it checked, for the step's summary."""
+    none, what it checked, for the step's summary. A rule that couldn't see what it's for
+    (no pages, for golem's widget) says why in `blind`, a line for golem's reports, with
+    what it saw in `blind_detail`."""
 
     problems: list[str] = field(default_factory=list)
     checked: str = ""
+    blind: str = ""
+    blind_detail: str = ""
 
 
 @dataclass(frozen=True)
@@ -102,40 +109,93 @@ def widget_tag(golem: str) -> str:
     return f'<script src="{widget_address(golem)}" defer></script>'
 
 
-# A page starts where an HTML document does: `<!doctype html>` or an `<html>` tag, in an HTML file,
-# a layout or template of any kind, a JSX root layout or a string a server sends.
-DOCUMENT_RE = re.compile(r"<!doctype\s+html|<html[\s>]", re.I)
-COMMENT_RE = re.compile(r"<!--.*?-->", re.S)  # a script tag in a comment loads nothing
+@dataclass(frozen=True)
+class Syntax:
+    """How pages are written in one kind of file: where a page starts, a script tag loading an
+    address ({url}), and what's a comment (a tag in one loads nothing)."""
+
+    name: str
+    document: re.Pattern
+    script: str
+    comment: re.Pattern
+
+    def loads(self, url: str) -> re.Pattern:
+        return re.compile(self.script.replace("{url}", re.escape(url)), re.I | re.M)
+
+
+# HTML, and everything written in it: an HTML file, a layout or template of any kind, a JSX root
+# layout or a string a server sends. A page starts at `<!doctype html>` or an `<html>` tag (Next's
+# `<Html>` too); the tag is a <script> (or Next's <Script>), its address quoted or in JSX braces.
+HTML = Syntax(
+    "HTML",
+    re.compile(r"<!doctype\s+html|<html[\s>]", re.I),
+    r"<script\b[^>]*?\bsrc\s*=\s*\{?\s*[\"']?{url}[\"'\s>]",
+    re.compile(r"<!--.*?-->", re.S),
+)
+# Templates that write HTML without angle brackets: a page starts at `doctype html` or an `html` tag.
+PUG = Syntax(
+    "Pug",
+    re.compile(r"^[ \t]*(doctype[ \t]+html|html)\b", re.M | re.I),
+    r"^[ \t]*script\b[^\n]*?\bsrc\s*=\s*[\"']{url}[\"']",  # script(src="…" defer)
+    re.compile(r"^[ \t]*//.*$", re.M),
+)
+HAML = Syntax(
+    "Haml",
+    re.compile(r"^[ \t]*(!!!|%html\b)", re.M),
+    r"^[ \t]*%script\b[^\n]*?\bsrc[\"']?\s*(:|=>|=)\s*[\"']{url}[\"']",  # %script{src: "…", defer: true}
+    re.compile(r"^[ \t]*(-#|/).*$", re.M),
+)
+SLIM = Syntax(
+    "Slim",
+    re.compile(r"^[ \t]*(doctype[ \t]+html|html)\b", re.M | re.I),
+    r"^[ \t]*script\b[^\n]*?\bsrc\s*=\s*[\"']{url}[\"']",  # script src="…" defer
+    re.compile(r"^[ \t]*/.*$", re.M),
+)
+SYNTAXES = {".pug": PUG, ".jade": PUG, ".haml": HAML, ".slim": SLIM}  # by suffix; anything else is HTML
 # Files that can't be a page, though they may show one in an example.
 NOT_PAGES = {".md", ".markdown", ".txt", ".rst", ".json", ".lock", ".yml", ".yaml", ".toml", ".csv", ".svg", ".xml", ".map",
              ".css", ".scss", ".sql", ".ini", ".cfg", ".env", ".sh"}  # fmt: skip
 
 
-def _loads_widget(golem: str) -> re.Pattern:
-    """A script tag (<script>, or Next's <Script>) loading golem's widget from its own address."""
-    return re.compile(rf"<script\b[^>]*?\bsrc\s*=\s*\{{?\s*[\"']?{re.escape(widget_address(golem))}[\"'\s>]", re.I)
-
-
 def check_widget(c: Checkout) -> Found:
-    """Every file that starts an HTML page loads golem's widget."""
-    loads, pages, missing = _loads_widget(c.golem), 0, []
+    """Every file that starts a page loads golem's widget."""
+    url, pages, missing = widget_address(c.golem), 0, []
     for name in c.files:
-        if NOT_SERVED_RE.search(name) or Path(name).suffix.lower() in NOT_PAGES:
+        suffix = Path(name).suffix.lower()
+        if NOT_SERVED_RE.search(name) or suffix in NOT_PAGES:
             continue
+        syntax = SYNTAXES.get(suffix, HTML)
         text = c.text(name)
-        if text is None or not DOCUMENT_RE.search(text):
+        if text is None or not syntax.document.search(text):
             continue
-        text = COMMENT_RE.sub(lambda m: "\n" * m.group().count("\n"), text)  # its lines where they were
-        start = DOCUMENT_RE.search(text)
+        text = syntax.comment.sub(lambda m: "\n" * m.group().count("\n"), text)  # its lines where they were
+        start = syntax.document.search(text)
         if start is None:  # only ever in a comment
             continue
         pages += 1
-        if not loads.search(text):
+        if not syntax.loads(url).search(text):
             missing.append(f"{name} (its page starts on line {text.count(chr(10), 0, start.start()) + 1})")
     if missing:
         return Found(missing)
-    return Found(checked=f"{pages} page{'s' if pages != 1 else ''} load{'s' if pages == 1 else ''} golem's widget" if pages else
-                 "no pages found to check for golem's widget")  # fmt: skip
+    if pages:
+        return Found(checked=f"{pages} page{'s' if pages != 1 else ''} load{'s' if pages == 1 else ''} golem's widget")
+    return Found(checked="golem's widget: found no pages", blind="golem's lint found no pages to check for golem's widget",
+                 blind_detail=_no_pages(c))  # fmt: skip
+
+
+def _no_pages(c: Checkout) -> str:
+    """What golem's report says when a project with the widget on has no page the lint can see."""
+    kinds = Counter(Path(name).suffix.lower() or Path(name).name for name in c.files if not NOT_SERVED_RE.search(name))
+    common = ", ".join(f"{k} ×{n}" for k, n in sorted(kinds.items(), key=lambda kv: (-kv[1], kv[0]))[:20])
+    return (
+        f"golem's widget is on for this project, but none of its {len(c.files)} files starts a page the way golem's lint "
+        "knows: `<!doctype html>` or an `<html>` tag, or `doctype html`/`html` in Pug, Haml (`!!!`, `%html`) or Slim. "
+        "Either it makes its pages another way, which the lint can't see (a framework that writes the page itself, "
+        "like Next's pages router without a `_document`, Nuxt or Gatsby; HTML built in code), so nothing checks that "
+        "they load the widget, or it serves no pages and its widget should be off (its settings page). If it's the "
+        "first, teach golem's lint how that stack starts a page (golem/golem/lint.py).\n\n"
+        f"Its files, by kind (outside tests, docs/ and others' code): {common or 'none'}."
+    )
 
 
 def widget_why(c: Checkout) -> str:
@@ -145,8 +205,10 @@ def widget_why(c: Checkout) -> str:
         "page (`<!doctype html>` or an `<html>` tag: each HTML file, layout and template, error and 404 pages) "
         f"loads it, exactly as\n\n    {widget_tag(c.golem)}\n\nlast in `<body>`, in that same file (not an include "
         "or partial), at that address: not bundled, copied or wrapped (skills/new-repo.md). Put it in the shared layout "
-        "where there is one. Tests, docs/ and HTML comments don't count. If AGENTS.md doesn't say every page loads it, add "
-        "that line too."
+        "where there is one. In Pug, Haml or Slim, the same tag in its own syntax: "
+        f'`script(src="{widget_address(c.golem)}" defer)`, `%script{{src: "{widget_address(c.golem)}", defer: true}}` or '
+        f"`script src=\"{widget_address(c.golem)}\" defer`. Tests, docs/ and comments don't count. If AGENTS.md doesn't "
+        "say every page loads it, add that line too."
     )
 
 
@@ -197,11 +259,14 @@ def run(root: Path, project: Project, golem: str) -> list[Result]:
 
 
 def summary(results: list[Result]) -> str:
-    """The step's summary: what's broken, else what was checked."""
+    """The step's summary: what's broken, else what was checked, and what couldn't be."""
     broken = [r for r in results if not r.ok]
     if broken:
         return "; ".join(r.rule.failed(len(r.found.problems)) for r in broken)
-    return "Kept to golem's rules: " + "; ".join(r.found.checked for r in results) + "."
+    seen = [r.found.checked for r in results if not r.found.blind]
+    blind = [r.found.checked for r in results if r.found.blind]
+    said = [f"Kept to golem's rules: {'; '.join(seen)}." if seen else "", f"Couldn't check {'; '.join(blind)} (on Reports)." if blind else ""]
+    return " ".join(x for x in said if x)
 
 
 def problem(results: list[Result], root: Path, golem: str) -> str:
