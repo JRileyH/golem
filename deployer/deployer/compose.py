@@ -1,4 +1,8 @@
-"""Running a validated project with docker compose, and routing it."""
+"""Running a validated project with docker compose, and routing it.
+
+A project's variants (deploy.py) run the same way, each as a compose project of its own,
+golemv-<slug>-<variant>, with volumes of its own, at the project's own address for anyone
+holding its cookie: golem-<slug>=<variant>."""
 
 from __future__ import annotations
 
@@ -12,6 +16,10 @@ import yaml
 from .validate import APPS_NETWORK, Project
 
 LOGGING = {"driver": "json-file", "options": {"max-size": "10m", "max-file": "3"}}
+PROJECT_PREFIX = "golem-"
+VARIANT_PREFIX = "golemv-"  # no project's name starts with it: theirs are golem-<slug>
+VARIANT_PRIORITY = 10_000  # over a project's own route, whose priority is its rule's length
+COPIER = "busybox:1.37"  # copies a project's volume into a variant's (Docker.copy_volume)
 
 
 class ComposeError(Exception):
@@ -22,21 +30,32 @@ class ComposeError(Exception):
 
 
 def project_name(slug: str) -> str:
+    return f"{PROJECT_PREFIX}{slug}"
+
+
+def variant_key(slug: str, variant: str) -> str:
+    """A variant's name among the deployer's: its slug and its name, which has no `-` (validate.VARIANT_RE)."""
+    return f"{slug}-{variant}"
+
+
+def network_alias(slug: str, variant: str = "") -> str:
+    # Dotted, so it can't collide with any service or container name (see validate.SERVICE_NAME_RE).
+    return f"{variant}.{slug}.golem" if variant else f"{slug}.golem"
+
+
+def cookie_name(slug: str) -> str:
+    """The cookie that says which of a project's variants a browser sees: none for the project itself."""
     return f"golem-{slug}"
 
 
-def network_alias(slug: str) -> str:
-    # Dotted, so it can't collide with any service or container name (see validate.SERVICE_NAME_RE).
-    return f"{slug}.golem"
-
-
-def override(slug: str, sha: str, org: str, project: Project) -> dict:
+def override(slug: str, sha: str, org: str, project: Project, variant: str = "") -> dict:
     """What the deployer layers over every project: ignored by any Traefik on the box that reads
     Docker labels, logs rotated,
     public service on the apps network, and the project's own images pinned to the commit."""
+    labels = {"traefik.enable": "false", "golem.slug": slug, **({"golem.variant": variant} if variant else {})}
     services = {
         name: {
-            "labels": {"traefik.enable": "false", "golem.slug": slug},
+            "labels": dict(labels),
             "restart": "unless-stopped",
             "logging": LOGGING,
         }
@@ -50,7 +69,7 @@ def override(slug: str, sha: str, org: str, project: Project) -> dict:
             services[name]["image"] = f"{image}:{sha}"
     services[project.public_service]["networks"] = {
         "default": {},
-        APPS_NETWORK: {"aliases": [network_alias(slug)]},
+        APPS_NETWORK: {"aliases": [network_alias(slug, variant)]},
     }
     return {"services": services, "networks": {APPS_NETWORK: {"external": True, "name": APPS_NETWORK}}}
 
@@ -59,6 +78,20 @@ def route(slug: str, port: int, base_domain: str) -> dict:
     """Traefik dynamic config: <slug>.<base_domain> -> the public service. Routes name no
     entrypoint: they get Traefik's default ones (HTTPS on a server, HTTP locally)."""
     return _route(slug, base_domain, f"http://{network_alias(slug)}:{port}")
+
+
+def variant_route(slug: str, variant: str, port: int, base_domain: str) -> dict:
+    """Traefik dynamic config: <slug>.<base_domain>, with the cookie golem-<slug>=<variant>, -> the
+    variant's public service, over the project's own route. Named <slug>_<variant>: a slug has no `_`."""
+    name = f"{slug}_{variant}"
+    cookie = rf"(^|;\s*){cookie_name(slug)}={variant}(;|$)"
+    routes = _route(name, base_domain, f"http://{network_alias(slug, variant)}:{port}")
+    routes["http"]["routers"][name] = {
+        "rule": f"Host(`{slug}.{base_domain}`) && HeaderRegexp(`Cookie`, `{cookie}`)",
+        "service": name,
+        "priority": VARIANT_PRIORITY,
+    }
+    return routes
 
 
 def golem_route(base_domain: str) -> dict:
@@ -90,12 +123,20 @@ def dump(data: dict) -> str:
 
 
 class Docker:
-    def __init__(self, projects_dir: Path, pull_policy: str):
+    """Compose projects under one directory, named <prefix><key>: the projects (golem-<slug>), or
+    their variants (golemv-<slug>-<variant>: variant_key)."""
+
+    def __init__(self, projects_dir: Path, pull_policy: str, prefix: str = PROJECT_PREFIX):
         self.projects_dir = projects_dir
         self.pull_policy = pull_policy
+        self.prefix = prefix
 
     def dir(self, slug: str) -> Path:
         return self.projects_dir / slug
+
+    def volume(self, slug: str, name: str) -> str:
+        """The Docker volume a compose project's volume `name` is: every volume has no options, so it's <project>_<name>."""
+        return f"{self.prefix}{slug}_{name}"
 
     def login(self, registry: str, user: str, token: str) -> None:
         result = subprocess.run(
@@ -116,6 +157,33 @@ class Docker:
         if self.pull_policy == "always":
             self._check("pull", self._compose(slug, "pull"))
         self._check("up", self._compose(slug, "up", "--detach", "--remove-orphans"))
+
+    def create(self, slug: str, compose_text: str, override_data: dict) -> None:
+        """The project's containers, networks and volumes, made but not started."""
+        d = self.dir(slug)
+        write_atomic(d / "compose.yml", compose_text)
+        write_atomic(d / "override.yml", dump(override_data))
+        if self.pull_policy == "always":
+            self._check("pull", self._compose(slug, "pull"))
+        self._check("create", self._compose(slug, "up", "--no-start"))
+
+    def pause(self, slug: str) -> None:
+        self._check("pause", self._compose(slug, "pause"))
+
+    def unpause(self, slug: str) -> None:
+        self._check("unpause", self._compose(slug, "unpause"))
+
+    def volume_exists(self, name: str) -> bool:
+        return _docker("volume", "inspect", name).returncode == 0
+
+    def copy_volume(self, source: str, target: str) -> None:
+        """Everything in one volume into another (both by name, checked: validate.VOLUME_NAME_RE)."""
+        result = _docker(
+            "run", "--rm", "--network", "none",
+            "--mount", f"type=volume,src={source},dst=/from,readonly", "--mount", f"type=volume,src={target},dst=/to",
+            COPIER, "cp", "-a", "/from/.", "/to/",
+        )  # fmt: skip
+        self._check("copy", result)
 
     def down(self, slug: str, volumes: bool = False) -> None:
         # Data goes only with volumes=True, from /delete. Every volume a project can declare
@@ -143,7 +211,7 @@ class Docker:
         d = self.dir(slug)
         files = [a for f in ("compose.yml", "override.yml") if (d / f).exists() for a in ("--file", str(d / f))]
         return subprocess.run(
-            ["docker", "compose", "--project-name", project_name(slug), *files, *args],
+            ["docker", "compose", "--project-name", f"{self.prefix}{slug}", *files, *args],
             capture_output=True,
             text=True,
             env=_clean_env(),
@@ -155,6 +223,10 @@ class Docker:
     def _check(step: str, result: subprocess.CompletedProcess) -> None:
         if result.returncode != 0:
             raise ComposeError(step, (result.stdout + result.stderr)[-4000:])
+
+
+def _docker(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["docker", *args], capture_output=True, text=True, env=_clean_env(), timeout=600)
 
 
 def _clean_env() -> dict[str, str]:

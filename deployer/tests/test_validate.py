@@ -108,7 +108,7 @@ def reasons_for(text: str, policy: Policy = Policy()) -> list[str]:
 
 
 def test_valid_fixture_passes():
-    assert validate_compose(read("valid.yml")) == Project(("web", "db", "cache"), "web", 3000)
+    assert validate_compose(read("valid.yml")) == Project(("web", "db", "cache"), "web", 3000, volumes=("backups", "pgdata"))
 
 
 @pytest.mark.parametrize("name", sorted(REJECTIONS))

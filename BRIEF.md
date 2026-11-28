@@ -107,6 +107,9 @@ The deployer is the only door from agents to Docker. Assume anything calling it 
 | `POST /stop {slug}` | `compose down` keeping volumes, remove the route |
 | `POST /delete {slug}` | `compose down` with volumes, remove the route and deploy files |
 | `GET /projects` | Every project with deploy files, running or stopped |
+| `POST /variant {slug, variant, sha}` | A PR's commit (its checks passed, the same rules) as one of the project's variants: served at the project's own address to anyone with the cookie `golem-<slug>=<variant>`, on a copy of the project's data made the first time |
+| `POST /variant/stop {slug, variant}` | The variant down, with its volumes (copies only) and route; one that isn't there is fine |
+| `GET /variants` | Every variant running: its project, name, commit |
 | `GET /status?slug=` | Running state, deployed commit, route |
 | `GET /logs?slug=&service=&tail=` | Container logs, for agents debugging failed deploys |
 | `GET /version` | golem's own version: the commit running, what GitHub's `main` has (`?fetch=1`), the last upgrade |
@@ -126,6 +129,8 @@ Data is deleted only when Riggy asks (deleting a project in the web app, `bin/nu
 - Exactly one service carries `golem.public=true` and `golem.port=<port>`.
 
 **How it deploys.** Compose project name `golem-<slug>`. The deployer generates an override file that attaches the public service to `golem-apps` with network alias `<slug>`, adds `traefik.enable=false` and `golem.slug` labels, and sets log rotation. It runs `pull` then `up -d --remove-orphans`, writes `dynamic/<slug>.yml` (route `<slug>.<domain>` → `http://<slug>:<port>`), then requests the site through Traefik's internal entrypoint and returns success, or failure with the relevant logs.
+
+**Variants** (a trial's arms' previews). Compose project `golemv-<slug>-<variant>` (a variant's name is `[a-z0-9]{1,12}`, no `-`, and no project's name starts `golemv-`), its deploy files apart from the projects', network alias `<variant>.<slug>.golem`, and a route `dynamic/<slug>.<variant>.yml`: the project's host and the cookie (Traefik's `HeaderRegexp` on `Cookie`), at a priority over the project's own route, so a browser without the cookie sees the project. The first deploy makes the variant's containers and volumes without starting them, pauses the project (if it's running), copies each of its volumes the variant declares too into the variant's (a throwaway container, no network, the source mounted read-only, both volumes by name), and starts the project again whatever happened; a failed first deploy takes the half-made variant down, so the next copies afresh. Later deploys keep the copy. So a variant's code can migrate and write as it likes and the project's data is never touched; stopping one deletes it and its copies. Deleting a project deletes its variants. golem stops any variant it doesn't want (`Scheduler.tidy_variants`).
 
 **Audit.** Every request, decision and rejection reason goes to an append-only JSON-lines log.
 

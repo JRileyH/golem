@@ -109,6 +109,28 @@ def create_app(deployer: Deployer, audit: Audit, secret: str, admin_secret: str 
         fields = {"slug": _short(data["slug"])}
         return await handle(request, "delete", lambda: deployer.delete(data["slug"]), fields, mutates=True, auth=auth)
 
+    async def variant(request: Request) -> JSONResponse:
+        """A PR's commit as one of the project's variants, on a copy of its data (deploy.py)."""
+        try:
+            data = await body(request, {"slug", "variant", "sha"})
+        except Rejected as e:
+            return await handle(request, "variant", _raise(e), {}, mutates=True)
+        fields = {"slug": _short(data["slug"]), "variant": _short(data["variant"]), "sha": _short(data["sha"])}
+        op = lambda: deployer.deploy_variant(data["slug"], data["variant"], data["sha"])  # noqa: E731
+        return await handle(request, "variant", op, fields, mutates=True)
+
+    async def variant_stop(request: Request) -> JSONResponse:
+        """A variant and its copies of the project's data, gone. Only ever copies: the first secret will do."""
+        try:
+            data = await body(request, {"slug", "variant"})
+        except Rejected as e:
+            return await handle(request, "variant-stop", _raise(e), {}, mutates=True)
+        fields = {"slug": _short(data["slug"]), "variant": _short(data["variant"])}
+        return await handle(request, "variant-stop", lambda: deployer.stop_variant(data["slug"], data["variant"]), fields, mutates=True)
+
+    async def variants(request: Request) -> JSONResponse:
+        return await handle(request, "variants", deployer.list_variants, {}, mutates=False)
+
     async def projects(request: Request) -> JSONResponse:
         return await handle(request, "projects", deployer.projects, {}, mutates=False)
 
@@ -145,6 +167,9 @@ def create_app(deployer: Deployer, audit: Audit, secret: str, admin_secret: str 
             Route("/stop", stop, methods=["POST"]),
             Route("/delete", delete, methods=["POST"]),
             Route("/projects", projects, methods=["GET"]),
+            Route("/variant", variant, methods=["POST"]),
+            Route("/variant/stop", variant_stop, methods=["POST"]),
+            Route("/variants", variants, methods=["GET"]),
             Route("/status", status, methods=["GET"]),
             Route("/logs", logs, methods=["GET"]),
             Route("/version", version, methods=["GET"]),

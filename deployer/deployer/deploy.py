@@ -1,4 +1,12 @@
-"""The deploy, validate, stop, delete, status and logs operations behind the API."""
+"""The deploy, validate, stop, delete, status and logs operations behind the API.
+
+A variant is another commit of a project, a PR's (golem's trial arms), served at the project's
+own address to anyone with its cookie, golem-<slug>=<variant>; everyone else sees the project.
+It runs as a compose project of its own (compose.VARIANT_PREFIX) on a copy of the project's
+data: the first time it's deployed, each of the project's volumes is copied into the variant's,
+with the project paused meanwhile so the copy is of one moment, as a snapshot would be. Its own
+code can then migrate and write as it likes without touching the project's data. Stopping a
+variant deletes it and its copies: it's only ever a preview."""
 
 from __future__ import annotations
 
@@ -14,7 +22,7 @@ import httpx
 from . import compose
 from .config import Settings
 from .source import Source
-from .validate import Rejected, check_sha, check_slug, validate_compose
+from .validate import VOLUME_NAME_RE, Rejected, check_sha, check_slug, check_variant, validate_compose
 
 MAX_LOG_LINES = 1000
 
@@ -33,6 +41,7 @@ class State:
     public_service: str
     port: int
     deployed_at: str
+    copied: list[str] | None = None  # a variant's: the project's volumes copied into its own when it was first deployed
 
 
 class Deployer:
@@ -41,12 +50,15 @@ class Deployer:
         settings: Settings,
         source: Source,
         docker: compose.Docker,
-        verify: Callable[[str], str | None] | None = None,
+        verify: Callable[..., str | None] | None = None,
+        variants: compose.Docker | None = None,
     ):
         self.settings = settings
         self.source = source
         self.docker = docker
-        self.verify = verify or self.verify_through_traefik
+        self.verify = verify or self.verify_through_traefik  # (slug, cookie="") -> the problem, or None
+        # Each variant's deploy files in a directory of its own: /projects lists only the projects'.
+        self.variants = variants or compose.Docker(docker.projects_dir.parent / "variants", docker.pull_policy, compose.VARIANT_PREFIX)
 
     def fetch(self, slug: str, sha: str) -> str:
         """The compose file at a pushed commit, for a valid slug and sha."""
@@ -85,6 +97,96 @@ class Deployer:
             raise DeployFailed(f"{self.url(slug)} did not respond: {problem}", self.docker.logs(slug, None, 50))
         return {"url": self.url(slug), "sha": sha}
 
+    def deploy_variant(self, slug: str, variant: str, sha: str) -> dict:
+        """A commit of the project (a PR's, its checks passed) as one of its variants: at its own
+        address for anyone with its cookie, on a copy of the project's data made the first time."""
+        check_variant(variant)
+        text = self.fetch(slug, sha)
+        if self.settings.require_checks:
+            failing = self.source.failing_checks(slug, sha)
+            if failing:
+                raise Rejected([f"checks have not all passed on {sha[:7]}: {', '.join(failing)}"])
+        project = validate_compose(text, self.settings.policy)
+        bad = [v for v in project.volumes if not VOLUME_NAME_RE.fullmatch(v)]
+        if bad:
+            raise Rejected([f"volume names must match ^{VOLUME_NAME_RE.pattern}$: {', '.join(bad)}"])
+        key, v = compose.variant_key(slug, variant), self.variants
+        override = compose.override(slug, sha, self.settings.org, project, variant)
+        previous = self.load_variant(slug, variant)
+        try:
+            if previous is None:  # the first time: its volumes, then the project's data copied into them
+                v.create(key, text, override)
+                copied = self.copy_data(slug, key, project.volumes)
+            else:
+                copied = previous.copied or []
+            v.up(key, text, override)
+        except compose.ComposeError as e:
+            if previous is None:  # half made: gone, so the next try copies afresh
+                self.remove_variant(slug, variant)
+            raise DeployFailed(str(e), e.output) from None
+
+        state = State(sha, list(project.services), project.public_service, project.public_port, _now(), copied)
+        compose.write_atomic(v.dir(key) / "deployed.json", json.dumps(asdict(state), indent=2))
+        route = compose.variant_route(slug, variant, project.public_port, self.settings.base_domain)
+        compose.write_atomic(self.variant_route_path(slug, variant), compose.dump(route))
+
+        problem = self.verify(slug, f"{compose.cookie_name(slug)}={variant}")
+        if problem:
+            raise DeployFailed(f"{self.url(slug)} with its cookie did not respond: {problem}", v.logs(key, None, 50))
+        return {"url": self.url(slug), "sha": sha, "variant": variant, "cookie": compose.cookie_name(slug), "copied": copied}
+
+    def copy_data(self, slug: str, key: str, volumes: tuple[str, ...]) -> list[str]:
+        """Each of the project's volumes the variant declares too, copied into the variant's, with
+        the project paused meanwhile if it's running, and always started again. Those copied."""
+        found = [name for name in volumes if self.docker.volume_exists(self.docker.volume(slug, name))]
+        if not found:
+            return []
+        running = any(c.get("state") == "running" for c in self.docker.ps(slug))
+        if running:
+            self.docker.pause(slug)
+        try:
+            for name in found:
+                self.docker.copy_volume(self.docker.volume(slug, name), self.variants.volume(key, name))
+        finally:
+            if running:
+                self.docker.unpause(slug)
+        return found
+
+    def stop_variant(self, slug: str, variant: str) -> dict:
+        """A variant taken down, with its copies of the project's data and its route. One that
+        isn't there is fine: golem stops every variant it no longer wants, whatever happened."""
+        check_slug(slug)
+        check_variant(variant)
+        had = self.variants.dir(compose.variant_key(slug, variant)).is_dir()
+        if had:
+            self.remove_variant(slug, variant)
+        return {"stopped": had}
+
+    def remove_variant(self, slug: str, variant: str) -> None:
+        key = compose.variant_key(slug, variant)
+        self.variant_route_path(slug, variant).unlink(missing_ok=True)
+        try:
+            self.variants.down(key, volumes=True)
+        except compose.ComposeError as e:
+            raise DeployFailed(str(e), e.output) from None
+        shutil.rmtree(self.variants.dir(key), ignore_errors=True)
+
+    def list_variants(self) -> dict:
+        """Every variant with deploy files: its project, its name, its commit and when."""
+        root, found = self.variants.projects_dir, []
+        for d in sorted(root.iterdir()) if root.is_dir() else []:
+            slug, _, variant = d.name.rpartition("-")
+            state = self.load_variant(slug, variant) if slug else None
+            found.append({"slug": slug, "variant": variant, "sha": state.sha if state else "", "deployed_at": state.deployed_at if state else ""})
+        return {"variants": found}
+
+    def load_variant(self, slug: str, variant: str) -> State | None:
+        path = self.variants.dir(compose.variant_key(slug, variant)) / "deployed.json"
+        return State(**json.loads(path.read_text())) if path.exists() else None
+
+    def variant_route_path(self, slug: str, variant: str):
+        return self.settings.routes_dir / f"{slug}.{variant}.yml"  # a slug has no `.`
+
     def stop(self, slug: str) -> dict:
         self.require_deployed(check_slug(slug))
         try:
@@ -98,6 +200,9 @@ class Deployer:
         """Stop the project and delete its volumes, route and deploy files: all trace of it but the repo."""
         if not self.docker.dir(check_slug(slug)).is_dir():
             raise Rejected([f"`{slug}` has not been deployed"])
+        for found in self.list_variants()["variants"]:  # its variants go with it
+            if found["slug"] == slug:
+                self.remove_variant(slug, found["variant"])
         try:
             self.docker.down(slug, volumes=True)
         except compose.ComposeError as e:
@@ -133,17 +238,14 @@ class Deployer:
             raise Rejected([f"tail must be a number from 1 to {MAX_LOG_LINES}"])
         return {"logs": self.docker.logs(slug, service, lines)}
 
-    def verify_through_traefik(self, slug: str, attempts: int = 30, delay: float = 2) -> str | None:
-        """Request the site through Traefik's internal entrypoint until it answers. Returns the
-        last problem, or None."""
+    def verify_through_traefik(self, slug: str, cookie: str = "", attempts: int = 30, delay: float = 2) -> str | None:
+        """Request the site through Traefik's internal entrypoint until it answers (with a
+        variant's cookie, that variant). Returns the last problem, or None."""
         problem = "no response"
+        headers = {"Host": f"{slug}.{self.settings.base_domain}", **({"Cookie": cookie} if cookie else {})}
         for _ in range(attempts):
             try:
-                r = httpx.get(
-                    self.settings.traefik_url,
-                    headers={"Host": f"{slug}.{self.settings.base_domain}"},
-                    timeout=5,
-                )
+                r = httpx.get(self.settings.traefik_url, headers=headers, timeout=5)
                 # 404 is what Traefik returns before it has loaded the route.
                 if r.status_code < 500 and r.status_code != 404:
                     return None

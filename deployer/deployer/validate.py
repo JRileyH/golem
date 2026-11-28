@@ -17,6 +17,12 @@ RESERVED_SLUGS = frozenset(
     {"golem", "projects", "www", "status", "traefik", "deployer", "api", "mail"}
 )
 SHA_RE = re.compile(r"[0-9a-f]{40}")
+# A variant of a project (deploy.py): golem's names for them, "t12a" (trial 12's arm a). No `-`,
+# so a variant's compose project, golemv-<slug>-<variant>, can't be another's.
+VARIANT_RE = re.compile(r"[a-z0-9]{1,12}")
+# Docker's own rule for a volume's name, checked again before the deployer mounts one by name
+# (copying a project's data into a variant's): nothing in it can be read as a mount option.
+VOLUME_NAME_RE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}")
 
 MAX_COMPOSE_BYTES = 64 * 1024
 MIB = 1024 * 1024
@@ -107,6 +113,7 @@ class Project:
     public_service: str
     public_port: int
     images: dict[str, str] = field(default_factory=dict, compare=False)
+    volumes: tuple[str, ...] = ()  # its named volumes, as the compose file declares them
 
 
 def check_slug(slug: object) -> str:
@@ -115,6 +122,12 @@ def check_slug(slug: object) -> str:
     if slug in RESERVED_SLUGS:
         raise Rejected([f"slug `{slug}` is reserved"])
     return slug
+
+
+def check_variant(variant: object) -> str:
+    if not isinstance(variant, str) or not VARIANT_RE.fullmatch(variant):
+        raise Rejected([f"variant must match ^{VARIANT_RE.pattern}$"])
+    return variant
 
 
 def check_sha(sha: object) -> str:
@@ -245,7 +258,7 @@ class _Validator:
         if public[0].port is None:
             return None
         images = {name: spec["image"] for name, spec in services.items()}
-        return Project(tuple(services), public[0].name, public[0].port, images)
+        return Project(tuple(services), public[0].name, public[0].port, images, tuple(sorted(volumes)))
 
     def check_strings(self, doc: dict) -> None:
         """No ${VAR} interpolation anywhere: it would read the deployer's own environment."""

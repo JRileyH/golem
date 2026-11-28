@@ -37,16 +37,38 @@ class FakeSource:
 
 
 class FakeDocker(compose.Docker):
-    def __init__(self, projects_dir: Path):
-        super().__init__(projects_dir, "always")
-        self.calls = []
+    def __init__(self, projects_dir: Path, prefix: str = compose.PROJECT_PREFIX, calls: list | None = None, volumes: set | None = None):
+        super().__init__(projects_dir, "always", prefix)
+        self.calls = [] if calls is None else calls  # a project's and its variants', in one order
+        self.volumes = set() if volumes is None else volumes  # the Docker volumes there are, by name
+        self.copy_fails = False
 
     def up(self, slug, text, override):
         self.calls.append(("up", slug, override))
         self.dir(slug).mkdir(parents=True, exist_ok=True)
 
+    def create(self, slug, text, override):
+        self.calls.append(("create", slug))
+        self.dir(slug).mkdir(parents=True, exist_ok=True)
+
+    def pause(self, slug):
+        self.calls.append(("pause", slug))
+
+    def unpause(self, slug):
+        self.calls.append(("unpause", slug))
+
+    def volume_exists(self, name):
+        return name in self.volumes
+
+    def copy_volume(self, source, target):
+        self.calls.append(("copy", source, target))
+        if self.copy_fails:
+            raise compose.ComposeError("copy", "no space left on device")
+
     def down(self, slug, volumes=False):
         self.calls.append(("down", slug, volumes))
+        if volumes:
+            self.volumes -= {v for v in self.volumes if v.startswith(f"{self.prefix}{slug}_")}
 
     def ps(self, slug):
         return [{"service": "web", "state": "running", "status": "Up 1 second"}]
@@ -56,7 +78,7 @@ class FakeDocker(compose.Docker):
 
 
 class Harness:
-    def __init__(self, tmp: Path, source: FakeSource, verify=lambda slug: None, require_checks=True, admin_secret=ADMIN_SECRET):
+    def __init__(self, tmp: Path, source: FakeSource, verify=lambda slug, cookie="": None, require_checks=True, admin_secret=ADMIN_SECRET):
         self.settings = Settings(
             secret=SECRET,
             base_domain="unlaunched.dev",
@@ -74,8 +96,9 @@ class Harness:
             policy=Policy(),
         )
         self.docker = FakeDocker(tmp / "projects")
+        self.variants = FakeDocker(tmp / "variants", compose.VARIANT_PREFIX, self.docker.calls, self.docker.volumes)
         self.audit_path = tmp / "audit.jsonl"
-        deployer = Deployer(self.settings, source, self.docker, verify)
+        deployer = Deployer(self.settings, source, self.docker, verify, self.variants)
         self.client = TestClient(create_app(deployer, Audit(self.audit_path), SECRET, admin_secret))
 
     def deploy(self, slug="hello", sha=SHA, headers=AUTH):
@@ -83,6 +106,12 @@ class Harness:
 
     def validate(self, slug="hello", sha=SHA, headers=AUTH):
         return self.client.post("/validate", json={"slug": slug, "sha": sha}, headers=headers)
+
+    def variant(self, variant="t1a", slug="hello", sha=SHA, headers=AUTH):
+        return self.client.post("/variant", json={"slug": slug, "variant": variant, "sha": sha}, headers=headers)
+
+    def stop_variant(self, variant="t1a", slug="hello", headers=AUTH):
+        return self.client.post("/variant/stop", json={"slug": slug, "variant": variant}, headers=headers)
 
     def delete(self, slug="hello", headers=ADMIN):
         return self.client.post("/delete", json={"slug": slug}, headers=headers)
@@ -102,8 +131,10 @@ def test_every_call_needs_the_secret(tmp_path, valid):
     assert h.deploy(headers={"X-Deployer-Secret": "wrong"}).status_code == 401
     assert h.client.get("/status", params={"slug": "hello"}).status_code == 401
     assert h.validate(headers={}).status_code == 401
+    assert h.variant(headers={}).status_code == h.stop_variant(headers={}).status_code == 401
+    assert h.client.get("/variants").status_code == 401
     assert h.docker.calls == []
-    assert [e["outcome"] for e in h.audit()] == ["unauthorized"] * 4
+    assert [e["outcome"] for e in h.audit()] == ["unauthorized"] * 7
 
 
 def test_healthz_is_open(tmp_path, valid):
@@ -145,7 +176,7 @@ def test_deploy_writes_override_route_and_state(tmp_path, valid):
 def test_urls_use_traefiks_port_only_locally(tmp_path, valid, domain, edge_port, url):
     h = Harness(tmp_path, FakeSource(valid))
     settings = replace(h.settings, base_domain=domain, edge_port=edge_port)
-    assert Deployer(settings, FakeSource(valid), h.docker, lambda slug: None).url("hello") == url
+    assert Deployer(settings, FakeSource(valid), h.docker, lambda slug, cookie="": None).url("hello") == url
 
 
 @pytest.mark.parametrize(
@@ -195,7 +226,7 @@ def test_deploy_rejects_invalid_compose(tmp_path):
 
 
 def test_failed_verification_returns_logs_and_keeps_state(tmp_path, valid):
-    h = Harness(tmp_path, FakeSource(valid), verify=lambda slug: "HTTP 502")
+    h = Harness(tmp_path, FakeSource(valid), verify=lambda slug, cookie="": "HTTP 502")
     r = h.deploy()
     assert r.status_code == 502
     assert r.json() == {
@@ -494,3 +525,118 @@ def test_github_errors_explain_themselves():
         "GitHub returned 403 reading workflow runs; Resource not accessible by personal access token; "
         "DEPLOYER_GITHUB_TOKEN lacks a permission, or the rate limit was hit"
     )
+
+
+# --- variants: a PR's commit at the project's address, behind a cookie, on a copy of its data ----
+
+
+def test_a_variant_runs_on_a_copy_of_the_projects_data_behind_its_cookie(tmp_path, valid):
+    checked = []
+    h = Harness(tmp_path, FakeSource(valid), verify=lambda slug, cookie="": checked.append((slug, cookie)))
+    h.deploy()
+    h.docker.volumes |= {"golem-hello_pgdata", "golem-hello_backups"}  # the project's data
+    del h.docker.calls[:]
+
+    r = h.variant()
+    assert r.status_code == 200
+    assert r.json() == {"ok": True, "url": "https://hello.unlaunched.dev", "sha": SHA, "variant": "t1a", "cookie": "golem-hello",
+                        "copied": ["backups", "pgdata"]}  # fmt: skip
+    calls = [c[:3] if c[0] != "up" else c[:2] for c in h.docker.calls]
+    assert calls == [
+        ("create", "hello-t1a"), ("pause", "hello"),  # made, then the project held still while its data is copied
+        ("copy", "golem-hello_backups", "golemv-hello-t1a_backups"), ("copy", "golem-hello_pgdata", "golemv-hello-t1a_pgdata"),
+        ("unpause", "hello"), ("up", "hello-t1a"),
+    ]  # fmt: skip
+    override = h.docker.calls[-1][2]
+    assert override["services"]["db"]["labels"] == {"traefik.enable": "false", "golem.slug": "hello", "golem.variant": "t1a"}
+    assert override["services"]["web"]["networks"]["golem-apps"] == {"aliases": ["t1a.hello.golem"]}
+    route = yaml.safe_load((tmp_path / "routes" / "hello.t1a.yml").read_text())
+    assert route["http"]["routers"]["hello_t1a"] == {
+        "rule": "Host(`hello.unlaunched.dev`) && HeaderRegexp(`Cookie`, `(^|;\\s*)golem-hello=t1a(;|$)`)",
+        "service": "hello_t1a", "priority": compose.VARIANT_PRIORITY,
+    }  # fmt: skip
+    assert route["http"]["services"]["hello_t1a"]["loadBalancer"]["servers"] == [{"url": "http://t1a.hello.golem:3000"}]
+    assert yaml.safe_load((tmp_path / "routes" / "hello.yml").read_text())["http"]["routers"]["hello"]["rule"] == "Host(`hello.unlaunched.dev`)"
+    assert checked[-1] == ("hello", "golem-hello=t1a")  # checked through Traefik as its cookie's holder sees it
+
+    del h.docker.calls[:]
+    assert h.variant().json()["copied"] == ["backups", "pgdata"]  # deployed again (a fix): its copy stays as it is
+    assert [c[0] for c in h.docker.calls] == ["up"]
+    assert h.client.get("/variants", headers=AUTH).json()["variants"] == [
+        {"slug": "hello", "variant": "t1a", "sha": SHA, "deployed_at": json.loads((tmp_path / "variants" / "hello-t1a" / "deployed.json").read_text())["deployed_at"]}
+    ]  # fmt: skip
+    assert h.client.get("/projects", headers=AUTH).json()["projects"] == ["hello"]
+
+    h.docker.volumes |= {"golemv-hello-t1a_pgdata"}
+    assert h.stop_variant().json() == {"ok": True, "stopped": True}
+    assert h.docker.calls[-1] == ("down", "hello-t1a", True) and "golemv-hello-t1a_pgdata" not in h.docker.volumes  # its copies go
+    assert "golem-hello_pgdata" in h.docker.volumes  # never the project's
+    assert not (tmp_path / "routes" / "hello.t1a.yml").exists() and not (tmp_path / "variants" / "hello-t1a").exists()
+    assert h.stop_variant().json() == {"ok": True, "stopped": False}  # nothing there: fine
+
+
+def test_a_project_with_no_data_or_not_running_is_never_paused(tmp_path, valid):
+    h = Harness(tmp_path, FakeSource(valid))
+    assert h.variant("b2").json()["copied"] == []  # not deployed itself: nothing to copy
+    assert [c[0] for c in h.docker.calls] == ["create", "up"]
+
+
+def test_a_failed_copy_starts_the_project_again_and_leaves_no_half_made_variant(tmp_path, valid):
+    h = Harness(tmp_path, FakeSource(valid))
+    h.deploy()
+    h.docker.volumes |= {"golem-hello_pgdata"}
+    h.docker.copy_fails = True
+    r = h.variant()
+    assert r.status_code == 502 and "no space left on device" in r.json()["logs"]
+    assert ("unpause", "hello") in h.docker.calls and h.docker.calls[-1] == ("down", "hello-t1a", True)
+    assert not (tmp_path / "variants" / "hello-t1a").exists()
+    h.docker.copy_fails = False
+    assert h.variant().json()["copied"] == ["pgdata"]  # the next try copies afresh
+
+
+@pytest.mark.parametrize(
+    "body, reason",
+    [
+        ({"slug": "hello", "variant": "T-1", "sha": SHA}, "variant must match ^[a-z0-9]{1,12}$"),
+        ({"slug": "hello", "variant": "", "sha": SHA}, "variant must match ^[a-z0-9]{1,12}$"),
+        ({"slug": "golem", "variant": "t1a", "sha": SHA}, "slug `golem` is reserved"),
+        ({"slug": "hello", "variant": "t1a", "sha": "abc"}, "sha must be a full 40-character lowercase commit hash"),
+        ({"slug": "hello", "variant": "t1a"}, "body must be a JSON object with exactly: sha, slug, variant"),
+    ],
+)
+def test_a_variant_takes_only_a_good_slug_name_and_sha(tmp_path, valid, body, reason):
+    h = Harness(tmp_path, FakeSource(valid))
+    r = h.client.post("/variant", json=body, headers=AUTH)
+    assert r.status_code == 422 and r.json()["reasons"] == [reason] and h.docker.calls == []
+
+
+def test_a_variant_needs_its_checks_passed_and_the_rules_kept(tmp_path, valid):
+    assert Harness(tmp_path, FakeSource(valid, failing=["build"])).variant().json()["reasons"] == ["checks have not all passed on 0123456: build"]
+    bad = valid.replace("restart:", "privileged: true\n    restart:", 1)
+    assert Harness(tmp_path / "x", FakeSource(bad)).variant().status_code == 422
+
+
+def test_deleting_a_project_takes_its_variants_with_it(tmp_path, valid):
+    h = Harness(tmp_path, FakeSource(valid))
+    h.deploy()
+    h.variant("t1a")
+    h.variant("t1b")
+    assert h.delete().status_code == 200
+    assert ("down", "hello-t1a", True) in h.docker.calls and ("down", "hello-t1b", True) in h.docker.calls
+    assert h.client.get("/variants", headers=AUTH).json()["variants"] == []
+
+
+def test_a_volume_is_copied_by_mounts_that_cant_be_anything_else(tmp_path, monkeypatch):
+    commands = []
+
+    def run(args, **kwargs):
+        commands.append(args)
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(compose.subprocess, "run", run)
+    compose.Docker(tmp_path, "always", compose.VARIANT_PREFIX).copy_volume("golem-hello_pgdata", "golemv-hello-t1a_pgdata")
+    assert commands == [[
+        "docker", "run", "--rm", "--network", "none",
+        "--mount", "type=volume,src=golem-hello_pgdata,dst=/from,readonly", "--mount", "type=volume,src=golemv-hello-t1a_pgdata,dst=/to",
+        compose.COPIER, "cp", "-a", "/from/.", "/to/",
+    ]]  # fmt: skip
