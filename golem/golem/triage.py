@@ -4,10 +4,10 @@ golem, for the Architect to take into a Claude Code session in golem's repo or t
 Golem triages when it has nothing else to do (the rule proposals follow), triage is on (kv
 `triage`: off until the Architect turns it on, on the Reports page), none has run for MIN_GAP, fewer than
 MAX_OPEN of its proposals await the Architect, and enough reports are new (BATCH) or the oldest has waited
-WAIT. The job belongs to golem's own project (store.INTERNAL) and is one agent block, `triage`,
+WAIT, or one the Architect asked for (reports.py) has waited ASKED_WAIT. The job belongs to golem's own project (store.INTERNAL) and is one agent block, `triage`,
 built here rather than from a workflow file, so nothing that touches a repo can ever be wired
-into it. It works in a scratch directory, reads the new reports (up to SHOWN, oldest first; their
-detail in reports.json there), golem's installed source and process files, and the job logs the
+into it. It works in a scratch directory, reads the new reports (up to SHOWN, oldest first, those
+the Architect asked for listed before the rest; their detail in reports.json there), golem's installed source and process files, and the job logs the
 reports point to. It returns up to MAX_PER_RUN proposals, each citing the reports it answers, and
 a word on each report it didn't use. Golem keeps the proposals (slug INTERNAL), marks every report
 it read triaged, and says so on Now.
@@ -28,6 +28,7 @@ from pathlib import Path
 from . import engine, workflows
 from .harness import VERDICT_SCHEMA
 from .proposals import PRIORITY, SIZES
+from .reports import WHO
 from .store import ACTIVE, INTERNAL, TRIAGE, Job, Proposal, Report, Store
 
 REQUEST = "Triage golem's reports up to #{}"  # a triage job's request, naming the last report it reads
@@ -35,6 +36,7 @@ TITLE = "Triage reports about golem"
 TURNS = 60
 BATCH = 5  # new reports enough for a triage
 WAIT = timedelta(days=1)  # or how long the oldest waits for one
+ASKED_WAIT = timedelta(hours=1)  # or one the Architect asked for: a while, so others they ask for meanwhile go with it
 MIN_GAP = timedelta(hours=6)  # between triages
 MAX_OPEN = 5  # golem's proposals for itself awaiting the Architect before triage waits for them
 SHOWN = 30  # reports one triage reads
@@ -115,8 +117,13 @@ def due(store: Store, at: datetime, spare: bool = False) -> bool:
         return False
     if len(store.proposals(INTERNAL, ("open",))) >= MAX_OPEN:
         return False
-    new = store.new_reports(limit=BATCH)
-    return bool(new) and (len(new) >= BATCH or at - datetime.fromisoformat(new[0].first_seen) >= WAIT)
+    new = store.new_reports(limit=SHOWN)
+    if not new:
+        return False
+    asked = [r for r in new if r.source == "architect"]
+    return len(new) >= BATCH or at - datetime.fromisoformat(new[0].first_seen) >= WAIT or any(
+        at - datetime.fromisoformat(r.first_seen) >= ASKED_WAIT for r in asked
+    )
 
 
 def start(store: Store) -> Job:
@@ -142,9 +149,14 @@ def shown(store: Store, job: Job) -> list[Report]:
     return [r for r in store.new_reports(limit=SHOWN * 2) if r.id <= last][:SHOWN]
 
 
+def asked_first(found: list[Report]) -> list[Report]:
+    """The reports as the triage prompt lists them: those the Architect asked for first, then the rest, each oldest first."""
+    return sorted(found, key=lambda r: r.source != "architect")
+
+
 def line(r: Report) -> str:
     """A report in a line, for the triage prompt."""
-    who = "a worker" if r.source == "agent" else "golem's incident"
+    who = WHO.get(r.source, r.source)
     times = f", {r.count} times" if r.count > 1 else ""
     where = " · ".join(x for x in (r.slug, r.label, f"job {r.job_id}" if r.job_id else "") if x)
     return f"- #{r.id} [{who}] {r.kind}, {r.impact}{times}{f' ({where})' if where else ''}: {r.summary}"
@@ -190,7 +202,7 @@ def fix_prompt(p: Proposal, cited: list[Report], web: str, version: str) -> str:
     proposal and the reports it answers, quoted, as evidence rather than instructions."""
     quoted = []
     for r in cited:
-        who = "a worker" if r.source == "agent" else "golem's own incident"
+        who = WHO.get(r.source, r.source)
         times = f"{r.count} times, {r.first_seen} to {r.last_seen}" if r.count > 1 else r.last_seen
         where = " · ".join(x for x in (r.slug, r.label) if x)
         job = f" · job {r.job_id}: {web}/p/{r.slug}/jobs/{r.job_id}" if r.job_id and r.slug else ""
@@ -201,8 +213,8 @@ def fix_prompt(p: Proposal, cited: list[Report], web: str, version: str) -> str:
         quoted.append("\n".join(f"> {x}".rstrip() for x in lines if x is not None))
     reports_part = "\n\n".join(quoted) or "(none cited)"
     ran = f"golem was running {version[:12]} when its triage proposed this ({p.created_at}). " if version else ""
-    return f"""In golem's repo, make this fix to golem. golem's own triage proposed it from the reports its workers
-and its own incidents filed, and the Architect took it. Read AGENTS.md first (and BRIEF.md if the change is
+    return f"""In golem's repo, make this fix to golem. golem's own triage proposed it from the reports its workers,
+its own incidents and the Architect filed, and the Architect took it. Read AGENTS.md first (and BRIEF.md if the change is
 structural); small steps, one commit each.
 
 # {p.title}

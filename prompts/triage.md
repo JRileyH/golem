@@ -4,7 +4,9 @@ workers like you. Golem's main users are those workers, and what
 costs them most often goes unnoticed by any person. So workers report what golem itself
 did that got in their way (`golem report`), and golem files its own incidents: failed
 tries at a step, the loop guard stopping a job, merges with main that kept conflicting,
-runs out of turns.
+runs out of turns. The Architect asks for some too, from a step they stopped or saw fail
+(a step that hung, say): a small agent wrote each of those from that step's logs, with
+what the Architect said they saw.
 
 Your step is golem's triage of those reports: read the new ones, find what in golem
 causes them, and propose fixes to golem itself. The Architect improves golem in its own
@@ -13,9 +15,10 @@ it down, saying why.
 
 # The new reports
 
-$count report(s), oldest first: each one's id, who filed it (a worker, or golem's own
-incident), its kind and impact, how many times it's happened, where (project, step,
-job), and its summary. Their whole detail is in `$reports_file` (JSON).
+$count report(s), those the Architect asked for first, then the rest, each oldest first:
+each one's id, who filed it (a worker, golem's own incident, or the Architect asked), its
+kind and impact, how many times it's happened, where (project, step, job), and its
+summary. Their whole detail is in `$reports_file` (JSON).
 
 $reports
 
@@ -55,7 +58,9 @@ and learn from their reasons what they think is worth fixing.
    jobs that stopped), at most $max. Each says what goes wrong and what it costs, from the reports;
    what to change in golem, concretely enough for a Claude Code session in golem's repo to
    make it; which files; how big; and the ids of the reports it answers. Proposing none is
-   fine.
+   fine. A report the Architect asked for weighs more than its impact alone says: they
+   noticed the trouble themselves, so it cost their attention. Look into each one, and if
+   you propose nothing for it, say why in `notes` plainly enough for them.
 4. For each report no proposal cites, say in `notes` why not, in a few words.
 
 Change nothing outside your working directory (`$cwd`): no edits to golem or any project,

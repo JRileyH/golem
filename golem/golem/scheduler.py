@@ -755,12 +755,13 @@ class Scheduler:
         return Outcome("done", message, links, port=port, context=passed_on)
 
     def triage_prompt(self, job: Job, project: Project) -> str:
-        """A triage step's prompt (triage.py), the reports it reads written out in full where it works."""
+        """A triage step's prompt (triage.py), the reports it reads written out in full where it works,
+        those the Architect asked for listed first."""
         read = triage.shown(self.store, job)
         path = self.checkout(project, job) / "reports.json"
         triage.write_reports(path, read)
         earlier = [p for p in self.store.proposals(INTERNAL, limit=proposals.PAST_SHOWN) if p.job_id != job.id]
-        lines = [triage.line(r) for r in read]
+        lines = [triage.line(r) for r in triage.asked_first(read)]
         return self.prompts.triage(lines, path, path.parent, triage.SOURCE, self.version(), earlier, triage.MAX_PER_RUN)
 
     def after(self, job: Job, step: Step, outputs: list[dict]) -> str:

@@ -20,15 +20,17 @@ from .store import Job, Proposal, Report
 from .watch import span
 
 STATES = (("new", "New"), ("triaged", "Triaged"), ("accepted", "Taken"), ("dismissed", "Dismissed"), ("", "All"))
-SOURCES = (("", "Both"), ("agent", "Workers'"), ("golem", "Golem's"))
+SOURCES = (("", "All"), ("agent", "Workers'"), ("golem", "Golem's"), ("architect", "Yours"))
+WHO = {"agent": "a worker", "golem": "golem", "architect": "you asked"}
 TONES = {"blocked": "trouble", "costly": "waiting", "minor": "finished"}  # the badges' colors
 SHOWN = 200
 
 ABOUT = (
     "<p class=hint>What got in the way of golem's workers, about golem itself, not the projects: their own "
-    "reports (<code>golem report</code>, at most two a step) and golem's incidents (a failed try at a step, "
+    "reports (<code>golem report</code>, at most two a step), golem's incidents (a failed try at a step, "
     "the loop guard, merges with main that keep conflicting, runs out of turns), counted up when the same "
-    "trouble comes again.</p>"
+    "trouble comes again, and yours: <b>Create a report</b> on a stopped or failed step has an agent write "
+    "one from its logs.</p>"
 )
 
 
@@ -87,8 +89,9 @@ def triage_card(t: Triage, now: datetime) -> str:
     clear = action_form("reports-clear", "Clear all reports and triage", back="/reports", confirm=CLEAR, danger=True)
     how = (
         f"When golem has nothing else to do, at most every {_hours(triage.MIN_GAP)} hours, once {triage.BATCH} reports are "
-        f"new or the oldest has waited {_hours(triage.WAIT)} hours, and while fewer than {triage.MAX_OPEN} of its proposals "
-        "wait on you."
+        f"new, the oldest has waited {_hours(triage.WAIT)} hours or one you asked for has waited "
+        f"{_hours(triage.ASKED_WAIT)} hour{'' if _hours(triage.ASKED_WAIT) == 1 else 's'}, "
+        f"and while fewer than {triage.MAX_OPEN} of its proposals wait on you. It reads yours first."
     )
     rows = "".join(
         (f"<li><a href='/steps/{step}'>job #{j.id}</a>" if step else f"<li>job #{j.id}")
@@ -154,7 +157,7 @@ def _row(r: Report, now: datetime) -> str:
     note = f"<p class=hint>Triage: {escape(r.note)}</p>" if r.note else ""
     return (
         f"<li class='card report'><div class=report-head><span class='badge {TONES.get(r.impact, 'finished')}'>{escape(r.impact)}</span>"
-        f"<b>{escape(r.kind)}</b><span class=muted>{'a worker' if r.source == 'agent' else 'golem'} · {when}{times}</span></div>"
+        f"<b>{escape(r.kind)}</b><span class=muted>{WHO.get(r.source, escape(r.source))} · {when}{times}</span></div>"
         f"<p class=report-summary>{escape(r.summary)}</p>"
         + (f"<p class=sub>{' · '.join(where)}</p>" if where else "")
         + detail

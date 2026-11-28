@@ -215,7 +215,7 @@ CREATE TABLE IF NOT EXISTS trials (
 -- for golem's triage to turn into proposals for golem. No foreign keys: they outlive their projects.
 CREATE TABLE IF NOT EXISTS reports (
     id INTEGER PRIMARY KEY,
-    source TEXT NOT NULL,              -- agent | golem
+    source TEXT NOT NULL,              -- agent | golem | architect (reports.SOURCES)
     kind TEXT NOT NULL,                -- reports.KINDS
     impact TEXT NOT NULL,              -- blocked | costly | minor: for an incident, the worst it's been
     summary TEXT NOT NULL,             -- one line
@@ -379,7 +379,7 @@ class Report:
     """Something that got in the way of golem's work, about golem itself (reports.py)."""
 
     id: int
-    source: str  # agent | golem
+    source: str  # agent | golem | architect
     kind: str
     impact: str
     summary: str
@@ -1250,9 +1250,10 @@ class Store:
         )
         return cur.lastrowid
 
-    def add_report(self, kind: str, impact: str, summary: str, detail: str = "", **place) -> Report:
-        """A worker's report. `place` is where it came from (REPORT_PLACE)."""
-        return self.report(self._insert_report("agent", kind, impact, summary, detail, "", place))
+    def add_report(self, kind: str, impact: str, summary: str, detail: str = "", source: str = "agent", **place) -> Report:
+        """A worker's report, or (`source` architect) one the Architect asked for (stepreport.py).
+        `place` is where it came from (REPORT_PLACE)."""
+        return self.report(self._insert_report(source, kind, impact, summary, detail, "", place))
 
     def file_incident(self, fingerprint: str, kind: str, impact: str, summary: str, detail: str = "", **place) -> Report:
         """One of golem's own incidents: counted on its report if it's had one, the latest of where

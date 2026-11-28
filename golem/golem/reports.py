@@ -2,7 +2,7 @@
 improves golem. Golem's main users are its own workers, and what costs them most is often
 something no person watching would notice.
 
-Two sources, one table (store `reports`):
+Three sources, one table (store `reports`):
 
 - `agent`: a worker files one with `golem report` (cli.py) when golem (its instructions, tools,
   environment or flow, not the project being built) blocked it, cost it real time or turns, or
@@ -11,6 +11,9 @@ Two sources, one table (store `reports`):
 - `golem`: golem files its own incidents, spending nothing: a failed try at a step, the loop
   guard stopping a job, a merge with main that keeps conflicting, a run out of turns. The same
   incident again (its `fingerprint`) counts up on its report rather than adding one.
+- `architect`: the Architect asked for one from the sheet of a step that was stopped or failed,
+  saying what they saw if they like; a small agent wrote it from that step's logs
+  (stepreport.py). They saw the trouble themselves, so triage reads these first, and sooner.
 
 A triage job turns new reports into proposals for golem itself (triage.py).
 
@@ -34,7 +37,8 @@ KIND_HELP = {
     "wish": "a tool or ability golem doesn't give you that would have saved real time",
 }
 IMPACTS = ("blocked", "costly", "minor")  # worst first
-SOURCES = ("agent", "golem")
+SOURCES = ("agent", "golem", "architect")
+WHO = {"agent": "a worker", "golem": "golem's incident", "architect": "the Architect asked"}  # who filed one, in a word
 STATES = ("new", "triaged", "accepted", "dismissed")
 MAX_PER_RUN = 2  # a worker's reports kept from one run: more is a sign it's reporting the wrong things
 SUMMARY_CHARS = 200
