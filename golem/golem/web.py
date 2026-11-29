@@ -846,7 +846,7 @@ def create_app(
     async def login(request: Request) -> Response:
         form = await _form(request)
         if not _same_site(request):
-            return HTMLResponse("Sign in from the status page.", 403)
+            return HTMLResponse("Sign in on golem's own pages.", 403)
         ok = auth.check_password(form.get("password", ""))
         if ok is None:
             return _back(form, "Too many wrong passwords. Try again in a while.")

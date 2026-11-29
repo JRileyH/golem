@@ -26,7 +26,7 @@ class Entry:
     url: str
     image: str | None  # the screenshot's URL
     live_at: str  # when it last went live
-    color: int  # 1-8, as on the status page
+    color: int  # 1-8, as in the web app
     tag: Tag | None = None
 
 

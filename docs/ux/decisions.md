@@ -238,6 +238,7 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 - **Now:** "Skipped review, from the status page." in job Activity; "Sign in from the status page."
 - **Proposal:** just "Skipped review.": the notice is already in the job's Activity, where only the Architect skips things. And "Sign in on golem's own pages."
 - **Call:** Yes.
+- **Built:** 2026-11-29. A skipped step's summary is "Skipped." too; ones skipped before still undo.
 
 ### U34. The Widget's explanations cover Ask, Staged and Trials
 - **Now:** golem Settings' and Project settings' widget text mention only trials.

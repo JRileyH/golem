@@ -1,4 +1,4 @@
-"""The live tail of a running agent step, for the status page.
+"""The live tail of a running agent step, for the web app.
 
 Run logs hold everything a worker saw, and the page is public, so there are two views:
 anyone sees what the worker says and which tools it uses on which files; signed in,

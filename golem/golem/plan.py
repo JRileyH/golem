@@ -1,7 +1,7 @@
 """A job's steps: what it will do when it starts, where it is, and what comes next.
 
 Shared by the scheduler (which writes the steps when a job starts), the bot and the
-status page.
+web app.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from . import modes
 from .config import Settings
 from .store import ACTIVE, LOOKS, OPEN, REPORT, TRIAGE, Job, Project, Step, Store
 
-# How golem's own steps read in messages and on the status page.
+# How golem's own steps read in messages and in the web app.
 LABELS = {
     "setup": "set up",
     "push": "push",

@@ -48,7 +48,7 @@ class Talk:
 
 
 def _url(path: Path) -> str | None:
-    """A picture's address on the status page: options' pictures are the only ones it serves."""
+    """A picture's address in the web app: options' pictures are the only ones it serves."""
     jobs = path.parent.parent.parent
     if path.parent.name == "options" and jobs.name == "jobs" and path.parent.parent.name.isdigit():
         return f"/jobs/{path.parent.parent.name}/options/{path.name}"

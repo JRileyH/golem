@@ -44,7 +44,7 @@ NEXT = "next"  # the one output of a block that doesn't choose
 # Agent blocks with a contract return more than a verdict, and some route by it.
 CONTRACTS = {"options": ("done",), "design": ("directions", "nothing"), "propose": ("done",)}
 TYPES = ("start", "end", "input", "output", "agent", "counter", "condition", "checkin", "choose", "container", *CODE)
-# Blocks the Architect may skip from the status page; they then leave by `skip_to` (their first output unless set).
+# Blocks the Architect may skip from the web app; they then leave by `skip_to` (their first output unless set).
 SKIPPABLE = ("agent", "checkin", "choose")
 OPERATORS = {">": operator.gt, ">=": operator.ge, "<": operator.lt, "<=": operator.le, "==": operator.eq, "!=": operator.ne}
 TURNS = ("build", "ship", "none")
@@ -363,7 +363,7 @@ def advance(snap: dict, vars: dict, trace: list[Step], node_id: str | None, port
     raise GraphError("counters and conditions wired in a circle with nothing between them")
 
 
-SKIPPED = "Skipped from the status page."  # control.SKIPPED's words, for a block skipped before it ran
+SKIPPED = "Skipped."  # control.SKIPPED's words, for a block skipped before it ran
 
 
 def predict(snap: dict, vars: dict, trace: list[Step], node_id: str | None) -> list[str]:

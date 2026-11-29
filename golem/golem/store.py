@@ -154,7 +154,7 @@ CREATE TABLE IF NOT EXISTS messages (
     channel TEXT NOT NULL,           -- a project's slug, or inbox | status
     who TEXT NOT NULL,               -- architect | golem
     text TEXT NOT NULL,
-    image TEXT,                      -- a picture's URL on the status page
+    image TEXT,                      -- a picture's URL in the web app
     notify INTEGER NOT NULL DEFAULT 0,  -- golem wanted the Architect's attention: a question, a check-in, done
     at TEXT NOT NULL,
     job_id INTEGER,                  -- the job it's about: its activity (none for golem-wide news, or from before)

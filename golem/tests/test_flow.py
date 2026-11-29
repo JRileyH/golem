@@ -751,11 +751,11 @@ def test_a_design_pass_with_nothing_to_design_builds_nothing(golem):
         assert not {"choose", "guide", "apply"} & set(steps)  # the round's "nothing" output goes past them
         assert not any(c.label in ("guide", "apply") for c in golem.harness.calls)
 
-        # Skipped from the status page instead: the same.
+        # Skipped from the web app instead: the same.
         job = golem.store.add_job("tree-cards", "change", "a design pass", "design")
         await golem.until("design")
         design = next(s for s in golem.store.steps(job.id) if s.name == "design")
-        await golem.scheduler.skip_now(golem.store.job(job.id), design, "Skipped from the status page.")
+        await golem.scheduler.skip_now(golem.store.job(job.id), design, "Skipped.")
         await golem.finish()
         names = [s.name for s in golem.store.steps(job.id)]
         assert "guide" not in names and "review" in names and golem.store.job(job.id).state == "done"

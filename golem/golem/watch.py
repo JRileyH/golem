@@ -1,7 +1,7 @@
 """Reading agent run logs: each step a worker took, while it runs or after.
 
 Run logs are Claude Code's stream-json events, compressed and flushed after every event,
-so a run can be read while it goes. The scheduler and the status page's live tail use this.
+so a run can be read while it goes. The scheduler and the web app's live tail use this.
 """
 
 from __future__ import annotations

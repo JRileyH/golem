@@ -1,4 +1,4 @@
-"""The status page: what anyone sees, signing in, and the changes the Architect can make there."""
+"""The web app: what anyone sees, signing in, and the changes the Architect can make there."""
 
 from __future__ import annotations
 
@@ -207,7 +207,7 @@ def test_skipping_only_optional_steps_that_have_not_started(golem, page):
     assert ">Skip</button>" not in page.get(sheet_of(job, buildout)).text
     assert "Skipped%20review." in act(page, action="skip", job=job.id, **at(review))
     assert by_name(golem, job, "review").state == "skipped"
-    assert golem.chat.texts(job.slug)[-1] == "Skipped review, from the status page."
+    assert golem.chat.texts(job.slug)[-1] == "Skipped review."  # the Activity says where; no "from the status page" (U33)
     assert "can%27t%20be%20skipped" in act(page, action="skip", job=job.id, **at(buildout))
     deploy = [s for s in plan.planned(golem.settings, golem.store, golem.store.job(job.id)) if s.kind == "deploy"][-1]
     assert "can%27t%20be%20skipped" in act(page, action="skip", job=job.id, **at(deploy))
@@ -226,7 +226,7 @@ def test_skipped_steps_are_passed_over(golem):
         control = Control(golem.store, golem.scheduler)
         review = by_name(golem, job, "review")
         await control.skip(job.id, review.id, review.position)
-        assert golem.chat.texts(room)[-1] == "Skipped review, from the status page."
+        assert golem.chat.texts(room)[-1] == "Skipped review."
         checkin = by_name(golem, job, "checkin")
         await control.skip(job.id, checkin.id, checkin.position)
         design = by_name(golem, job, "design")

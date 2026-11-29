@@ -88,3 +88,4 @@ local demo. The decision pass (`decisions.md`) turns these into proposals.
 | Now's empty state after Recently done; its raw mode keys; the Architect's 👍/👎 in golem's news | empty state first; modes by name as Job rows say them; decisions only on Reports (U17, U18, U19) | 2026-11-29 |
 | Reports put Triage's settings before the reports; two Proposal cards | fixes waiting · reports · what you decided · Triage; one Proposal card (U25, U28) | 2026-11-29 |
 | The live refresh wiped typed text; hooks bound at load died after a refresh | unsent text counts as typing; hooks on the document (U30, U31) | 2026-11-29 |
+| ", from the status page" in job Activity; "Sign in from the status page." | "Skipped review."; "Sign in on golem's own pages." (U33) | 2026-11-29 |

@@ -94,10 +94,10 @@ HEARTBEAT_SECONDS = 20 * 60  # no news from an agent step this long: say what it
 # thinks, and its commands time out after ten minutes, so a live run is never this quiet.
 STUCK_SECONDS = 30 * 60
 # Never handed to workers: only the Architect deleting a project deletes its data, and only the
-# Architect changes jobs on the status page.
+# Architect changes jobs in the web app.
 WORKER_ENV_DENY = frozenset({"DEPLOYER_ADMIN_SECRET", "GOLEM_WEB_PASSWORD"})
 # Golem's own steps whose results are posted in the project's conversation (for a pick, how the
-# Architect's reply was read). The rest (setup, push, CI, merge) show on the status page;
+# Architect's reply was read). The rest (setup, push, CI, merge) show in the web app;
 # failures are always posted.
 ANNOUNCED = {"pr", "deploy", "choose"}
 # Steps that work in the job's tree (made by setup, vet or refresh, the first step).
@@ -575,7 +575,7 @@ class Scheduler:
         await self.ship_out()  # past its run of ship steps, it's shipped what rode along with it
 
     async def skip_now(self, job: Job, step: Step, summary: str) -> None:
-        """The Architect skipped a step from the status page: it's passed over by its `skip_to` output."""
+        """The Architect skipped a step from the web app: it's passed over by its `skip_to` output."""
         await self.settle(self.store.job(job.id), self.store.project(job.slug), step, Outcome("skipped", summary))
 
     def walk_on(self, job: Job, step: Step, outcome: Outcome, closed: dict) -> tuple[bool, list[Step]]:

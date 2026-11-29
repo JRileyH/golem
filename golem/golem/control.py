@@ -1,4 +1,4 @@
-"""What the Architect can change from the status page, with the rules that keep a job sound.
+"""What the Architect can change from the web app, with the rules that keep a job sound.
 
 - Skip an upcoming step its workflow marks optional (a review, docs, the MVP check-in,
   picking between options), or undo that while nothing after it has started. The work itself and golem's
@@ -38,7 +38,8 @@ from .proposals import LENSES, WAITING, kinds
 from .scheduler import Outcome, Scheduler
 from .store import ACTIVE, CHANGES_AT_ONCE, EFFORTS, EVERY, INTERNAL, MAX_WORKERS, MODELS, TRIAGE, Job, Project, Step, Store, Tag
 
-SKIPPED = "Skipped from the status page."
+SKIPPED = "Skipped."  # a step the Architect skipped: its summary
+OLD_SKIPPED = "Skipped from the status page."  # the same, before 2026-11-29
 TAG_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ]{0,19}")
 
 
@@ -120,7 +121,7 @@ class Control:
 
     def restorable(self, job: Job, step: Step) -> bool:
         """Whether a skip can be undone: one still to come, or one nothing after has started."""
-        if step.job_id != job.id or step.state != "skipped" or step.summary != SKIPPED or job.state not in ACTIVE:
+        if step.job_id != job.id or step.state != "skipped" or step.summary not in (SKIPPED, OLD_SKIPPED) or job.state not in ACTIVE:
             return False
         if not step.id:
             return bool(plan.vars_of(job)["nodes"].get(step.node_id, {}).get("skip"))
@@ -144,7 +145,7 @@ class Control:
             if design and design.recommendation
             else "your pick (the next step picks the strongest option)",
         }.get(step.kind, step.name)
-        await self.scheduler.say(project, f"Skipped {what}, from the status page.", notice=True, job=job, step=step.id or None)
+        await self.scheduler.say(project, f"Skipped {what}.", notice=True, job=job, step=step.id or None)
         return f"Skipped {plan.label(step)}."
 
     async def restore(self, job_id: int, step_id: int, position: int = 0) -> str:
@@ -159,7 +160,7 @@ class Control:
             step = self.store.update_step(step.id, state="pending", summary=None, port="", ended_at=None)
             if job.state == "done":
                 self.store.update_job(job.id, state="queued")
-        await self.scheduler.say(project, f"Put {plan.label(step)} back in, from the status page.", notice=True, job=job, step=step.id or None)
+        await self.scheduler.say(project, f"Put {plan.label(step)} back in.", notice=True, job=job, step=step.id or None)
         return f"Put {plan.label(step)} back."
 
     async def move(self, job_id: int, where: str) -> str:
@@ -204,7 +205,7 @@ class Control:
         note = ""
         if riding is not None and shipments.gathered(self.store, riding):  # merged into the carrier's branch already
             note = f" Its work was already merged in to ship with job {riding.carrier}'s, so it still goes out with it."
-        await self.scheduler.say(project, f"Stopped job {job.id}, from the status page.{note}", notice=True, job=job)
+        await self.scheduler.say(project, f"Stopped job {job.id}.{note}", notice=True, job=job)
         return f"Stopped job {job.id}.{note}"
 
     async def setting(self, slug: str, name: str, value: str) -> str:
@@ -300,7 +301,7 @@ class Control:
             self._block_settings(job, step, **{name: value or None})
             step = replace(step, **{name: value or None})
         engine = plan.engine(self.scheduler.settings, self.store, project, step, plan.node(self.store.job(job.id), step), job)
-        await self.scheduler.say(project, f"{step.name} will run on {engine}, from the status page.", notice=True, job=job, step=step.id or None)
+        await self.scheduler.say(project, f"{step.name} will run on {engine}.", notice=True, job=job, step=step.id or None)
         return f"{step.name} will run on {engine}."
 
     def default_mode(self, value: str) -> str:

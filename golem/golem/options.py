@@ -157,7 +157,7 @@ class Design:
 
 
 def folder(settings: Settings, job_id: int) -> Path:
-    """Where copies of a job's option pictures are kept, for the conversation and the status page."""
+    """Where copies of a job's option pictures are kept, for the conversation and the web app."""
     return settings.job_logs(job_id) / "options"
 
 
