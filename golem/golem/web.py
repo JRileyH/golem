@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING
 from collections import deque
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from html import escape
 from urllib.parse import parse_qs, quote
 
 from starlette.applications import Starlette
@@ -577,20 +578,24 @@ def create_app(
         signed = signed_in(request)
         now = datetime.now(UTC)
         ctx = context(now)
-        jobs = store.project_jobs(project.slug, limit=projectpage.JOBS_SHOWN)
-        listed = {j.id for j in jobs}
-        older = [j for j in store.jobs(ACTIVE, limit=1000) if j.slug == project.slug and j.id not in listed]  # still under way
-        jobs = sorted(jobs + older, key=lambda j: (j.created_at, j.id), reverse=True)
+        search, every = jobhistory.Search.of(request.query_params), store.job_list(project.slug)
+        flows_ = flow_names()
+        if search.asked:  # what the search found, a page of it (jobhistory.py)
+            found = jobhistory.find(project, every, search)
+            jobs, count, footer = found.jobs, found.count, projectpage.pager(project.slug, found)
+        else:  # the latest, and any older one still under way
+            jobs = store.project_jobs(project.slug, limit=projectpage.JOBS_SHOWN)
+            listed = {j.id for j in jobs}
+            older = [j for j in store.jobs(ACTIVE, limit=1000) if j.slug == project.slug and j.id not in listed]
+            jobs, count = sorted(jobs + older, key=lambda j: (j.created_at, j.id), reverse=True), ""
+            footer = f"<p class=hint><a href='/p/{escape(project.slug)}?q='>All {len(every)} jobs ›</a></p>" if len(every) > len(jobs) else ""
         focus = "job" if job else "list"
         job = job or projectpage.chosen(jobs)
         lanes_ = [lane(j, project, ctx["order"].get(j.id), signed, ctx) for j in jobs]
         open_ = next((x for x in lanes_ if job and x.job.id == job.id), None) or (lane(job, project, ctx["order"].get(job.id), signed, ctx) if job else None)
-        total = store.project_job_count(project.slug)
-        flows_ = flow_names()
-        back = projectpage.href(job) if job and focus == "job" else f"/p/{project.slug}"
-        more = f"/p/{project.slug}/jobs" if total > len(jobs) else ""
+        query = search.query() if search.asked else ""
         parts = {
-            "jobs": projectpage.jobs_part(lanes_, job.id if job else None, flows_, now, total, more),
+            "jobs": projectpage.jobs_part(lanes_, job.id if job else None, flows_, now, count=count, footer=footer, query=query, search=search),
             "proposals": projectpage.proposals_part(project, store.proposals(project.slug, ("open",))) if signed else "",
         }
         details = ""
@@ -601,7 +606,7 @@ def create_app(
             details = projectpage.details(job, store.runs(job.id))
             live.forget({r["id"] for r in store.runs(job.id)[-1:]} if job.state in ACTIVE else set())
         links = {"Site": settings.project_url(project.slug), "Repo": settings.repo_url(project.slug)}
-        body = projectpage.layout(project, parts, open_, signed, picks(), focus, details, links)
+        body = projectpage.layout(project, parts, open_, signed, picks(), focus, details, links, jobhistory.form(project, every, search, flows_))
         up = (f"/p/{project.slug}", project.name) if focus == "job" else ("/p", "Projects")
         return respond(request, project.name, body, signed, here=project.slug, up=up, subnav=tabs(project, "jobs", signed), parts=parts,
                        name=plan.title(job) if job and focus == "job" else "")  # fmt: skip
@@ -620,17 +625,11 @@ def create_app(
         return project_view(request, project, job)
 
     async def project_jobs_page(request: Request) -> Response:
-        """All of a project's jobs, to search (jobhistory.py): its page lists only the latest."""
+        """Where All jobs was: its search is the Jobs tab's now (jobhistory.py), so the same search there."""
         project = visible_project(request.path_params["slug"])
         if project is None:
             return HTMLResponse("No such project.", 404)
-        signed = signed_in(request)
-        jobs, search, flows_ = store.job_list(project.slug), jobhistory.Search.of(request.query_params), flow_names()
-        unpicked = {j.id for j in jobs if j.trial and j.state not in ACTIVE and store.on_trial(j)}
-        found = jobhistory.results(project, jobs, search, flows_, datetime.now(UTC), unpicked)
-        body = jobhistory.form(project, jobs, search, flows_) + pages.region("found", found)
-        return respond(request, f"{project.name}: all jobs", body, signed, here=project.slug, up=(f"/p/{project.slug}", project.name),
-                       subnav=tabs(project, "all", signed), parts={"found": found})  # fmt: skip
+        return RedirectResponse(f"/p/{project.slug}" + (jobhistory.Search.of(request.query_params).query() or "?q="), 303)
 
     async def project_ask(request: Request) -> Response:
         """A request on a project's page: always a job of its own (bot.ask)."""

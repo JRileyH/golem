@@ -1,9 +1,9 @@
 """A project's page: its jobs on one side, the one being looked at on the other.
 
 On the left, the way to ask for something (always a job of its own, with its workflow and mode
-picked or left to golem), a line to its Proposals tab while golem's proposals wait, and its latest
-jobs and any still under way, newest first, each drawn by its route; the rest are on its All jobs
-page, to search (jobhistory.py). On the right, the job: where it is, what it's cost and what it
+picked or left to golem), a line to its Proposals tab while golem's proposals wait, the search,
+and its latest jobs and any still under way, newest first, each drawn by its route; or what the
+search found (jobhistory.py). On the right, the job: where it is, what it's cost and what it
 needs from the Architect (answered right there), a note for its next step, its steps as a list, its
 activity (what each block did, notes, questions and replies), and the request and its runs.
 
@@ -17,15 +17,16 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from html import escape
 
-from . import modes, plan, route, trials
+from . import jobhistory, modes, plan, route, trials
 from .conversation import thread
+from .jobhistory import Search
 from .ledger import Row
 from .pages import (LaneData, _count, _hidden, _money, action_form, ask_card, badge, headline, region, request_card, route_list,
                     route_strip, trail, working)  # fmt: skip
 from .store import ACTIVE, INTERNAL, LOOKS, Job, Project, Proposal, Said, Step
 from .watch import span
 
-JOBS_SHOWN = 12  # the latest jobs in the list (and any older one still under way); the rest are on the All jobs page
+JOBS_SHOWN = 12  # the latest jobs in the list (and any older one still under way); the rest are a search away (jobhistory.py)
 
 
 @dataclass
@@ -52,15 +53,16 @@ def chosen(jobs: list[Job]) -> Job | None:
 
 
 def layout(project: Project, parts: dict[str, str], lane: LaneData | None, signed_in: bool, picks: Picks,
-           focus: str, details: str, links: dict[str, str]) -> str:  # fmt: skip
+           focus: str, details: str, links: dict[str, str], search: str = "") -> str:  # fmt: skip
     """The page around its parts. `focus`: which side a phone shows, "list" or "job"; `links`:
-    where it's live and its repo, by name."""
+    where it's live and its repo, by name; `search`: the form to search its jobs (jobhistory.form)."""
     out = "".join(f"<a href='{escape(url)}' target=_blank rel=noopener>{escape(name)} ↗</a>" for name, url in links.items())
     left = (
         "<section class=jobs-pane aria-label=Jobs>"
         f"<header class=project-head><p>{escape(project.summary)}</p><p class=out>{out}</p></header>"
         + (ask_form(project, picks) if signed_in else "")
         + region("proposals", parts.get("proposals", ""))
+        + search
         + region("jobs", parts["jobs"])
         + "</section>"
     )
@@ -119,24 +121,38 @@ def proposals_part(project: Project, waiting: list[Proposal]) -> str:
     )
 
 
-def jobs_part(lanes: list[LaneData], selected: int | None, flows: dict[str, str], now: datetime, total: int, everything: str) -> str:
-    """The jobs, newest first: each its title, workflow, where it is and its route. `total`: how
-    many it has; `everything`: where to search them all (jobhistory.py), when they aren't all here."""
+def jobs_part(lanes: list[LaneData], selected: int | None, flows: dict[str, str], now: datetime, *, count: str = "",
+              footer: str = "", query: str = "", search: Search | None = None) -> str:  # fmt: skip
+    """The jobs, newest first: each its title, workflow, where it is and its route. `count`: what a
+    search found, in words; `footer`: the way to more of them; `query`: the search, kept in each
+    row's link so it's still there with the job open; `search`: it, to show where in a request its
+    words are."""
     if not lanes:
-        return "<p class=empty>No jobs yet.</p>"
+        return "<p class=empty>" + ("No jobs match." if search and search.asked else "No jobs yet.") + "</p>"
     rows = []
     for x in lanes:
         job = x.job
         on = job.id == selected
+        found = jobhistory.excerpt(job, search) if search else ""
         rows.append(
             f"<li class='job-row{' on' if on else ''}'{' aria-current=true' if on else ''}><div class=row-head>"
-            f"<a class=job-title href='{href(job)}'>{escape(plan.title(job))}</a>{badge(x)}</div>"
+            f"<a class=job-title href='{href(job)}{escape(query)}'>{escape(plan.title(job))}</a>{badge(x)}</div>"
             f"<p class=muted>{what(x, flows)} · #{job.id} · {headline(x, now)}</p>"
+            + (f"<p class=excerpt>{escape(found)}</p>" if found else "")
             + route_strip(job, route.chips(job, x.steps), small=True, ahead=3)
             + "</li>"
         )
-    more = f"<p class=hint><a href='{escape(everything)}'>Search all {total} jobs ›</a></p>" if everything else ""
-    return f"<h2 class=section-title>Jobs</h2><ol class=job-rows>{''.join(rows)}</ol>{more}"
+    said = f"<p class=hint>{escape(count)}</p>" if count else ""
+    found = "'job-rows found'" if search and search.asked else "job-rows"
+    return f"{said}<ol class={found}>{''.join(rows)}</ol>{footer}"
+
+
+def pager(slug: str, found: jobhistory.Found) -> str:
+    """The way to the found jobs' other pages."""
+    where = f"/p/{escape(slug)}"
+    newer = f"<a href='{where}{escape(found.newer)}'>‹ Newer</a>" if found.newer else ""
+    older = f"<a class=older href='{where}{escape(found.older)}'>Older ›</a>" if found.older else ""
+    return f"<nav class=pager aria-label='More jobs'>{newer}{older}</nav>" if newer or older else ""
 
 
 def what(lane: LaneData, flows: dict[str, str]) -> str:

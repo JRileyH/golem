@@ -216,7 +216,7 @@ def test_a_trial_starts_from_the_request_box_and_is_picked_on_its_page(golem, ap
     asyncio.run(golem.finish())
     assert "<span class='badge aside'>Not picked</span>" in app.get(f"/p/trees/jobs/{a.id}").text  # A never shipped
     assert "<span class='badge finished'>Live</span>" in app.get(f"/p/trees/jobs/{b.id}").text
-    listed = app.get("/p/trees/jobs").text
+    listed = app.get("/p/trees?q=&parts=jobs").json()["jobs"]  # the Jobs tab's list, every job
     assert listed.count("<span class='badge aside'>Not picked</span>") == 1 and listed.count("<span class='badge finished'>Live</span>") == 1
 
     csv = app.get(f"/trials/{trial.id}/csv")

@@ -18,9 +18,8 @@ golem.<domain>
 │
 ├── Projects  /p                                  [Projects]  pages/projects.md
 │     ├── Project page  /p/<slug>                 [Projects]  pages/project.md
-│     │     │   Project tabs: Jobs · All jobs · Staged · Trials · Proposals · Settings
+│     │     │   Project tabs: Jobs · Staged · Trials · Proposals · Settings
 │     │     ├── (Jobs tab)  /p/<slug>  and  /p/<slug>/jobs/<id> (a job open in the Job pane)
-│     │     ├── All jobs  /p/<slug>/jobs          [Projects]  pages/all-jobs.md
 │     │     ├── Staged  /p/<slug>/staged          [Projects]  pages/staged.md
 │     │     ├── Trials  /p/<slug>/trials          [Projects]  pages/trials.md
 │     │     │     └── Trial page  /p/<slug>/trials/<id>       pages/trials.md
@@ -56,9 +55,8 @@ where the Back link goes when there's nowhere to go back to.
 | --- | --- | --- | --- | --- | --- |
 | `/` | **Now** | Now | none | no (sign-in card on top) | Main nav, Brand, the app's start URL, notifications about golem itself, every Sheet control (see findings) |
 | `/p` | **Projects** | Projects | none | no | Main nav; ‹ from Project page and New project; after deleting a project |
-| `/p/{slug}` | **Project page** (Jobs tab) | Projects | ‹ Projects | no | Project list, Projects cards, Now's project names, Project tabs, notifications |
-| `/p/{slug}/jobs/{job_id:int}` | **Project page** with that job in the Job pane | Projects | ‹ Project | no | Job rows, Now's job cards, "+N more" chip, All jobs, Trial page arms, Reports, notifications (with `#/steps/N` to open the Sheet) |
-| `/p/{slug}/jobs` | **All jobs** | Projects | ‹ Project | no | the All jobs tab; "Search all N jobs ›" |
+| `/p/{slug}` | **Project page** (Jobs tab); `?q=…&state=…&workflow=…&page=…` searches its jobs | Projects | ‹ Projects | no | Project list, Projects cards, Now's project names, Project tabs, notifications |
+| `/p/{slug}/jobs/{job_id:int}` | **Project page** with that job in the Job pane | Projects | ‹ Project | no | Job rows (keeping a search), Now's job cards, "+N more" chip, Trial page arms, Reports, notifications (with `#/steps/N` to open the Sheet) |
 | `/p/{slug}/staged` | **Staged** (a project tab) | Projects | ‹ Project | no (controls signed in) | the Staged project tab, with a count of changes ready to look at |
 | `/p/{slug}/trials` | **Trials** (a project tab) | Projects | ‹ Project | no | the Trials project tab, counted while a trial waits on a pick; the Widget's empty Trials tab |
 | `/p/{slug}/trials/{trial_id:int}` | **Trial page** | Projects | ‹ Trials | no (Pick needs it) | the Trials tab; Insights → Trials; the Compare them Ask card; "trial N, arm A" on Job rows; the Widget; after starting a trial; notifications |
@@ -80,6 +78,7 @@ where the Back link goes when there's nowhere to go back to.
 | --- | --- | --- |
 | `/jobs/{job_id:int}` | `/p/<slug>/jobs/<id>`, or `/reports` for golem's own jobs | the Widget's "Open ↗" and "#N ↗" |
 | `/trials` | Insights → Trials: which mode won | old links |
+| `/p/{slug}/jobs` | the Jobs tab, with the same search (`?q=` for every job) | old links to All jobs |
 | `/trials/{trial_id:int}` | the Trial page under its project | old links |
 | `/trials/{trial_id:int}/view/{which}` | the project's live site, with a cookie set to show arm A, arm B or live | Trial page: "View A ↗", "The live site ↗" |
 | `/staged/{job_id:int}/view` | the project's live site, with a cookie set to show the staged change | the Staged Ask card's "See it ↗"; the Staged tab |
@@ -112,14 +111,14 @@ where the Back link goes when there's nowhere to go back to.
 
 - **Five sections.** Reports and Insights have their own Main nav items (2026-11-29).
 - **A project's own things are its tabs:** its staged changes, trials and proposals (2026-11-29).
-- **One way in:** All jobs (one tab plus one link), Fix page (after a 👍, or deep in Reports).
+- **One way in:** the Fix page (after a 👍, or deep in Reports).
 - **Links that hit a redirect:** `/jobs/<id>` (from the Widget).
 
 ## Target
 
 What the decisions (U1–U43) add up to. Once an area is rebuilt, its part of this section becomes
 the map above. **Built so far:** the frame, with the five-section Main nav and the Back link
-(2026-11-29); the Proposals, Staged and Trials tabs, and Insights' trials.
+(2026-11-29); the Proposals, Staged and Trials tabs, and Insights' trials; All jobs folded into the Jobs tab.
 
 ### The frame
 

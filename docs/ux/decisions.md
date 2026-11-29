@@ -53,12 +53,14 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 - **Proposal:** five tabs, always shown, each with a count when something waits (as the Widget's tabs do). On a phone the row scrolls sideways if it has to.
 - **Why:** each is something about one project that the Architect comes back to. Tabs that come and go (like History did) make the nav unstable.
 - **Call:** Yes.
+- **Built:** 2026-11-29.
 
 ### U7. All jobs folds into Jobs
 - **Now:** a tab of its own, a second list of the same jobs.
 - **Proposal:** the Jobs pane gets the search box and filters at its top. Searching or paging swaps the list in place. "Search all N jobs ›" goes, and `/p/<slug>/jobs` keeps working as the Jobs tab with a search.
 - **Why:** one list of a project's jobs, not two.
 - **Call:** Yes ("Great idea").
+- **Built:** 2026-11-29.
 
 ### U8. Staged: a project tab listing its staged changes
 - **Now:** only the Widget lists them. A waiting one also shows as an Ask card.
@@ -193,6 +195,7 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 - **Now:** `pages.badge` and `jobhistory.badge` differ.
 - **Proposal:** one function, so All jobs (or the Jobs search, U7) words a job the same as everywhere else.
 - **Call:** Yes: "certainly consolidate into common components where possible".
+- **Built:** 2026-11-29.
 
 ## J. Bugs
 

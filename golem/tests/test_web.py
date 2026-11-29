@@ -1086,7 +1086,7 @@ def test_every_page_is_a_click_from_anywhere(golem, page):
         assert "href='/p/birds/settings'" in html and "href='/settings'" in html, path  # another project's settings, golem's
         assert "class=count aria-label='1 needs you'>1</b>" in html, path  # trees is waiting on the Architect
     html = page.get("/p/trees/settings").text  # a project's own tabs: its jobs, all of them, its proposals and settings
-    assert ("<a href='/p/trees'>Jobs</a><a href='/p/trees/jobs'>All jobs</a><a href='/p/trees/staged'>Staged</a><a href='/p/trees/trials'>Trials</a>"
+    assert ("<a href='/p/trees'>Jobs</a><a href='/p/trees/staged'>Staged</a><a href='/p/trees/trials'>Trials</a>"
             "<a href='/p/trees/proposals'>Proposals</a><a href='/p/trees/settings' class=on aria-current=page>Settings</a></nav>") in html  # fmt: skip
     assert "<li class='c1 on'><a href='/p/trees'>" in html  # lit up in the sidebar
     assert "href=/new" in html and "href='/workflows'" not in html  # a new project, for the Architect; no Workflows tab
@@ -1414,7 +1414,7 @@ def test_a_project_page_opens_on_what_needs_the_architect_else_whats_running_els
     assert chosen(newest_first()).id == a.id  # what needs the Architect first
 
 
-def test_a_project_page_lists_its_latest_jobs_and_all_of_them_are_a_search_away(golem, page, monkeypatch):
+def test_a_project_page_lists_its_latest_jobs_and_searches_them_all(golem, page, monkeypatch):
     from golem import jobhistory
     from golem.projectpage import JOBS_SHOWN
 
@@ -1427,43 +1427,47 @@ def test_a_project_page_lists_its_latest_jobs_and_all_of_them_are_a_search_away(
     golem.store.update_job(made[8].id, state="failed")
 
     html = page.get("/p/trees").text  # the latest, and one still under way however old
-    assert html.count("class='job-row") == JOBS_SHOWN + 1 and f"/p/trees/jobs/{trees.id}'" in html
-    assert f"/p/trees/jobs/{made[0].id}'" not in html and "href='/p/trees/jobs'>Search all 16 jobs ›</a>" in html
+    assert html.count("<li class='job-row") == JOBS_SHOWN + 1 and f"/p/trees/jobs/{trees.id}'" in html
+    assert f"/p/trees/jobs/{made[0].id}'" not in html and "href='/p/trees?q='>All 16 jobs ›</a>" in html
+    assert "<form method=get action='/p/trees' class=job-search role=search>" in html and "class=clear" not in html  # its search, on the Jobs tab
 
-    def found(query: str = "") -> str:
-        r = page.get(f"/p/trees/jobs{query}")
+    def found(query: str = "?q=") -> str:
+        r = page.get(f"/p/trees{query}&parts=jobs")
         assert r.status_code == 200
-        return r.text
+        return r.json()["jobs"]
 
-    html = found()  # anyone can look
-    assert html.count("class=job-row>") == 16 and "<p class=hint>16 jobs</p>" in html
-    assert "<a href='/p/trees/jobs' class=on aria-current=page>All jobs</a>" in html and "class=clear" not in html
+    html = found()  # anyone can look; all of them
+    assert html.count("<li class='job-row") == 16 and "<p class=hint>16 jobs</p>" in html
+    assert f"href='/p/trees/jobs/{made[0].id}?q='" in html  # the search is kept with the job open
     html = found("?q=bigger+LEAVES")  # every word, in its title or request, any case
-    assert html.count("class=job-row>") == 1 and "Bigger Leaves" in html and "1 job of 16" in html and "class=clear" in html
+    assert html.count("<li class='job-row") == 1 and "Bigger Leaves" in html and "1 job of 16" in html
+    assert "class=clear" in page.get("/p/trees?q=bigger").text
     html = found("?q=owl")  # in its request: where, shown
     assert "Night Mode" in html and "<p class=excerpt>make it dark at night and use the owl palette</p>" in html
     html = found(f"?q=%23{made[2].id}")  # its number
-    assert html.count("class=job-row>") == 1 and f"/p/trees/jobs/{made[2].id}'" in html
+    assert html.count("<li class='job-row") == 1 and f"/p/trees/jobs/{made[2].id}?" in html
     html = found("?state=active")
-    assert html.count("class=job-row>") == 1 and "<span class='badge queued'>Queued</span>" in html and "<option value='active' selected>" in html
-    assert found("?state=failed").count("class=job-row>") == 1 and "No jobs match." in found("?state=killed")
+    assert html.count("<li class='job-row") == 1 and "<span class='badge queued'>Queued</span>" in html
+    assert "<option value='active' selected>" in page.get("/p/trees?state=active").text
+    assert "<details class=filters open><summary>Filters: Under way</summary>" in page.get("/p/trees?state=active").text
+    assert found("?state=failed").count("<li class='job-row") == 1 and "No jobs match." in found("?state=killed")
     html = found("?workflow=web_app")  # the workflows its jobs ran, even from before workflows
-    assert html.count("class=job-row>") == 1 and f"/p/trees/jobs/{trees.id}'" in html and "<option value='change'>" in html
-    assert found("?state=nope").count("class=job-row>") == 16
-    assert "value='&lt;b&gt;'" in found("?q=<b>")
+    assert html.count("<li class='job-row") == 1 and f"/p/trees/jobs/{trees.id}?" in html
+    assert "<option value='change'>" in page.get("/p/trees").text
+    assert found("?state=nope").count("<li class='job-row") == 16
+    assert "value='&lt;b&gt;'" in page.get("/p/trees?q=<b>").text
 
     monkeypatch.setattr(jobhistory, "PER_PAGE", 5)  # a page at a time, keeping the search
     html = found()
-    assert "1–5 of 16 jobs" in html and "href='/p/trees/jobs?page=2'>Older ›" in html and "Newer" not in html
+    assert "1–5 of 16 jobs" in html and "href='/p/trees?page=2'>Older ›" in html and "Newer" not in html
     html = found("?state=done&page=2")
-    assert "6–10 of 14 found" in html and "href='/p/trees/jobs?state=done'>‹ Newer" in html and "?state=done&amp;page=3'>Older" in html
+    assert "6–10 of 14 found" in html and "href='/p/trees?state=done'>‹ Newer" in html and "?state=done&amp;page=3'>Older" in html
+    assert "href='/p/trees?q='>‹ Newer" in found("?page=2")  # back to the first page of them all, not the latest dozen
     assert "16–16 of 16" in found("?page=99") and "Older" not in found("?page=99")
-    parts = page.get("/p/trees/jobs?q=owl&parts=found,nope").json()  # what its refresh asks for: the search kept
-    assert set(parts) == {"found"} and "Night Mode" in parts["found"] and "Bigger Leaves" not in parts["found"]
+    for old, new in (("/p/trees/jobs", "/p/trees?q="), ("/p/trees/jobs?q=owl&state=done", "/p/trees?q=owl&state=done")):
+        r = page.get(old, follow_redirects=False)  # All jobs, once a tab of its own
+        assert r.status_code == 303 and r.headers["location"] == new, old
     assert page.get("/p/nope/jobs").status_code == 404
-
-
-
 
 def test_proposals_and_triage_each_pick_a_mode_where_they_are_set(golem, page):
     sign_in(page)

@@ -203,13 +203,13 @@ def sidebar(nav: list[NavProject], here: str, signed_in: bool, marks: dict[str, 
 
 
 def project_tabs(project: Project, color: int, here: str, signed_in: bool, counts: dict[str, int] | None = None) -> str:
-    """A project's own row of tabs, on each of its pages (docs/ux decision U6): its jobs (the latest,
-    then all of them to search), its staged changes, its trials, its proposals, and its settings
-    (signed in). `here`: "jobs", "all", "staged", "trials", "proposals" or "settings"; `counts`: how
-    many wait on the Architect in a tab, by tab."""
+    """A project's own row of tabs, on each of its pages (docs/ux decision U6): its jobs (with their
+    search), its staged changes, its trials, its proposals, and its settings (signed in). `here`:
+    "jobs", "staged", "trials", "proposals" or "settings"; `counts`: how many wait on the Architect
+    in a tab, by tab."""
     slug, counts = project.slug, counts or {}
-    tabs = [("jobs", f"/p/{slug}", "Jobs"), ("all", f"/p/{slug}/jobs", "All jobs"), ("staged", f"/p/{slug}/staged", "Staged"),
-            ("trials", f"/p/{slug}/trials", "Trials"), ("proposals", f"/p/{slug}/proposals", "Proposals")]  # fmt: skip
+    tabs = [("jobs", f"/p/{slug}", "Jobs"), ("staged", f"/p/{slug}/staged", "Staged"), ("trials", f"/p/{slug}/trials", "Trials"),
+            ("proposals", f"/p/{slug}/proposals", "Proposals")]  # fmt: skip
     if signed_in:
         tabs.append(("settings", f"/p/{slug}/settings", "Settings"))
     return f"<nav class='subnav c{color}' aria-label='{escape(project.name)}'>" + "".join(
@@ -1230,7 +1230,10 @@ main:has(> .panes) { max-width:min(100%, 96rem); }
 .job-row .row-head { display:flex; justify-content:space-between; align-items:baseline; gap:.5rem; }
 .job-row .muted { margin:.15rem 0 0; font-size:.82rem; }
 /* All of a project's jobs, to search (jobhistory.py) */
-.job-search { display:flex; flex-direction:column; gap:.45rem; }
+.job-search { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem .75rem; margin:0 0 .6rem; }
+.job-search .search-row { flex-basis:100%; }
+.job-search .filters summary { color:var(--muted); font-size:.85rem; cursor:pointer; }
+.job-search .filters[open] { flex-basis:100%; } .job-search .filters .ask-row { margin-top:.35rem; }
 .job-search .search-row { display:flex; gap:.4rem; }
 .job-search input[type=search] { flex:1; font:inherit; font-size:16px; padding:.5rem .8rem; border-radius:var(--radius); border:1px solid var(--line);
   background:var(--bg); color:var(--ink); min-width:0; }

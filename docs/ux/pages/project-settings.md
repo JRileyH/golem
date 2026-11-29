@@ -10,7 +10,7 @@ What it's for: how golem works on one project, and renaming, moving or deleting 
 
 ```
 ┌─ Top bar: ‹ Tree Cards       Tree Cards: settings ─┐
-├─ … All jobs  Staged  Trials  Proposals  [Settings] ┤
+├─ Jobs  Staged  Trials  Proposals  [Settings] ───────┤
 │ ┌ How golem works on it ─────────────────────────┐ │ 1
 │ │ Default mode [golem's default ▾]               │ │
 │ │ [Pause project]                                │ │

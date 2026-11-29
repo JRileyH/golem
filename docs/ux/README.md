@@ -36,7 +36,7 @@ Phone (under 64rem wide):
 ┌───────────────────────────────────────────────┐
 │ ‹ Back            Page title             [+]  │  Top bar: Back link, Page title, + New project
 ├───────────────────────────────────────────────┤
-│ Jobs  All jobs  Staged  Trials  Proposals ②  … │  Project tabs (a project's pages only), scrolls sideways
+│  Jobs   Staged   Trials   Proposals ②  Settings │  Project tabs (a project's pages only)
 ├───────────────────────────────────────────────┤
 │ Work is paused… in Settings.                  │  Banner
 │                 ┌───────────┐                 │
@@ -56,7 +56,7 @@ Desktop (64rem and wider): the Tab bar and the Top bar's + New project go, and t
 ┌──────────────┬──────────────────────────────────────────────┐
 │ ☻ Golem      │ ‹ Back            Page title                 │  Top bar
 │              ├──────────────────────────────────────────────┤
-│ ∿ Now      ② │ Jobs  All jobs  Staged  Trials  Proposals ②  … │  Project tabs
+│ ∿ Now      ② │  Jobs  Staged  Trials  Proposals ②  Settings  │  Project tabs
 │ ▣ Projects   ├──────────────────────────────────────────────┤
 │ ⚑ Reports  ① │  Work is paused…                             │  Banner
 │ ◔ Insights   │                                              │
@@ -88,7 +88,7 @@ Desktop (64rem and wider): the Tab bar and the Top bar's + New project go, and t
 | **Project gear** | ⚙ beside a project in the Project list; goes to its Project settings | `pages.sidebar` |
 | **Count** | A number on a section: on Now, how many projects need the Architect; on Reports, how many of golem's fixes to itself wait on them | `pages._count_mark` |
 | **Dot** | The dot on Settings: a newer golem is on GitHub | `pages.page` |
-| **Project tabs** | The row of tabs under the Top bar on a project's pages: Jobs · All jobs · Staged · Trials · Proposals · Settings, each with a count when something in it waits on the Architect | `pages.project_tabs` |
+| **Project tabs** | The row of tabs under the Top bar on a project's pages: Jobs · Staged · Trials · Proposals · Settings, each with a count when something in it waits on the Architect | `pages.project_tabs` |
 | **Banner** | A strip across the top of Main that stays put. Today the only one is "Work is paused… in Settings", which links to golem Settings → All work | `pages.page` |
 | **Toast** | A message after an action that fades after 5 s (`?msg=`) | `pages.page` (`.flash`) |
 | **Main** | The page's own content, which the page's script refreshes | `<main id=lanes>` |

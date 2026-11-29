@@ -96,8 +96,8 @@ Code: `now._card`. **Compact row** (`now._row`) is the one-line version on Now's
 └───────────────────────────────────────┘
 ```
 
-Code: `projectpage.jobs_part`. The **All jobs** row (`jobhistory.results`) is plainer: title,
-Badge, "workflow · #id · date", and an excerpt when the search matched the request.
+Code: `projectpage.jobs_part`. A row the Jobs pane's search found adds an excerpt when the search
+matched the request, not the title, and its link keeps the search.
 
 ## Project card (Projects)
 
@@ -193,7 +193,7 @@ needed to turn one down. Code: `conversation.proposals_card`, `reportspage.propo
 | Dropped, Not picked | a staged change dropped; a trial arm passed over |
 | Stopped, Failed, Idle | finished otherwise |
 
-Code: `pages.badge`, and `jobhistory.badge` for All jobs (they differ).
+Code: `pages.badge`, the only one (U29: All jobs had a plainer one of its own until 2026-11-29).
 
 ## Working box (Job pane)
 

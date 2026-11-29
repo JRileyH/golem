@@ -15,7 +15,7 @@ page compares one. Trials across projects are a section of Insights
 
 ```
 ┌─ Top bar: ‹ Tree Cards          Tree Cards: trials ──────┐
-├─ Jobs  All jobs  Staged  [Trials ①]  Proposals  Settings ┤
+├─ Jobs  Staged  [Trials ①]  Proposals  Settings ──────────┤
 │ ┌ Trials ──────────────────────────────────────────────┐ │
 │ │ Trial 3: Quiz mode                       [ready]     │ │ ← one row per trial, newest first
 │ │ A: Claude power vs B: OpenCode free · 2026-11-03     │ │
@@ -35,7 +35,7 @@ trials of <project> yet."
 
 ```
 ┌─ Top bar: ‹ Trials               Trial 3 ───────────────────────────────┐
-├─ Jobs  All jobs  Staged  [Trials ①]  Proposals  Settings ───────────────┤
+├─ Jobs  Staged  [Trials ①]  Proposals  Settings ─────────────────────────┤
 │ ┌ Trial 3: Quiz mode ─────────────────────────────────────────────────┐ │ 1
 │ │ Started 3 Nov · ready · The live site ↗ · CSV of every step and run │ │
 │ │ (the request)                                                       │ │
@@ -73,7 +73,7 @@ trials of <project> yet."
 | Trial page | the comparison and the pick |
 | Insights | **Trials: which mode won**: every trial in the window, across projects, and how often each mode was picked |
 | Widget | the Trials tab: the one open trial on this site, with Live / A / B view buttons and the pick; empty, a link to the project's Trials tab |
-| All jobs | a passed-over arm's Badge says Not picked |
+| Job rows | a passed-over arm's Badge says Not picked |
 
 ## How you get here
 

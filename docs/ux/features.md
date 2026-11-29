@@ -13,14 +13,14 @@ Place names are from the [vocabulary](README.md#vocabulary).
 | F1 | **Ask for a change or a question** | Request box (Jobs pane); Widget → Ask tab (with pointing at the page) |
 | F2 | **Start a project** | New project page; + New project (Top bar / Sidebar); empty states on Now and Projects |
 | F3 | **Adopt a repo** | New project page → fold "Adopt a repo golem didn't make" |
-| F4 | **Pick a workflow** | Request box → Workflow; New project → Workflow; All jobs → Workflow filter |
+| F4 | **Pick a workflow** | Request box → Workflow; New project → Workflow; the Jobs pane's search → Filters → Workflow |
 
 ## Following work
 
 | # | Feature | Where it shows up |
 | --- | --- | --- |
 | F5 | **Jobs across projects** | Now (Needs you, Running, Up next, Recently done); each Project card's latest job |
-| F6 | **A project's jobs** | Jobs pane (12 + unfinished); All jobs (search); Project settings → Jobs (n) |
+| F6 | **A project's jobs** | Jobs pane (12 + unfinished, or what its search found); Project settings → Jobs (n) |
 | F7 | **One job** | Job pane: head (Badge, costs, Answer, Working box, Ask card), Steps, Activity, The request and its runs |
 | F8 | **One step** | Sheet (from any Chip); Step page; Steps list row |
 | F9 | **Live tail** | Job pane → Working box → Live; Sheet → Live; Now → Running "▸ note" |
@@ -53,7 +53,7 @@ Place names are from the [vocabulary](README.md#vocabulary).
 | # | Feature | Where it shows up |
 | --- | --- | --- |
 | F23 | **Staged changes** (preview, promote, drop) | the Staged tab (the list, and Ships: Staged / YOLO); Request box → Ship; Staged Ask card on Now and the Job pane; Widget → Staged tab; `/staged/<id>/view` |
-| F24 | **Trials** (one change two ways, pick an arm) | the Trials tab and the Trial page under it; Request box → Compare with; Job rows "trial N, arm A"; Trial arm Ask card on Now and the Job pane; Insights → Trials: which mode won; Widget → Trials tab; All jobs "Not picked" |
+| F24 | **Trials** (one change two ways, pick an arm) | the Trials tab and the Trial page under it; Request box → Compare with; Job rows "trial N, arm A"; Trial arm Ask card on Now and the Job pane; Insights → Trials: which mode won; Widget → Trials tab; a passed-over arm's Job row "Not picked" |
 | F25 | **golem's widget** | every project site; golem Settings → golem on your apps (this device); Project settings → golem's widget (lint) |
 | F26 | **Lint** (golem's rules checked before every push) | Project settings → golem's widget; the `lint` step in Steps and its Sheet; a report when it can't see pages |
 
