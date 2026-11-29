@@ -33,6 +33,24 @@ screenshots. Errors printed here are bugs.
 
 Add `--dark` to shoot each size again in dark mode (`prefers-color-scheme:
 dark`), for anything with a dark theme: four screenshots, `-dark` in the names.
+A theme the page switches by a localStorage key needs the key as well:
+`--local-storage theme=dark` sets it before the page's own scripts run, with or
+without `--dark`.
+
+**Behind a sign-in** it only ever shoots the sign-in form, so sign it in: get
+the session cookie and pass it with `--cookie name=value`. Curl the login
+endpoint and take the cookie from its `Set-Cookie` (its own path and fields):
+
+```sh
+curl -si -d 'password=…' "http://127.0.0.1:$GOLEM_PORT/login" | grep -i '^set-cookie'
+golem-screenshot "http://127.0.0.1:$GOLEM_PORT/lessons" --cookie 'session=…'
+```
+
+Or write a short Playwright login (below) that ends by saving
+`context.storageState({ path })` to `$TMPDIR/state.json`, and pass
+`--storage-state "$TMPDIR/state.json"`: its cookies and localStorage both.
+`--cookie` and `--local-storage` repeat; `golem-screenshot --help` lists every
+option.
 
 ## A design doc: `golem-render-doc`
 

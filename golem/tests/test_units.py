@@ -6,6 +6,7 @@ import asyncio
 import gzip
 import json
 import os
+import re
 import signal
 import stat
 import sys
@@ -535,6 +536,16 @@ def test_every_worker_tool_is_installed():
     dockerfile = (REPO / "golem/Dockerfile").read_text()
     for tool in sorted((REPO / "golem/tools").glob("golem-*.mjs")):
         assert f"golem/tools/{tool.name} /usr/local/bin/{tool.stem}" in dockerfile, tool.name
+
+
+def test_golem_screenshot_says_what_it_takes():
+    tool = (REPO / "golem/tools/golem-screenshot.mjs").read_text()
+    usage = tool.split("const USAGE = `", 1)[1].split("`;", 1)[0]
+    skill = (REPO / "skills/browser.md").read_text()
+    flags = re.findall(r'^\s+"?([a-z-]+)"?: \{ type:', tool, re.M)  # parseArgs' options
+    assert {"dark", "cookie", "storage-state", "local-storage", "help"} <= set(flags)
+    for flag in flags:  # in its --help, and in the skill workers read
+        assert f"--{flag}" in usage and f"--{flag}" in skill, flag
 
 
 # --- reading Claude Code's result ---------------------------------------------
