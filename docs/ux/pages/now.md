@@ -79,9 +79,9 @@ What changes:
 - The empty state comes before Recently done (U17).
 - Job cards write the mode's name, hidden when it's the default, the same as Job rows (U18).
 - The Architect's 👍/👎 on golem's fixes isn't written to golem's news (U19).
-- A check-in's Ask card has **Approve** instead of "Looks good, carry on"; an options pick's buttons are answers, not skips (U43, pending).
+- A check-in's Ask card has **Approve** instead of "Looks good, carry on"; an options pick's buttons are answers, not skips (U43).
 - A reply typed into an Ask card survives a refresh (U30).
-- What Now holds, and in what order, is a rule (U37, pending).
+- What Now holds, and in what order, is a rule (U37).
 
 ## Elements
 

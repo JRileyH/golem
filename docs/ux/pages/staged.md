@@ -1,7 +1,7 @@
 # Staged (a project tab)
 
 **New** (U8). `/p/<slug>/staged` · section **Projects** · project tab **Staged**, with a count of
-changes ready to look at · Back link: where you came from, else ‹ <Project> (U39, pending).
+changes ready to look at · Back link: where you came from, else ‹ <Project> (U39).
 
 What it's for: the project's staged changes, found from the project and not only from its live
 site, with the setting that decides whether changes are staged at all.

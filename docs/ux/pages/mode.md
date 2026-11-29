@@ -1,7 +1,7 @@
 # Mode page
 
-**New** (U41, pending). `/settings/modes/<key>` · section **Settings** · Settings tab **Modes** lit ·
-Back link: where you came from, else ‹ Modes (U39, pending) · read-only while modes are files in
+**New** (U41). `/settings/modes/<key>` · section **Settings** · Settings tab **Modes** lit ·
+Back link: where you came from, else ‹ Modes (U39) · read-only while modes are files in
 golem's repo (`modes.py`).
 
 What it's for: everything one mode is, in one place: the room the coming mode features

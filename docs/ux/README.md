@@ -20,9 +20,9 @@ and `brand.py`.
 
 **Status (2026-11-29):** each page file has a **Today** wireframe (the app as it is) and a
 **Target** one (the app once the decisions are built), and so do [map.md](map.md#target) and
-[components.md](components.md#target). The Architect has marked U1–U35 in
-[decisions.md](decisions.md). U36–U43 came out of those marks and still need calls. Once an area
-is rebuilt, its Target becomes its Today.
+[components.md](components.md#target). Every item in [decisions.md](decisions.md) is marked
+(U1–U43), and the rebuild works through the Targets area by area. Once an area is rebuilt, its
+Target becomes its Today.
 
 ## Vocabulary
 
@@ -134,10 +134,10 @@ Desktop (64rem and wider): the Tab bar and the Top bar's + New project go, and t
 | **Trials tab** | A project tab: its trials. The **Trial page** moves under it | U9 |
 | **Proposals tab** | A project tab: its open proposals, what was decided, and how golem proposes | U10 |
 | **Options** | The Request box's fold of Workflow, Mode, Compare with and Ship, laid out as a grid | U11 |
-| **Settings tabs** | golem Settings' tabs: **General** · **Modes** · **Tags** | U40 (pending) |
-| **Page tabs** | The component the Project tabs and the Settings tabs share | U40 (pending) |
-| **Mode page** | One mode's page: harness, models, prompts, workflows, what uses it | U41 (pending) |
-| **Approve** | The check-in Ask card's button. Approving isn't skipping | U43 (pending) |
+| **Settings tabs** | golem Settings' tabs: **General** · **Modes** · **Tags** | U40 |
+| **Page tabs** | The component the Project tabs and the Settings tabs share | U40 |
+| **Mode page** | One mode's page: harness, models, prompts, workflows, what uses it | U41 |
+| **Approve** | The check-in Ask card's button. Approving isn't skipping | U43 |
 
 ### Words for where something lives
 

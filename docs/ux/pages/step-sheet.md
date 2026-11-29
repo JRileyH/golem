@@ -58,8 +58,8 @@ What changes:
 - **Every control comes back to the page the Sheet was opened on**, with `#/steps/N` so the Sheet opens again (U14), not to Now.
 - **A Pick** comes back to the job's address, so on a phone the job is still there (U15).
 - **Run <project> next** goes: the job's place in the queue is changed from its Job pane (U12, U38).
-- **Skip** shows only on an optional step still to come. A step waiting on the Architect is answered from its Ask card, not skipped (U43, pending).
-- The **Step page**'s Back link goes where you came from, else ‹ Job #N (U39, pending).
+- **Skip** shows only on an optional step still to come. A step waiting on the Architect is answered from its Ask card, not skipped (U43).
+- The **Step page**'s Back link goes where you came from, else ‹ Job #N (U39).
 
 ## Elements
 

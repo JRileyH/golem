@@ -53,7 +53,7 @@ What it's for: how golem works on one project, and renaming, moving or deleting 
 ## Target
 
 What's left once the job controls, the job list, YOLO and Proposals have moved: what's about the
-whole project, in grouped cards of setting rows (U23, U42 pending).
+whole project, in grouped cards of setting rows (U23, U42).
 
 ```
 ┌─ Top bar: ‹ Tree Cards          Tree Cards: settings ────┐
@@ -85,7 +85,7 @@ whole project, in grouped cards of setting rows (U23, U42 pending).
 What changes:
 1. **How it runs**: Default mode, Changes at once (its long paragraph goes into "How it works") and Pause, as rows.
 2. **golem's widget and lint**: the switch says what it does (U24). Its explanation covers the widget's three tabs (U34).
-3. **Tag**: "The tags ›" goes to golem Settings → Tags (U40, pending).
+3. **Tag**: "The tags ›" goes to golem Settings → Tags (U40).
 4. **Name and address**, 5. **Delete**: unchanged.
 
 Gone from here: **Staged changes** (YOLO) → the Staged tab (U8); **Proposals** → the Proposals tab

@@ -40,7 +40,7 @@ goes to `/p/<slug>/jobs/<id>`, which shows the Job pane with ‹ <Project> back.
 
 ## Target
 
-The Jobs tab stays the project's home and its overview (U36, pending). It gains the search from
+The Jobs tab stays the project's home and its overview (U36). It gains the search from
 All jobs, and loses the proposals fold and the job controls that were elsewhere.
 
 Desktop:
@@ -86,7 +86,7 @@ The Request box with Options open: a grid, labels in one column and the selects 
 ```
 
 Phone: the same panes one at a time, as today. The Job pane's Back link goes where you came
-from, else ‹ Tree Cards (U39, pending).
+from, else ‹ Tree Cards (U39).
 
 What changes:
 1. Project head: unchanged.
@@ -95,8 +95,8 @@ What changes:
 4. **Search**: All jobs' words box and its State and Workflow filters (in a fold), at the top of the list. Searching swaps the list in place (U7).
 5. **Jobs**: the list. With a search it shows the matches, 50 at a time; without, the 12 newest plus any older one still under way.
 6. **Pager**: ‹ Newer / Older ›, replacing "Search all N jobs ›".
-7. **Head card**: the job controls are only here (U12), worded **Move to front of queue** / **Move to back of queue** (U38, pending). A check-in's Ask card has **Approve** (U43, pending).
-8. **Steps**: Skip only on optional steps still to come, not on a step waiting on the Architect (U43, pending).
+7. **Head card**: the job controls are only here (U12), worded **Move to front of queue** / **Move to back of queue** (U38). A check-in's Ask card has **Approve** (U43).
+8. **Steps**: Skip only on optional steps still to come, not on a step waiting on the Architect (U43).
 9–10. Unchanged.
 
 ## Elements

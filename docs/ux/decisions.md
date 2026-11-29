@@ -4,9 +4,9 @@ One numbered item per thing to place, fix or remove. Each says where it is now, 
 and why. The Architect marks each item ("U3 yes", "U7 no: make it a project tab", "U12 ?") and
 their call and reason go under **Call**.
 
-**Status (2026-11-29):** U1–U35 are marked. Their marks raised U36–U43 (section L), which still
-need calls. The target the calls add up to is drawn in [map.md](map.md#target) and in each page
-file's **Target** wireframe.
+**Status (2026-11-29):** every item is marked: U1–U35, then U36–U43 (section L), which came out of
+the first marks. The target the calls add up to is drawn in [map.md](map.md#target) and in each
+page file's **Target** wireframe, and the rebuild works through it area by area.
 
 Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings.md](findings.md).
 
@@ -230,7 +230,7 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
   A staged change or trial arm waiting on the Architect still shows as an Ask card on its job, and on Now.
 - **Proposal:** the counts on the Project tabs give the overview of the rest: "Staged ① · Proposals ②" says at a glance there's something there. No separate Overview tab.
 - **Why:** an Overview tab would repeat the Jobs tab and the counts.
-- **Call:**
+- **Call:** Yes.
 
 ### U37. What Now is for (from Q2)
 - **Asked:** "What is Now's main responsibility now then? Just what's running and what needs action? A quick view of the ongoings of golem?"
@@ -243,7 +243,7 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 
   With nothing under way, the empty state comes before Recently done (U17). Nothing you set up or browse belongs on Now. Settings go in Settings, and lists you look through go on a project tab, Reports or Insights.
 - **Why:** it's the page you open to see whether golem needs you, so it stays short and only about now.
-- **Call:**
+- **Call:** Yes.
 
 ### U38. Run next and Run last, explained (from U12)
 - **What they do:** golem keeps one queue of unfinished jobs across every project.
@@ -256,7 +256,7 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
   So they're about one job, and its place among every project's jobs.
 - **Proposal:** keep them on the Job pane head only (as U12), with words that say what they do: **Move to front of queue** and **Move to back of queue**. Stop job stays as it is.
 - **Why:** "Run next" doesn't say that it jumps the other projects' work too.
-- **Call:**
+- **Call:** Build it as proposed for now. The Architect's note: this still jumps other jobs from a view where you can't *see* what else is running or waiting. A decision like that is generally made where you can see whether something more important is already under way. Setting job priorities probably belongs on Now, where you can watch the Up next order change as you reorder. Kept as **Later 1** below.
 
 ### U39. Back goes back to where you were (from U14)
 - **Now:** the Back link goes up a level and is named after the page above, wherever you came from. If you open a project from Now, ‹ Projects takes you to Projects, not back to Now.
@@ -265,7 +265,7 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
   - With nowhere to go back to (you opened the page from a notification or a typed address), it goes up a level, as today.
   - In the installed app it's the only back button there is.
 - **Why:** the Architect's rule from U14: "back" always goes back to where you were, the same everywhere.
-- **Call:**
+- **Call:** Yes.
 
 ### U40. golem Settings gets tabs: General · Modes · Tags (from U20)
 - **Proposal:** **Settings tabs**, the same component as the Project tabs:
@@ -273,7 +273,7 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
   - **Modes** `/settings/modes`: "Requests run in" (golem's default mode) at the top, then every mode as a row (name, harness, what it's for, a Default marker). Each row goes to the mode's page (U41).
   - **Tags** `/settings/tags`: each tag with its colour, rename and delete, then Add tag. "The tags" in Project settings links here.
 - **Why:** modes and tags are lists of things you manage, not switches. Each gets room to grow, and General stays a short page of setting rows.
-- **Call:**
+- **Call:** Yes. Tags might be thin for a tab of their own, but in general settings should be tabbed.
 
 ### U41. A mode has a page of its own (from U20)
 - **Proposal:** `/settings/modes/<key>`, with:
@@ -288,7 +288,7 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 
   Modes are files in golem's repo today, so the page shows them read-only. Editing, adding and deleting modes are later features that land on this page and the Modes tab.
 - **Why:** a mode is a thing with parts, not one setting. Its page is the room the coming mode features need (per-job prompt overrides and the like).
-- **Call:**
+- **Call:** Yes.
 
 ### U42. Settings: simple rows, and room for more (replaces U27's rule)
 - **Proposal (a rule):**
@@ -297,7 +297,7 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
   - A thing with more than a row's worth (a mode) gets a **page** of its own under its tab. Viewing, editing and deleting it happen there.
   - A feature with a page or tab of its own keeps its settings there (U26).
 - **Why:** it tidies the simple settings without locking out fuller ones like editing modes.
-- **Call:**
+- **Call:** Yes.
 
 ### U43. Approving isn't skipping (from U32)
 - **Now:** **Looks good, carry on** on a check-in *skips* the check-in. The job's Activity says "Skipped your check-in (carrying on as if you'd said it looks good)". **Go with your pick** and **Let it pick** on an options pick skip it too. The Steps list and the Sheet also offer **Skip** on these waiting steps, and on optional steps still to come (a review, docs).
@@ -308,4 +308,20 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
   - Skip stays on an optional step still to come, in the Steps list and the Sheet, because then nobody does it.
   - Not waiting on the Architect at all (a "minimal interruptions" mode) becomes a setting on a mode. That's a later feature, on the Mode page (U41).
 - **Why:** the Architect: "skipped" means no human looked at it, and pressing Looks good is approving it.
-- **Call:**
+- **Call:** Yes.
+
+## Later
+
+Ideas the Architect raised that aren't part of this rebuild.
+
+### Later 1. Set job priorities on Now (from U38)
+Reorder jobs on Now → Up next, where you can see the queue change as you move a job, instead of
+(or as well as) the Job pane's Move to front / back of queue. Choosing to jump the queue is best
+made where you can see what's already running and waiting.
+
+### Later 2. A mode that doesn't wait on the Architect (from U43)
+A setting on a mode, on its Mode page, for not stopping at check-ins and picks: a "minimal
+interruptions" mode.
+
+### Later 3. Editing, adding and deleting modes (from U20, U41)
+On the Modes tab and the Mode page, once modes can live outside golem's repo files.

@@ -1,7 +1,7 @@
 # Proposals (a project tab)
 
 **New** (U10). `/p/<slug>/proposals` · section **Projects** · project tab **Proposals**, with a
-count of proposals waiting · Back link: where you came from, else ‹ <Project> (U39, pending).
+count of proposals waiting · Back link: where you came from, else ‹ <Project> (U39).
 
 What it's for: everything about the project's proposals in one place: those waiting on the
 Architect, what they decided, and how golem proposes.

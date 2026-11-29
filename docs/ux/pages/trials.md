@@ -69,7 +69,7 @@ The Trials tab, `/p/<slug>/trials`, project tab **Trials** (count: a trial waiti
 ```
 
 The Trial page, `/p/<slug>/trials/<id>`: the same comparison and pick as today, under the
-project's tabs with **Trials** lit. Back link: where you came from, else ‹ Trials (U39, pending).
+project's tabs with **Trials** lit. Back link: where you came from, else ‹ Trials (U39).
 
 ```
 ┌─ Top bar: ‹ Trials               Trial 3 ───────────────────────────────┐

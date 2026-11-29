@@ -50,7 +50,7 @@ the way into Insights, Reports, Trials and the Public gallery.
 
 ## Target
 
-golem Settings gets **Settings tabs**: General · Modes · Tags (U40, pending). The links card
+golem Settings gets **Settings tabs**: General · Modes · Tags (U40). The links card
 (U4), "golem on your apps" (U21) and the Trials footnote (U22) go.
 
 **General** `/settings`: the groups from U20 that are about golem as a whole, as setting rows.
@@ -104,9 +104,9 @@ golem Settings gets **Settings tabs**: General · Modes · Tags (U40, pending). 
 ```
 
 What changes:
-- **Settings tabs** like the Project tabs; the Main nav's Settings stays lit on all three (U40, pending).
-- **General**: three grouped cards of setting rows (U20, U42 pending). Signed out, the sign-in card replaces This device and the controls.
-- **Modes**: "Requests run in" and the list of modes, each row → its Mode page (U40, U41, pending). Signed out, it's read-only.
+- **Settings tabs** like the Project tabs; the Main nav's Settings stays lit on all three (U40).
+- **General**: three grouped cards of setting rows (U20, U42). Signed out, the sign-in card replaces This device and the controls.
+- **Modes**: "Requests run in" and the list of modes, each row → its Mode page (U40, U41). Signed out, it's read-only.
 - **Tags**: unchanged, on its own tab. Project settings → "The tags ›" links here.
 - Gone: the links card (U4), "golem on your apps" (U21), and the "Trials ›" footnote (U22).
 

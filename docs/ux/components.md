@@ -241,9 +241,9 @@ Every `/act` post. Each control names its `action`, and each action is handled i
 
 ## Target
 
-How the components change with the decisions. (U36–U43 are still pending.)
+How the components change with the decisions.
 
-### Setting row (U42, pending)
+### Setting row (U42)
 
 A simple setting is a row in a grouped card: the label on the left with a short hint under it if
 needed, and the control on the right. Long explanations go in a fold at the bottom of the card.
@@ -263,7 +263,7 @@ row's worth gets a page (a mode).
 
 ### Page tabs
 
-The **Project tabs** and the new **Settings tabs** (U40, pending) are the same component: a row of
+The **Project tabs** and the new **Settings tabs** (U40) are the same component: a row of
 tabs under the Top bar, one lit, each with a Count when something in it waits.
 
 ```
@@ -271,7 +271,7 @@ tabs under the Top bar, one lit, each with a Count when something in it waits.
   General   Modes   Tags                                   (Settings tabs)
 ```
 
-### Ask card (U43, pending)
+### Ask card (U43)
 
 ```
 Check-in                                    Choose
@@ -300,7 +300,7 @@ variants differ only in their words and whether Why? is needed:
 
 One function, so the Jobs pane's search results word a job the same as everywhere else.
 
-### Job controls (U12, U38 pending)
+### Job controls (U12, U38)
 
 Only on the Job pane's head card: **Move to front of queue** (hidden when it's already next),
 **Move to back of queue**, **Stop job**.

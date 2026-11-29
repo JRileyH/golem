@@ -73,7 +73,7 @@ What changes:
 - In the Main nav, with a Count (U1, U3); no longer linked from golem Settings (U4).
 - Order: fixes waiting · reports · What you decided · Triage (U25).
 - golem's fixes use the one Proposal card, with their own button words and Why? needed to turn one down (U28).
-- Triage's settings become setting rows (U42, pending).
+- Triage's settings become setting rows (U42).
 - The Fix page is unchanged: ‹ Reports, section Reports.
 
 ## Elements

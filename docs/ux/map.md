@@ -110,8 +110,8 @@ S = needs signing in (signed out: a sign-in card, or a redirect with a Toast). P
 
 ## Target
 
-What the decisions add up to: U1–U35, plus U36–U43, which are still pending (marked below). Once
-an area is rebuilt, its part of this section becomes the map above.
+What the decisions (U1–U43) add up to. Once an area is rebuilt, its part of this section becomes
+the map above.
 
 ### The frame
 
@@ -119,7 +119,7 @@ Phone:
 
 ```
 ┌────────────────────────────────────────────────────────┐
-│ ‹ Now                 Tree Cards                   [+] │  Back: where you came from (U39, pending)
+│ ‹ Now                 Tree Cards                   [+] │  Back: where you came from (U39)
 ├────────────────────────────────────────────────────────┤
 │  Jobs   Staged ①   Trials   Proposals ②   Settings     │  Project tabs (U6); scrolls sideways if it must
 ├────────────────────────────────────────────────────────┤
@@ -180,10 +180,10 @@ golem.<domain>
 │
 ├── Insights  /insights                      [Insights]   pages/insights.md  (with Trials: which mode won)
 │
-└── Settings  /settings                      [Settings]   Settings tabs: General · Modes · Tags (U40, pending)
+└── Settings  /settings                      [Settings]   Settings tabs: General · Modes · Tags (U40)
       ├── General   /settings                             pages/golem-settings.md
       ├── Modes     /settings/modes                       pages/golem-settings.md
-      │     └── Mode page  /settings/modes/<key>          pages/mode.md (U41, pending)
+      │     └── Mode page  /settings/modes/<key>          pages/mode.md (U41)
       └── Tags      /settings/tags                        pages/golem-settings.md
 
 On each project's live site:
@@ -198,9 +198,9 @@ On each project's live site:
 | `/p/{slug}/trials` | **new**: the Trials tab | U9 |
 | `/p/{slug}/trials/{trial_id:int}` | **new**: the Trial page, moved under its project | U9 |
 | `/p/{slug}/proposals` | **new**: the Proposals tab | U10 |
-| `/settings/modes` | **new**: the Modes tab | U40 (pending) |
-| `/settings/modes/{key}` | **new**: the Mode page | U41 (pending) |
-| `/settings/tags` | **new**: the Tags tab | U40 (pending) |
+| `/settings/modes` | **new**: the Modes tab | U40 |
+| `/settings/modes/{key}` | **new**: the Mode page | U41 |
+| `/settings/tags` | **new**: the Tags tab | U40 |
 | `/p/{slug}/jobs` | becomes a redirect to the Jobs tab, keeping its search | U7 |
 | `/trials` | becomes a redirect to Insights → Trials | U9 |
 | `/trials/{trial_id:int}` | becomes a redirect to `/p/<slug>/trials/<id>` | U9 |
@@ -222,5 +222,5 @@ Every other route stays as it is.
 | The Public gallery's dead end | opens in a new tab |
 | Links to the `/jobs/<id>` redirect | straight to the Job pane |
 | Sheet controls landing on Now | back to the page under the Sheet |
-| Back going up, not back | where you came from (U39, pending) |
-| Modes cramped in one card | a Settings tab, and a page per mode (U40, U41, pending) |
+| Back going up, not back | where you came from (U39) |
+| Modes cramped in one card | a Settings tab, and a page per mode (U40, U41) |
