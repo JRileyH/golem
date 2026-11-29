@@ -170,6 +170,12 @@ def span(delta: timedelta) -> str:
     return f"{seconds // 3600}h{seconds % 3600 // 60:02d}m"
 
 
+def day(at: str) -> str:
+    """An ISO time's day in words: 29 Nov 2026."""
+    d = datetime.fromisoformat(at)
+    return f"{d.day} {d:%b %Y}"
+
+
 def _parse(line: bytes) -> dict:
     try:
         event = json.loads(line)

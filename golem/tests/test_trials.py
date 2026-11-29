@@ -317,3 +317,38 @@ def test_a_preview_that_wont_run_gets_a_fix_like_a_deploy(golem):
         assert ready(golem, a.id)
 
     run(go())
+
+
+def test_trials_start_over_from_the_box_and_their_arms_stay(golem, app):
+    from golem import resettrials
+    from golem.watch import day
+
+    store = golem.store
+    trees(golem)
+    sign_in(app)
+    assert resettrials.plan(store) == "Nothing to reset: there are no trials yet."
+    golem.harness.script = by_label({"request": [{"workflow": "change", "title": "Quiz Mode"}]})
+    app.post("/p/trees/ask", data={"text": REQUEST, "mode": "auto", "compare": "opencode-free"}, follow_redirects=False)
+    [trial] = store.trials()
+    a, b = store.arms(trial.id)
+    asyncio.run(golem.finish())
+    assert resettrials.busy(store).id == trial.id  # it'd leave the lists while it waits on the Architect's pick
+    app.post("/act", data={"action": "trial-pick", "trial": trial.id, "value": "a", "back": "/"}, follow_redirects=False)
+    assert resettrials.busy(store).id == trial.id  # the arm picked is still to ship
+    asyncio.run(golem.finish())
+    assert resettrials.busy(store) is None
+    store.db.execute("UPDATE trials SET created_at = '2026-11-01T10:00:00+00:00'")  # a while before starting over
+    text = resettrials.plan(store)
+    assert text.startswith("This starts trials over from now: a project's Trials tab and Insights list only trials started after this.\n")
+    assert "- Put away: 1 trial(s) on 1 project(s), and which mode you picked in them (Claude power: 1)" in text and "Nothing is deleted" in text
+
+    mark = resettrials.reset(store)
+    assert resettrials.plan(store) == f"Nothing to reset: no trials have started since trials started over on {day(mark)}."
+    assert f"No trials of Trees since {day(mark)}, when trials started over." in app.get("/p/trees/trials").text
+    assert "No trials in this window." in app.get("/insights?days=all").text and "Picked:" not in app.get("/insights?days=all").text
+    assert f"<a href='/p/trees/trials/{trial.id}'>trial 1, arm A</a>" in app.get(f"/p/trees/jobs/{a.id}").text  # its arms stay, linking to it
+    assert "You picked arm A on" in app.get(f"/p/trees/trials/{trial.id}").text and store.job(b.id).trial == trial.id
+
+    app.post("/p/trees/ask", data={"text": REQUEST, "mode": "auto", "compare": "opencode-free"}, follow_redirects=False)
+    assert [t.id for t in trials.listed(store)] == [2] and "<b>Trial 2: " in app.get("/p/trees/trials").text
+    assert resettrials.main(["--force"]) == 2  # only --yes, or nothing to say what it'd do

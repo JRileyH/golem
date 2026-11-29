@@ -1167,10 +1167,11 @@ class Store:
         row = self.db.execute("SELECT * FROM trials WHERE id = ?", (trial_id,)).fetchone() if trial_id else None
         return Trial(**row) if row else None
 
-    def trials(self, slug: str = "", limit: int = 100) -> list[Trial]:
-        """The latest trials first: a project's, or every project's."""
-        where, args = ("WHERE slug = ?", (slug,)) if slug else ("", ())
-        return [Trial(**r) for r in self.db.execute(f"SELECT * FROM trials {where} ORDER BY id DESC LIMIT ?", (*args, limit))]
+    def trials(self, slug: str = "", limit: int = 100, since: str = "") -> list[Trial]:
+        """The latest trials first, started at or after `since`: a project's, or every project's."""
+        where, args = ("AND slug = ?", (slug,)) if slug else ("", ())
+        rows = self.db.execute(f"SELECT * FROM trials WHERE created_at >= ? {where} ORDER BY id DESC LIMIT ?", (since, *args, limit))
+        return [Trial(**r) for r in rows]
 
     def update_trial(self, trial_id: int, **fields) -> Trial:
         columns = ", ".join(f"{name} = ?" for name in fields)

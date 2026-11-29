@@ -18,18 +18,19 @@ from . import plan, trials
 from .pages import _count, _hidden, _money
 from .store import ACTIVE, Job, Project, Trial
 from .trials import Side
-from .watch import span
+from .watch import day, span
 
 
-def index(project: Project, rows: list[tuple[Trial, list[Job], str]]) -> str:
+def index(project: Project, rows: list[tuple[Trial, list[Job], str]], since: str = "") -> str:
     """A project's trials, the latest first, on its Trials tab: each its title, its arms' modes, and
-    where it stands."""
+    where it stands. Only those started `since` trials last started over (trials.listed), if they have."""
     intro = (
         "<p class=hint>A trial runs one request two ways, each arm in a mode of its own, on a branch of its own, "
         "for you to pick the one to ship. Start one from the request box on the Jobs tab: <b>Options → Compare with</b>.</p>"
     )
     if not rows:
-        return f"<section class=card><h2>Trials</h2><p class=empty>No trials of {escape(project.name)} yet.</p>{intro}</section>"
+        none = f"No trials of {escape(project.name)} " + (f"since {day(since)}, when trials started over." if since else "yet.")
+        return f"<section class=card><h2>Trials</h2><p class=empty>{none}</p>{intro}</section>"
     items = "".join(_row(trial, arms, status) for trial, arms, status in rows)
     return f"<section class=card><h2>Trials</h2><ul class=links-list>{items}</ul>{intro}</section>"
 
@@ -40,12 +41,7 @@ def across(rows: list[tuple[Trial, Project | None, list[Job], str]]) -> str:
     if not rows:
         return ("<section class=card id=trials><h2>Trials: which mode won</h2><p class=empty>No trials in this window. "
                 "Start one from a project's request box: Options → Compare with.</p></section>")  # fmt: skip
-    won: dict[str, int] = {}
-    for trial, _, arms, _ in rows:
-        name = next((trials.mode_name(j) for j in arms if trial.pick and j.arm == trial.pick), "neither" if trial.pick else "")
-        if name:
-            won[name] = won.get(name, 0) + 1
-    tally = " · ".join(f"{escape(name)}: {n}" for name, n in sorted(won.items(), key=lambda kv: (kv[0] == "neither", -kv[1], kv[0])))
+    tally = " · ".join(f"{escape(name)}: {n}" for name, n in trials.tally([(trial, arms) for trial, _, arms, _ in rows]))
     items = "".join(_row(trial, arms, status, project.name if project else trial.slug) for trial, project, arms, status in rows)
     return (
         "<section class=card id=trials><h2>Trials: which mode won</h2>"

@@ -79,6 +79,9 @@ reset-reports: (_reset "resetreports")
 # Start Insights' time and usage over from now, once changes to golem have made them out of date (deletes nothing; says what, asks first)
 reset-insights: (_reset "resetinsights")
 
+# Start trials over from now: Trials tabs and Insights list only newer ones, once mode changes made old picks out of date (deletes nothing; says what, asks first)
+reset-trials: (_reset "resettrials")
+
 # One of golem's resets (golem/golem/reset*.py): says what it would do, then does it if you type reset
 _reset module:
     #!/usr/bin/env bash

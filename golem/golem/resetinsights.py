@@ -8,7 +8,7 @@ counted out of date.
 numbers are the jobs' own runs and steps, which stay with their jobs (their costs, transcripts and
 logs), so it deletes nothing: it marks now (kv `insights_since`), and Insights counts only what ran
 after that, its All time window becoming Since that day (insights.report). Now's time estimates
-still learn from every step. Its Trials section isn't touched.
+still learn from every step. Its Trials section isn't touched: trials start over apart (resettrials.py).
 """
 
 from __future__ import annotations
@@ -17,11 +17,11 @@ import sys
 from datetime import timedelta
 
 from .config import Settings
-from .insights import SINCE, day, report
+from .insights import SINCE, report
 from .store import Store, now
-from .watch import span
+from .watch import day, span
 
-NOTHING = "Nothing to reset: Insights hasn't counted anything since it last started over."
+NOTHING = "Nothing to reset: Insights has counted nothing so far."
 
 
 def plan(store: Store) -> str:
@@ -35,7 +35,7 @@ def plan(store: Store) -> str:
         f"- Left out: everything it has counted {so_far}, {t.runs} agent run(s) and {t.steps} step(s), "
         f"{span(timedelta(seconds=t.seconds))} of worker time and ${t.cost:,.2f} of usage",
         "Nothing is deleted: every job keeps its steps, runs, costs and transcripts, and Now's time estimates "
-        "still learn from them. Trials on Insights aren't touched.",
+        "still learn from them. Trials on Insights aren't touched: just reset-trials starts those over.",
     ])  # fmt: skip
 
 

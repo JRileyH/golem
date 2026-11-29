@@ -416,7 +416,7 @@ def create_app(
         days = int(raw) if raw.isdigit() and 0 < int(raw) <= 3650 else None
         since = (datetime.now(UTC) - timedelta(days=days)).isoformat(timespec="seconds") if days else ""
         report = insights.report(store, since)
-        tried = [r for r in trial_rows(store.trials(limit=200)) if r[0].created_at >= since and visible_project(r[0].slug)]
+        tried = [r for r in trial_rows(trials.listed(store)) if r[0].created_at >= since and visible_project(r[0].slug)]
         body = pages.insights(report, insights.findings(report), days) + trialspage.across(tried)
         return respond(request, "Insights", body, signed, here="insights")
 
@@ -461,8 +461,9 @@ def create_app(
         if project is None:
             return HTMLResponse("No such project.", 404)
         signed = signed_in(request)
-        rows = [(trial, arms, status) for trial, _, arms, status in trial_rows(store.trials(project.slug, limit=200))]
-        return respond(request, f"{project.name}: trials", trialspage.index(project, rows), signed, here=project.slug,
+        rows = [(trial, arms, status) for trial, _, arms, status in trial_rows(trials.listed(store, project.slug))]
+        since = store.get(trials.SINCE) or ""
+        return respond(request, f"{project.name}: trials", trialspage.index(project, rows, since), signed, here=project.slug,
                        up=(f"/p/{project.slug}", project.name), subnav=tabs(project, "trials", signed))  # fmt: skip
 
     async def project_trial(request: Request) -> Response:

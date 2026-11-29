@@ -256,12 +256,6 @@ def per_step(store: Store, job_id: int) -> dict[int, Tally]:
     return tallies
 
 
-def day(at: str) -> str:
-    """An ISO time's day, as the Architect reads it: "29 Nov 2026"."""
-    d = datetime.fromisoformat(at)
-    return f"{d.day} {d:%b %Y}"
-
-
 def _seconds(start: str | None, end: str | None) -> float:
     if not start or not end:
         return 0.0

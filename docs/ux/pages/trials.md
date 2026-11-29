@@ -31,6 +31,11 @@ page compares one. Trials across projects are a section of Insights
 Status words: under way / ready (highlighted) / picked A / picked neither / stopped. Empty: "No
 trials of <project> yet."
 
+Once trials have started over (`just reset-trials` on the box, `resettrials.py`; no page offers
+it), the tab lists only trials started since then, and empty says "No trials of <project> since 29
+Nov 2026, when trials started over." The older ones keep their arms' jobs and their Trial pages,
+which those jobs' "trial N, arm A" still links to. It won't while a trial has an arm going.
+
 ## Today: the Trial page
 
 ```

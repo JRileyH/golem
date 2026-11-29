@@ -24,10 +24,10 @@ from pathlib import Path
 from . import brand, glance, options, plan, pointing, progress, pwa, trials
 from .control import SKIPPED
 from .glance import Glance
-from .insights import Eta, Report, Tally, day, estimate
+from .insights import Eta, Report, Tally, estimate
 from .live import Line, view
 from .store import ACTIVE, EFFORTS, MODELS, OPEN, Job, Project, Step
-from .watch import span
+from .watch import day, span
 
 ICONS = {"done": "✓", "skipped": "–", "running": "▶", "waiting": "?", "failed": "✗", "stopped": "■", "pending": ""}
 # The Main nav (docs/ux/README.md): work first, then golem's own health, then its settings.

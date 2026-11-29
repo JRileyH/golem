@@ -24,6 +24,10 @@ PR. Picking while an arm is still working stops it. Either way each preview come
 copies with it: a variant lives only while its arm waits on the Architect's pick, and golem stops any
 other it finds (Scheduler.tidy_variants), so copies of a project's data never pile up.
 
+Once the Architect starts trials over (`just reset-trials`, resettrials.py), a project's Trials tab
+and Insights list only the trials started after that (`listed`). The older ones keep their arms'
+jobs, and each stays at its own page, which those jobs link to.
+
 Pure, but for `csv`, which reads the arms' logs (compare.py).
 """
 
@@ -42,6 +46,7 @@ from .store import ACTIVE, Job, Step, Store, Trial
 ARMS = ("a", "b")
 NEITHER = "neither"
 PICK = "pick"  # the id of the block an arm waits at
+SINCE = "trials_since"  # kv: when the Architect last started trials over (resettrials.py); "" or unset for never
 PREVIEW_LABEL = "preview"  # on an arm's PR: the project's CI keeps its image, for its preview
 # The line of a project's build workflow that keeps a labelled PR's image (skills/new-repo.md).
 KEEPS_PREVIEWS = re.compile(r"labels\.\*\.name,\s*['\"]preview['\"]")
@@ -133,9 +138,36 @@ def address(slug: str, trial_id: int) -> str:
 def open_trial(store: Store, slug: str) -> Trial | None:
     """The project's trial still waiting for the Architect's pick, if any: one at a time on a project."""
     for trial in store.trials(slug, limit=20):
-        if not trial.pick and any(j.state in ACTIVE for j in store.arms(trial.id)):
+        if not trial.pick and going(store, trial):
             return trial
     return None
+
+
+def going(store: Store, trial: Trial) -> bool:
+    """Whether an arm of the trial is still going: working, waiting on the pick, or picked and shipping."""
+    return any(j.state in ACTIVE for j in store.arms(trial.id))
+
+
+def listed(store: Store, slug: str = "", limit: int = 200) -> list[Trial]:
+    """The trials a project's Trials tab and Insights list, the latest first: those started since
+    the Architect last started trials over (resettrials.py)."""
+    return store.trials(slug, limit, since=store.get(SINCE) or "")
+
+
+def won(trial: Trial, arms: list[Job]) -> str:
+    """The mode the Architect picked, by name; "neither"; or "" until they've picked."""
+    if not trial.pick:
+        return ""
+    return next((mode_name(j) for j in arms if j.arm == trial.pick), NEITHER)
+
+
+def tally(rows: list[tuple[Trial, list[Job]]]) -> list[tuple[str, int]]:
+    """How often each mode was picked over these trials, the most first and neither last."""
+    counts: dict[str, int] = {}
+    for trial, arms in rows:
+        if name := won(trial, arms):
+            counts[name] = counts.get(name, 0) + 1
+    return sorted(counts.items(), key=lambda kv: (kv[0] == NEITHER, -kv[1], kv[0]))
 
 
 @dataclass

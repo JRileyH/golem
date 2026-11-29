@@ -172,7 +172,8 @@ phone.
   build workflow in `skills/new-repo.md`; new projects have it, older ones need
   a change to theirs). Each trial's CSV has every step, run and message of both
   arms, as `just compare` writes. One trial at a time on a project, and only
-  for changes.
+  for changes. Once changes to the modes have made old picks out of date,
+  `just reset-trials` on the box lists only newer trials from then on.
 - **golem on your apps:** every golem app loads golem's widget (a script tag,
   `skills/new-repo.md`; an older app gets it with its next change, when golem's
   lint finds it missing). Where you're signed

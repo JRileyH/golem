@@ -331,9 +331,28 @@ just reset-insights
 It says what Insights would stop counting and asks you to type `reset`. It deletes nothing: every
 job keeps its steps, runs, costs and transcripts, and Now's time estimates still learn from them.
 Insights just counts from that moment on: its All time window reads "Since" that day, and a window
-reaching back past it says so. Its Trials section isn't touched. Like
+reaching back past it says so. Its Trials section isn't touched (`just reset-trials`). Like
 `just reset-reports`, it runs inside the running golem, which must be upgraded to a version that
 has it.
+
+### Starting trials over
+
+After a change to golem's modes (a model, a harness, a prompt set), the trials so far, and which
+mode you picked in them, no longer say much about the modes as they are. To list only trials
+from now on:
+
+```sh
+cd ~/golem
+just reset-trials
+```
+
+It says how many trials it would put away, with their picks, and asks you to type `reset`. It
+deletes nothing: each arm is a job of its project (the one you picked shipped), so the arms keep
+their jobs, and each old trial keeps its page, which those jobs link to. From then on a project's
+Trials tab and Insights' "Trials: which mode won" list and count only trials started after it.
+Modes aren't touched. If a trial still has an arm going (working, waiting on your pick, or
+picked and shipping) it says so and changes nothing: pick, stop it or let it ship, and run it
+again. It runs inside the running golem, like the other resets.
 
 ## Removing golem
 
