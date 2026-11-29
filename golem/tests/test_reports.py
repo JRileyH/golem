@@ -27,6 +27,12 @@ def test_a_report_must_say_what_kind_how_bad_and_what():
         reports.make("bug", "minor", "   ")
 
 
+def test_a_report_reads_as_a_line_who_where_and_what_happened():
+    assert reports.headline("agent", 87, "couldn't test in a browser") == "Worker on job 87: couldn't test in a browser"
+    assert reports.headline("golem", 4, "build ran out of its 60 turns") == "Incident on job 4: build ran out of its 60 turns"
+    assert reports.headline("architect", None, "hung on pkill") == "Your report: hung on pkill"
+
+
 def test_a_line_that_isnt_a_report_is_none():
     good = json.dumps({"kind": "bug", "impact": "minor", "summary": "golem-deploy logs is empty"})
     assert reports.parse(good) == {"kind": "bug", "impact": "minor", "summary": "golem-deploy logs is empty", "detail": ""}

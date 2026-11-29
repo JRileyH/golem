@@ -20,7 +20,9 @@ Architect decided on them.
 │ Reports                                                  │ 2
 │ [New] Triaged  Taken  Dismissed  All                     │
 │ [All] Workers'  Golem's  Yours                           │
-│ ┌ Report card ─────────────────────────────────────────┐ │
+│ ┌──────────────────────────────────────────────────────┐ │
+│ │ ▸ [blocked] Incident on job 87: merge failed…  3× · 2h│ │
+│ │ ▸ [costly]  Worker on job 90: couldn't test in a…  1d │ │
 │ └──────────────────────────────────────────────────────┘ │
 │ ┌ What you decided ────────────────────────────────────┐ │ 3
 │ │ 👍 Fix the port… → Fix page   “reason”               │ │
@@ -39,7 +41,7 @@ Architect decided on them.
 ## Elements
 
 1. **golem proposes fixes to itself** (only while some wait): the one Proposal card (`proposalspage.proposals_card`, golem's words): title, lens, body; **Why?** (needed to turn one down); **👍 Take it** / **👎 Not this** (`proposal`). Taking one opens the Fix page.
-2. **Reports**: the heading and hint; the **state filter** (New, default / Triaged / Taken / Dismissed / All) and **source filter** (All / Workers' / Golem's / Yours); **Report cards** (up to 200): impact (blocked/costly/minor), kind, who and when, how often since; summary; slug · label · job # · model · golem sha; a fold "Detail" and a triage note.
+2. **Reports**: the heading and hint; the **state filter** (New, default / Triaged / Taken / Dismissed / All) and **source filter** (All / Workers' / Golem's / Yours); then the reports (up to 200) in a card, **a line each** (R9): the impact (blocked/costly/minor), the report's line (`reportspage.line`: who, on which job, and what happened, "Worker on job 87: couldn't test in a browser", the job a link; R1), and how often and when ("3× · 2h ago"). Opening one shows #id · kind · project · step · model · golem sha · when it first happened, triage's word on it, and its detail.
 3. **What you decided** (when any): 👍/👎, the title (taken ones → Fix page), and the reason.
 4. **Triage**, setting rows: **Triage** On/Off, **Mode**, **Clear** (Clear all reports and triage: danger, long confirm); then "Lately:" (recent triage jobs, job #N → its Step page, with state, age and cost); "How it works" folded.
 

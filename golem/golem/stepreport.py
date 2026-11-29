@@ -49,7 +49,7 @@ SCHEMA = {
             "properties": {
                 "kind": {"enum": list(reports.KINDS)},
                 "impact": {"enum": list(reports.IMPACTS)},
-                "summary": {"type": "string", "description": "What went wrong, in one line"},
+                "summary": {"type": "string", "description": "What went wrong, in one line in the past tense"},
                 "detail": {"type": "string", "description": "What happened, with the evidence; what it cost; what in golem caused or allowed it; what would have helped"},
             },
             "required": ["kind", "impact", "summary", "detail"],

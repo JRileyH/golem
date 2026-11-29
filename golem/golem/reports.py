@@ -39,6 +39,7 @@ KIND_HELP = {
 IMPACTS = ("blocked", "costly", "minor")  # worst first
 SOURCES = ("agent", "golem", "architect")
 WHO = {"agent": "a worker", "golem": "golem's incident", "architect": "the Architect asked"}  # who filed one, in a word
+BY = {"agent": "Worker", "golem": "Incident", "architect": "Your report"}  # who, to start its line for the Architect (`headline`)
 STATES = ("new", "triaged", "accepted", "dismissed")
 MAX_PER_RUN = 2  # a worker's reports kept from one run: more is a sign it's reporting the wrong things
 SUMMARY_CHARS = 200
@@ -58,7 +59,7 @@ def make(kind: str, impact: str, summary: str, detail: str = "") -> dict:
         raise Invalid(f"impact must be one of {', '.join(IMPACTS)}, not {impact!r}")
     summary = " ".join(str(summary).split())
     if not summary:
-        raise Invalid("say in one line what got in your way")
+        raise Invalid("say in one line what happened to you")
     return {"kind": kind, "impact": impact, "summary": summary[:SUMMARY_CHARS], "detail": str(detail).strip()[:DETAIL_CHARS]}
 
 
@@ -69,6 +70,12 @@ def parse(line: str) -> dict | None:
         return make(raw["kind"], raw["impact"], raw["summary"], raw.get("detail") or "")
     except (ValueError, TypeError, KeyError, AttributeError):
         return None
+
+
+def headline(source: str, job_id: int | None, summary: str) -> str:
+    """A report in a line, as the Architect reads it: who, where, and what happened ("Worker on job
+    87: couldn't test in a browser"). Whoever files one writes its summary to follow that start."""
+    return f"{BY.get(source, source)}{f' on job {job_id}' if job_id else ''}: {summary}"
 
 
 def worst(a: str, b: str) -> str:

@@ -55,6 +55,7 @@ Architect on what you found, and your `report`:
 $kinds
 - `impact`: `blocked` (the step couldn't go on), `costly` (it cost real time or turns),
   or `minor`.
-- `summary`: what went wrong, in one line.
+- `summary`: what went wrong, in one line in the past tense, as it'd follow "Your report
+  on job 87:", say "hung on `pkill -f vite` until it was stopped".
 - `detail`: what happened, with the evidence (the commands, the times, the lines that show
   it); what it cost; what in golem caused or allowed it; and what would have helped.

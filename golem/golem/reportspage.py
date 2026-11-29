@@ -14,7 +14,7 @@ from datetime import datetime
 from html import escape
 from urllib.parse import urlencode
 
-from . import triage
+from . import reports, triage
 from .pages import action_form, select_form, setting_row, settings_card
 from .proposalspage import proposals_card
 from .store import Job, Proposal, Report
@@ -22,7 +22,6 @@ from .watch import span
 
 STATES = (("new", "New"), ("triaged", "Triaged"), ("accepted", "Taken"), ("dismissed", "Dismissed"), ("", "All"))
 SOURCES = (("", "All"), ("agent", "Workers'"), ("golem", "Golem's"), ("architect", "Yours"))
-WHO = {"agent": "a worker", "golem": "golem", "architect": "you asked"}
 TONES = {"blocked": "trouble", "costly": "waiting", "minor": "finished"}  # the badges' colors
 SHOWN = 200
 
@@ -50,7 +49,7 @@ class Triage:
 
 def page(rows: list[Report], state: str, source: str, now: datetime, t: Triage) -> str:
     filters = _filters("state", state, STATES, {"source": source}) + _filters("source", source, SOURCES, {"state": state})
-    body = "<ol class=reports>" + "".join(_row(r, now) for r in rows) + "</ol>" if rows else "<p class=empty>No reports here.</p>"
+    body = "<div class=card><ol class=reports>" + "".join(_row(r, now) for r in rows) + "</ol></div>" if rows else "<p class=empty>No reports here.</p>"
     # what waits on the Architect, then what happened, then the feature's settings (docs/ux decision U25)
     return (
         f"<section class=reports-page>{proposals_card(t.waiting, '/reports', golems=True)}<h2 class=section-title>Reports</h2>"
@@ -130,21 +129,27 @@ def _filters(name: str, current: str, choices: tuple[tuple[str, str], ...], keep
     return f"<nav class=windows aria-label='{name}'>{links}</nav>"
 
 
-def _row(r: Report, now: datetime) -> str:
-    when = span(now - datetime.fromisoformat(r.last_seen)) + " ago"
-    times = f" · {r.count} times since {span(now - datetime.fromisoformat(r.first_seen))} ago" if r.count > 1 else ""
-    where = [escape(x) for x in (r.slug, r.label) if x]
+def line(r: Report) -> str:
+    """A report's line (reports.headline), its job a link: "Worker on job 87: couldn't test in a browser"."""
+    text = escape(reports.headline(r.source, r.job_id, r.summary))
     if r.job_id and r.slug:
-        where.append(f"<a href='/p/{escape(r.slug)}/jobs/{r.job_id}'>job #{r.job_id}</a>")
-    where += [escape(x) for x in (r.model, f"golem {r.version[:7]}" if r.version else "") if x]
-    detail = f"<details><summary>Detail</summary><pre class=log>{escape(r.detail)}</pre></details>" if r.detail else ""
+        job = f"job {r.job_id}"
+        text = text.replace(job, f"<a href='/p/{escape(r.slug)}/jobs/{r.job_id}'>{job}</a>", 1)
+    return text
+
+
+def _row(r: Report, now: datetime) -> str:
+    """A report in a line (docs/ux decision R9): how bad, what happened, how often and when, with
+    where, triage's word on it and its detail folded."""
+    when = span(now - datetime.fromisoformat(r.last_seen)) + " ago"
+    times = f"{r.count}× · " if r.count > 1 else ""
+    where = [escape(x) for x in (r.kind, r.slug, r.label, r.model, f"golem {r.version[:7]}" if r.version else "") if x]
+    if r.count > 1:
+        where.append(f"first {span(now - datetime.fromisoformat(r.first_seen))} ago")
     note = f"<p class=hint>Triage: {escape(r.note)}</p>" if r.note else ""
+    detail = f"<pre class=log>{escape(r.detail)}</pre>" if r.detail else ""
     return (
-        f"<li class='card report'><div class=report-head><span class='badge {TONES.get(r.impact, 'finished')}'>{escape(r.impact)}</span>"
-        f"<b>{escape(r.kind)}</b><span class=muted>{WHO.get(r.source, escape(r.source))} · {when}{times}</span></div>"
-        f"<p class=report-summary>{escape(r.summary)}</p>"
-        + (f"<p class=sub>{' · '.join(where)}</p>" if where else "")
-        + detail
-        + note
-        + "</li>"
+        f"<li class=report><details><summary><span class='badge {TONES.get(r.impact, 'finished')}'>{escape(r.impact)}</span>"
+        f"<span class=report-line>{line(r)}</span><span class=muted>{times}{when}</span></summary>"
+        f"<p class=sub>#{r.id} · {' · '.join(where)}</p>{note}{detail}</details></li>"
     )

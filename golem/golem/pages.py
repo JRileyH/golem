@@ -1427,9 +1427,10 @@ dialog#sheet .close { position:sticky; float:right; top:.4rem; right:.4rem; z-in
 .findings li { margin:.2rem 0; }
 .reports-page .windows { flex-wrap:wrap; }
 .reports { list-style:none; padding:0; margin:0; }
-.report-head { display:flex; flex-wrap:wrap; align-items:baseline; gap:.2rem .5rem; }
-.report-summary { margin:.35rem 0 0; font-weight:600; }
-.report details { margin-top:.35rem; } .report summary { cursor:pointer; color:var(--muted); font-size:.85rem; }
+.report { border-bottom:1px solid var(--line); padding:.4rem 0; }
+.report summary { cursor:pointer; display:flex; flex-wrap:wrap; align-items:baseline; gap:.2rem .5rem; }
+.report-line { flex:1 1 16rem; }
+.report .sub { margin:.35rem 0 0; }
 .report pre.log { white-space:pre-wrap; overflow-wrap:anywhere; }
 .fix-body { white-space:pre-wrap; }
 .fix textarea { width:100%; margin-top:.6rem; font:12px/1.5 var(--mono); }

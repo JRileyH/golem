@@ -984,14 +984,17 @@ def test_reports_about_golem_are_for_the_architect_alone(golem, page):
     sign_in(page)
     html = page.get("/reports").text  # the new ones, both sources
     assert "skills/deploy.md says port 80; &lt;compose&gt; says 8080" in html and "merge failed: GraphQL" in html
-    assert "<span class='badge trouble'>blocked</span><b>environment</b>" in html and "3 times since" in html
-    assert f"<a href='/p/trees/jobs/{job.id}'>job #{job.id}</a>" in html and "golem abc1234" in html and "opus/high" in html
+    # a line each (docs/ux R9): how bad, who on which job and what happened, how often, with the rest folded
+    assert (f"<span class='badge trouble'>blocked</span><span class=report-line>Incident on <a href='/p/trees/jobs/{job.id}'>job {job.id}</a>: "
+            "merge failed: GraphQL: Something went wrong</span><span class=muted>3× · ") in html  # fmt: skip
+    assert f"Worker on <a href='/p/trees/jobs/{job.id}'>job {job.id}</a>: skills/deploy.md" in html
+    assert "environment · trees · merge · golem abc1234 · first " in html and "opus/high" in html
     assert "<pre class=log>the whole output</pre>" in html
     html = page.get("/reports?source=agent").text
     assert "skills/deploy.md" in html and "merge failed" not in html
     golem.store.add_report("environment", "blocked", "the build step hung for good", source="architect", job_id=job.id, slug="trees")
     html = page.get("/reports?source=architect").text
-    assert "the build step hung for good" in html and "you asked ·" in html and "skills/deploy.md" not in html
+    assert f"Your report on <a href='/p/trees/jobs/{job.id}'>job {job.id}</a>: the build step hung for good" in html and "skills/deploy.md" not in html
     golem.store.db.execute("UPDATE reports SET state = 'dismissed' WHERE fingerprint = 'f1'")
     assert "merge failed" not in page.get("/reports").text and "merge failed" in page.get("/reports?state=dismissed").text
     assert "No reports here." in page.get("/reports?state=accepted").text

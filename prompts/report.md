@@ -5,7 +5,9 @@
   told you something wrong. Ordinary hard work isn't a report. It's one command, at
   most two a step; file it when it happens and carry on:
 
-      golem report KIND IMPACT "what got in your way, in one line" --detail "what happened, what it cost you, what would have helped"
+      golem report KIND IMPACT "what happened, in one line" --detail "what happened, what it cost you, what would have helped"
 
   KIND is bug, instructions, environment, friction or wish; IMPACT is blocked,
-  costly or minor. `golem report --help` says more.
+  costly or minor. Write the summary in the past tense, as it'd follow "Worker on
+  job 87:", say "couldn't test in a browser: chromium is missing". `golem report
+  --help` says more.

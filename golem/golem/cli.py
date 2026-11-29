@@ -1,6 +1,6 @@
 """`golem`: what a worker can ask of golem from its shell, a subcommand each.
 
-    golem report KIND IMPACT "what got in your way" [--detail TEXT | --detail -]
+    golem report KIND IMPACT "what happened, in the past tense" [--detail TEXT | --detail -]
     golem deploy status | logs [service] [tail]
 
 Each subcommand is a `Command` in COMMANDS: its name, a line of help, its arguments and what
@@ -44,7 +44,8 @@ def configure_report(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "impact", choices=reports.IMPACTS, help="blocked: you couldn't go on without a workaround; costly: it cost real time or turns; minor"
     )
-    parser.add_argument("summary", help=f"one line, at most {reports.SUMMARY_CHARS} characters: what got in your way")
+    parser.add_argument("summary", help=f"one line, at most {reports.SUMMARY_CHARS} characters: what happened to you, in the past tense, "
+                        "as it'd follow \"Worker on job 87:\" (\"couldn't test in a browser: chromium is missing\")")
     parser.add_argument(
         "--detail", default="", help="what happened, what it cost you, what would have helped (- reads it from stdin)"
     )
