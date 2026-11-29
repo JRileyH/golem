@@ -1,27 +1,58 @@
 #!/usr/bin/env node
 // golem-screenshot <url> [out-dir] [--dark]: phone and desktop screenshots of a page, plus
 // any console errors, page errors and failed requests. With --dark, each again in dark mode
-// (prefers-color-scheme: dark). For workers (skills/browser.md).
+// (prefers-color-scheme: dark). --help prints the usage. For workers (skills/browser.md).
 import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseArgs } from "node:util";
 import { chromium, devices } from "playwright";
 
-const args = process.argv.slice(2);
-const dark = args.includes("--dark");
-// $TMPDIR/screens by default: each job has its own TMPDIR, so workers side by side keep theirs apart.
-const [url, outDir = join(tmpdir(), "screens")] = args.filter((a) => a !== "--dark");
-if (!url) {
-  console.error("usage: golem-screenshot <url> [out-dir] [--dark]");
+const USAGE = `usage: golem-screenshot <url> [out-dir] [options]
+
+Loads the page at phone (390x844) and desktop (1280x800) sizes, saves full-page
+screenshots to out-dir ($TMPDIR/screens by default), and prints their paths and
+any console errors, page errors and failed requests. Exits 1 if there were any.
+
+options:
+  --dark        each size again in dark mode (prefers-color-scheme: dark)
+  -h, --help    print this and exit`;
+
+function fail(message) {
+  console.error(`golem-screenshot: ${message}\n\n${USAGE}`);
   process.exit(2);
 }
+
+// Strict: an unknown --flag is an error, never taken for the URL.
+let values, positionals;
+try {
+  ({ values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: {
+      dark: { type: "boolean" },
+      help: { type: "boolean", short: "h" },
+    },
+  }));
+} catch (e) {
+  // Node's "Unknown option '--x'." goes on about '--', which no URL needs.
+  fail(e.code === "ERR_PARSE_ARGS_UNKNOWN_OPTION" ? e.message.split(". ")[0] : e.message);
+}
+if (values.help) {
+  console.log(USAGE);
+  process.exit(0);
+}
+// $TMPDIR/screens by default: each job has its own TMPDIR, so workers side by side keep theirs apart.
+const [url, outDir = join(tmpdir(), "screens")] = positionals;
+if (!url) fail("no URL given");
+if (positionals.length > 2) fail(`too many arguments: ${positionals.slice(2).join(" ")}`);
+if (!URL.parse(url)) fail(`not a URL: ${url}`);
 mkdirSync(outDir, { recursive: true });
 
 const sizes = [
   ["phone", { ...devices["iPhone 13"] }],
   ["desktop", { viewport: { width: 1280, height: 800 } }],
 ];
-const schemes = dark ? ["light", "dark"] : ["light"];
+const schemes = values.dark ? ["light", "dark"] : ["light"];
 const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 const browser = await chromium.launch();
 let problems = 0;
