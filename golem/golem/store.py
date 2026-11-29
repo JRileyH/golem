@@ -1263,11 +1263,11 @@ class Store:
         rows = self.db.execute(f"SELECT {LISTED} FROM jobs WHERE start = ? ORDER BY id DESC LIMIT ?", (start, limit))
         return [Job(**r) for r in rows][::-1]
 
-    def add_triaged(self, job_id: int, upto: int, made: list[tuple], notes: dict[int, str]) -> list[Proposal]:
+    def add_triaged(self, job_id: int, upto: int, made: list[tuple], notes: dict[int, str], updates: list[tuple] = ()) -> list[Proposal]:
         """What a triage job (triage.py) made of the new reports up to #`upto`: its proposals for
         golem, (title, body, area, the reports each cites, its card, its priority: triage.Made), in
-        place of any it made before (its step ran again); each report it read triaged, with the
-        proposal citing it or its note."""
+        place of any it made before (its step ran again); the fixes already waiting it added reports
+        to or re-rated (triage.Update); each report it read triaged, with the proposal citing it or its note."""
         with self.db:
             self.db.execute("BEGIN")
             self.db.execute("DELETE FROM proposals WHERE job_id = ? AND state = 'open'", (job_id,))
@@ -1281,6 +1281,16 @@ class Store:
                     "UPDATE reports SET proposal_id = ? WHERE id = ? AND id <= ? AND state = 'new'",
                     [(cur.lastrowid, i, upto) for i in cited],
                 )
+            for fix, cited, priority, why in updates:
+                row = self.db.execute("SELECT * FROM proposals WHERE id = ? AND slug = ? AND state = 'open'", (fix, INTERNAL)).fetchone()
+                if row is None:
+                    continue
+                self.db.executemany(
+                    "UPDATE reports SET proposal_id = ? WHERE id = ? AND id <= ? AND state = 'new'", [(fix, i, upto) for i in cited]
+                )
+                if priority and priority != row["priority"]:
+                    card = {**json.loads(row["card"] or "{}"), "rerated": {"from": row["priority"], "why": why}}
+                    self.db.execute("UPDATE proposals SET priority = ?, card = ? WHERE id = ?", (priority, json.dumps(card), fix))
             self.db.executemany(
                 "UPDATE reports SET note = ? WHERE id = ? AND id <= ? AND state = 'new' AND proposal_id IS NULL",
                 [(why, i, upto) for i, why in notes.items()],
@@ -1351,6 +1361,26 @@ class Store:
         """The reports a proposal for golem cites, accepted with it or dismissed."""
         assert state in ("accepted", "dismissed"), state
         self.db.execute("UPDATE reports SET state = ? WHERE proposal_id = ?", (state, proposal_id))
+
+    def report_counts(self, proposal_ids: list[int]) -> dict[int, int]:
+        """How many times the trouble each proposal for golem answers has happened, all its reports
+        together, by proposal."""
+        if not proposal_ids:
+            return {}
+        marks = ", ".join("?" * len(proposal_ids))
+        rows = self.db.execute(f"SELECT proposal_id, SUM(count) FROM reports WHERE proposal_id IN ({marks}) GROUP BY proposal_id", proposal_ids)
+        return {r[0]: r[1] for r in rows}
+
+    def set_aside(self, proposal_id: int, note: str) -> None:
+        """A fix golem set aside when its backlog was full (triage.trim): off the list as if dismissed,
+        its reports triaged with `note` and no fix, so they come back only if the trouble repeats."""
+        with self.db:
+            self.db.execute("BEGIN")
+            self.db.execute("UPDATE reports SET proposal_id = NULL, note = ? WHERE proposal_id = ?", (note, proposal_id))
+            self.db.execute(
+                "UPDATE proposals SET state = 'dismissed', reason = 'Set aside: the backlog was full', decided_at = ? WHERE id = ?",
+                (now(), proposal_id),
+            )
 
     def untriage_reports(self, proposal_id: int) -> int:
         """The reports a fix to golem cites, back as new with what triage said of them gone, for a

@@ -1072,6 +1072,15 @@ def test_golems_fixes_are_cards_the_worst_first_with_their_reports_folded(golem,
     assert f"Incident on <a href='/p/trees/jobs/{page.job.id}'>job {page.job.id}</a>: merge failed: GraphQL <span class=muted>2×</span>" in main
     now = page.get("/").text
     assert now.index("Put chromium in the image") < now.index("Tidy the deploy skill")  # Now's fold, in the same order
+    assert "<span class='chip muted'>F" in main  # its name, for its commit's trailer
+
+    later = golem.store.add_job(INTERNAL, "change", "Triage golem's reports up to #3", "triage", start=TRIAGE)
+    golem.store.add_triaged(later.id, b.id, [(f"Minor thing {i}", "x", "code", [], {}, "minor") for i in range(5)], {})
+    main = page.get("/reports").text.split("<main")[1]  # the top 5 of the backlog, the rest folded (docs/ux R5)
+    top, folded = main.split("<details class=backlog>")
+    assert top.count("<li class=proposal>") == 5 and "<summary>The backlog: 2 more fixes, the worst first</summary>" in folded
+    assert "Minor thing 4" in folded and folded.count("<li class=proposal>") == 2
+    assert "<b class=count aria-label='5 fixes waiting'>5</b>" in page.get("/reports").text  # the nav counts what's shown
 
 
 def test_the_architect_clears_all_reports_and_triage_once_theyre_out_of_date(golem, page):

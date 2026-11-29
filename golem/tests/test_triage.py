@@ -63,10 +63,10 @@ def test_triage_waits_until_its_on_golem_is_idle_and_reports_are_due(golem):
     assert not triage.due(store, now)  # one every six hours at most
     store.db.execute("UPDATE jobs SET created_at = ? WHERE id = ?", ((now - triage.MIN_GAP).isoformat(timespec="seconds"), job.id))
     assert triage.due(store, now)
-    for i in range(triage.MAX_OPEN):
+    for i in range(triage.BACKLOG + 3):
         store.db.execute("INSERT INTO proposals (slug, job_id, lens, title, body, created_at) VALUES (?, ?, 'code', ?, '', ?)",
                          (INTERNAL, job.id, f"p{i}", now.isoformat()))  # fmt: skip
-    assert not triage.due(store, now)  # it waits for the Architect to decide on some
+    assert triage.due(store, now)  # a full backlog never stops it: the Architect sees the top of it (docs/ux R5)
 
 
 def test_a_report_the_architect_asked_for_is_triaged_sooner_and_read_first(golem):
@@ -191,6 +191,49 @@ def test_the_architect_takes_turns_down_or_dismisses_a_fix_why_optional(golem):
     run(go())
 
 
+def test_new_reports_join_the_fix_theyre_about_and_the_backlog_shows_its_top(golem):
+    async def go():
+        store = golem.store
+        made = reports(golem, 5)
+        store.put("triage", "on")
+        golem.scheduler.triage_reports()
+        golem.harness.script = [RunResult("verdict", answer([proposal("Fix the port", [made[0].id], priority="minor")]), session_id="s")]
+        await golem.step()
+        [port] = store.proposals(INTERNAL)
+
+        more = reports(golem, 5, batch="b")
+        store.db.execute("UPDATE jobs SET created_at = '2000-01-01T00:00:00+00:00'")
+        job = golem.scheduler.triage_reports()
+        update = {"fix": port.id, "reports": [more[0].id, more[2].id], "priority": "critical", "why": "4 more jobs stopped"}
+        golem.harness.script = [RunResult("verdict", {**answer([]), "updates": [update, {"fix": 999, "reports": [more[4].id], "priority": "", "why": ""}]},
+                                          session_id="s")]  # fmt: skip
+        await golem.step()
+        prompt = golem.harness.calls[-1].prompt
+        assert f"- F{port.id} [minor] Fix the port (1 report(s)): Workers stop losing 20 turns a scaffold." in prompt  # the backlog, to add to
+        assert "They see the top 5" in prompt and "add it to that fix in\n`updates`" in prompt
+
+        port = store.proposal(port.id)
+        assert store.proposals(INTERNAL) == [port] and port.priority == "critical"  # re-rated, not proposed again (docs/ux R4)
+        assert json.loads(port.card)["rerated"] == {"from": "minor", "why": "4 more jobs stopped"}
+        assert [r.id for r in store.proposal_reports(port.id)] == [made[0].id, more[0].id, more[2].id]
+        assert store.report(more[4].id).proposal_id is None and store.report(more[4].id).state == "triaged"  # no such fix
+        assert golem.chat.texts(STATUS)[-1].startswith("I triaged 5 report(s) about golem itself: nothing new worth a fix this time. 1 fix(es)")
+
+        for i in range(triage.BACKLOG + 2):  # the backlog: the worst first, then the most reported, then the oldest (R3, R5)
+            store.db.execute("INSERT INTO proposals (slug, job_id, lens, title, body, priority, created_at) VALUES (?, ?, 'code', ?, '', ?, ?)",
+                             (INTERNAL, job.id, f"p{i}", "major" if i == 7 else "minor", "2026-11-29T00:00:00+00:00"))  # fmt: skip
+        ranked = triage.ranked(store)
+        assert [p.title for p in ranked[:3]] == ["Fix the port", "p7", "p0"]
+        cited = store.add_report("bug", "minor", "something", job_id=3)
+        store.db.execute("UPDATE reports SET proposal_id = ?, state = 'triaged' WHERE id = ?", (ranked[-1].id, cited.id))
+        assert [p.title for p in triage.trim(store)] == ["p28", "p29", "p30"]  # p31 has a report: it ranks above them
+        assert len(triage.ranked(store)) == triage.BACKLOG
+        aside = [p for p in store.proposals(INTERNAL, ("dismissed",))]
+        assert len(aside) == 3 and {p.reason for p in aside} == {"Set aside: the backlog was full"}
+
+    run(go())
+
+
 def test_a_triage_that_fails_or_asks_never_troubles_the_architect(golem):
     async def go():
         reports(golem, 5)
@@ -199,7 +242,7 @@ def test_a_triage_that_fails_or_asks_never_troubles_the_architect(golem):
         golem.harness.script = [RunResult("verdict", answer([], verdict="blocked"), session_id="s")]
         await golem.step()  # a question back is nothing to wait on: its answer stands
         assert golem.store.job(job.id).state == "done"
-        assert golem.chat.texts(STATUS)[-1].startswith("I triaged 5 report(s) about golem itself: nothing worth a fix this time.")
+        assert golem.chat.texts(STATUS)[-1].startswith("I triaged 5 report(s) about golem itself: nothing new worth a fix this time.")
 
         reports(golem, 5, batch="b")
         golem.store.db.execute("UPDATE jobs SET created_at = '2000-01-01T00:00:00+00:00' WHERE id = ?", (job.id,))

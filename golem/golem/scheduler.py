@@ -776,8 +776,10 @@ class Scheduler:
         if job.start == TRIAGE:  # nor here
             read = triage.shown(self.store, job)
             found, said = triage.collect(v.get("proposals"), v.get("notes"), read)
-            made = self.store.add_triaged(job.id, triage.upto(job), found, said)
-            await self.say(project, triage.announcement(len(read), made, f"{self.settings.url('golem')}/reports"), notice=True)
+            changed = triage.updates(v.get("updates"), read, {p.id for p in self.store.proposals(INTERNAL, ("open",))})
+            made = self.store.add_triaged(job.id, triage.upto(job), found, said, changed)
+            triage.trim(self.store)
+            await self.say(project, triage.announcement(len(read), made, f"{self.settings.url('golem')}/reports", len(changed)), notice=True)
             return Outcome("done", message or f"Proposed {len(made)} fix(es) to golem.", links)
         if job.start == REPORT:  # nor here: its verdict is the report, or it tries again
             return await self.file_asked_report(job, v, message)
@@ -794,9 +796,10 @@ class Scheduler:
         read = triage.shown(self.store, job)
         path = self.checkout(project, job) / "reports.json"
         triage.write_reports(path, read)
-        earlier = [p for p in self.store.proposals(INTERNAL, limit=proposals.PAST_SHOWN) if p.job_id != job.id]
+        earlier = [p for p in self.store.proposals(INTERNAL, ("accepted", "rejected"), limit=proposals.PAST_SHOWN)]
+        backlog = [triage.backlog_line(p, self.store.proposal_reports(p.id)) for p in triage.ranked(self.store) if p.job_id != job.id]
         lines = [triage.line(r) for r in triage.asked_first(read)]
-        return self.prompts.triage(lines, path, path.parent, triage.SOURCE, self.version(), earlier, triage.MAX_PER_RUN)
+        return self.prompts.triage(lines, path, path.parent, triage.SOURCE, self.version(), earlier, triage.MAX_PER_RUN, backlog)
 
     def report_prompt(self, job: Job, project: Project) -> str:
         """A report job's prompt (stepreport.py): what golem knows of the step, written out in full

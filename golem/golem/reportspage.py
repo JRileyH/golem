@@ -41,11 +41,12 @@ class Triage:
 
     on: bool
     jobs: list[tuple[Job, float, int | None]]  # the latest first: each with its cost and its triage step
-    waiting: list[Proposal]  # in order (triage.rank)
+    waiting: list[Proposal]  # the top of the backlog, in order (triage.ranked)
     decided: list[Proposal]
     mode: str = ""  # the mode it runs in (the Architect's setting), "" for golem's default
     modes: tuple[tuple[str, str], ...] = ()  # (key, name): golem's modes, to pick from
     cited: dict[int, list[Report]] = field(default_factory=dict)  # the reports each waiting fix answers, by its id
+    backlog: list[Proposal] = field(default_factory=list)  # the rest of the backlog, in order
 
 
 def page(rows: list[Report], state: str, source: str, now: datetime, t: Triage) -> str:
@@ -53,7 +54,7 @@ def page(rows: list[Report], state: str, source: str, now: datetime, t: Triage) 
     body = "<div class=card><ol class=reports>" + "".join(_row(r, now) for r in rows) + "</ol></div>" if rows else "<p class=empty>No reports here.</p>"
     # what waits on the Architect, then what happened, then the feature's settings (docs/ux decision U25)
     return (
-        f"<section class=reports-page>{proposals_card(t.waiting, '/reports', golems=True, cited=t.cited)}<h2 class=section-title>Reports</h2>"
+        f"<section class=reports-page>{proposals_card(t.waiting, '/reports', golems=True, cited=t.cited, backlog=t.backlog)}<h2 class=section-title>Reports</h2>"
         f"{ABOUT}{filters}{body}{decided_card(t.decided)}{triage_card(t, now)}</section>"
     )
 
@@ -80,7 +81,9 @@ def triage_card(t: Triage, now: datetime) -> str:
         f"<p>When golem has nothing else to do, at most every {_hours(triage.MIN_GAP)} hours, once {triage.BATCH} reports are "
         f"new, the oldest has waited {_hours(triage.WAIT)} hours or one you asked for has waited "
         f"{_hours(triage.ASKED_WAIT)} hour{'' if _hours(triage.ASKED_WAIT) == 1 else 's'}, "
-        f"and while fewer than {triage.MAX_OPEN} of its proposals wait on you. It reads yours first.</p>"
+        f"It reads yours first. Its fixes join a backlog, the worst first; you see the top {triage.SHOWN_FIXES}, and the "
+        f"rest come up as you decide. It adds new reports to a fix already waiting rather than proposing it again, and "
+        f"re-rates it when the evidence says so. Past {triage.BACKLOG} waiting, the lowest are set aside.</p>"
     )
     jobs = "".join(
         (f"<li><a href='/steps/{step}'>job #{j.id}</a>" if step else f"<li>job #{j.id}")

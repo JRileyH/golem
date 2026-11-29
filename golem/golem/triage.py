@@ -1,21 +1,30 @@
-"""Triage: golem's own look at the reports about itself (reports.py), turned into proposals for
-golem, for the Architect to take into a Claude Code session in golem's repo or turn down.
+"""Triage: golem's own look at the reports about itself (reports.py), turned into fixes it
+proposes for golem, for the Architect to take into a Claude Code session in golem's repo or not.
 
 Golem triages when it has nothing else to do (the rule proposals follow), triage is on (kv
-`triage`: off until the Architect turns it on, on the Reports page), none has run for MIN_GAP, fewer than
-MAX_OPEN of its proposals await the Architect, and enough reports are new (BATCH) or the oldest has waited
-WAIT, or one the Architect asked for (reports.py) has waited ASKED_WAIT. The job belongs to golem's own project (store.INTERNAL) and is one agent block, `triage`,
-built here rather than from a workflow file, so nothing that touches a repo can ever be wired
-into it. It works in a scratch directory, reads the new reports (up to SHOWN, oldest first, those
-the Architect asked for listed before the rest; their detail in reports.json there), golem's installed source and process files, and the job logs the
-reports point to. It returns up to MAX_PER_RUN proposals, each citing the reports it answers, and
-a word on each report it didn't use. Golem keeps the proposals (slug INTERNAL), marks every report
-it read triaged, and says so on Now.
+`triage`: off until the Architect turns it on, on the Reports page), none has run for MIN_GAP,
+and enough reports are new (BATCH) or the oldest has waited WAIT, or one the Architect asked for
+(reports.py) has waited ASKED_WAIT. The job belongs to golem's own project (store.INTERNAL) and
+is one agent block, `triage`, built here rather than from a workflow file, so nothing that
+touches a repo can ever be wired into it. It works in a scratch directory, reads the new reports
+(up to SHOWN, oldest first, those the Architect asked for listed before the rest; their detail
+in reports.json there), golem's installed source and process files, and the job logs the
+reports point to. It sees the fixes already waiting (the backlog) and what the Architect decided
+on earlier ones. It returns up to MAX_PER_RUN new fixes, each a card like a project proposal's
+with a priority (critical, major or minor) and the reports it answers; the fixes waiting that
+new reports are about, to add them to and re-rate rather than propose again (`updates`); and a
+word on each report it didn't use. Golem keeps the fixes (slug INTERNAL), marks every report it
+read triaged, and says so on Now.
 
-The Architect takes one: golem gives them a prompt to paste into a Claude Code session in golem's repo
-(fix_prompt), and its reports are accepted. Or the Architect turns it down, saying why: its reports are
-dismissed, and later triage sees every earlier decision and why (proposals.past). Golem never
-changes itself: the Architect makes the fix.
+The fixes waiting are a backlog, the worst first (`ranked`): the Architect sees the top
+SHOWN_FIXES, and the rest come up as they decide, so triage never stops for them. Past BACKLOG,
+the lowest are set aside (`trim`), their reports kept triaged with a word on why.
+
+The Architect takes one: golem gives them a prompt to paste into a Claude Code session in golem's
+repo (fix_prompt), and its reports are accepted. Or they turn it down, saying why if they like:
+its reports are dismissed, and later triage sees every decision and why (proposals.past). Or they
+dismiss it, telling triage nothing: its reports go back as new. Golem never changes itself: the
+Architect makes the fix. (docs/ux decisions R1–R9.)
 """
 
 from __future__ import annotations
@@ -26,7 +35,7 @@ from dataclasses import asdict
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import engine, workflows
+from . import engine, proposals, workflows
 from .harness import VERDICT_SCHEMA
 from .proposals import CAPS, MAX_CHANGES, PRIORITY, SIZES, text
 from .reports import WHO
@@ -39,7 +48,8 @@ BATCH = 5  # new reports enough for a triage
 WAIT = timedelta(days=1)  # or how long the oldest waits for one
 ASKED_WAIT = timedelta(hours=1)  # or one the Architect asked for: a while, so others they ask for meanwhile go with it
 MIN_GAP = timedelta(hours=6)  # between triages
-MAX_OPEN = 5  # golem's proposals for itself awaiting the Architect before triage waits for them
+SHOWN_FIXES = 5  # the top of the backlog shown waiting on the Architect; the rest wait their turn (docs/ux R5)
+BACKLOG = 30  # fixes kept waiting at most: past it, the lowest are set aside
 SHOWN = 30  # reports one triage reads
 MAX_PER_RUN = 3
 AREAS = ("instructions", "workflow", "code", "tools", "environment")
@@ -95,9 +105,24 @@ SCHEMA = {
                 "additionalProperties": False,
             },
         },
+        "updates": {
+            "type": "array",
+            "description": "Fixes already waiting (the backlog) that new reports are about, or whose priority the evidence changes",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "fix": {"type": "integer", "description": "The fix's number: 12 for F12"},
+                    "reports": {"type": "array", "items": {"type": "integer"}, "description": "The ids of the new reports it answers too"},
+                    "priority": {"enum": ["", *PRIORITIES], "description": "Its priority now; empty to leave it"},
+                    "why": {"type": "string", "description": "Why it's re-rated, in a few words for the Architect; empty if it isn't"},
+                },
+                "required": ["fix", "reports", "priority", "why"],
+                "additionalProperties": False,
+            },
+        },
         "notes": {
             "type": "array",
-            "description": "For each report no proposal cites: why not, in a few words",
+            "description": "For each report no proposal or update cites: why not, in a few words",
             "items": {
                 "type": "object",
                 "properties": {"report": {"type": "integer"}, "why": {"type": "string"}},
@@ -131,8 +156,6 @@ def due(store: Store, at: datetime, spare: bool = False) -> bool:
         return False
     earlier = store.jobs_from(TRIAGE)
     if any(j.state in ACTIVE for j in earlier) or (earlier and at - datetime.fromisoformat(earlier[-1].created_at) < MIN_GAP):
-        return False
-    if len(store.proposals(INTERNAL, ("open",))) >= MAX_OPEN:
         return False
     new = store.new_reports(limit=SHOWN)
     if not new:
@@ -217,13 +240,60 @@ def collect(raw: object, notes: object, read: list[Report]) -> tuple[list[Made],
     return made, said
 
 
+# A fix a triage added new reports to or re-rated: its id, the reports, its priority ("" to leave it) and why.
+Update = tuple[int, list[int], str, str]
+
+
+def updates(raw: object, read: list[Report], waiting: set[int]) -> list[Update]:
+    """The fixes already waiting (`waiting`, their ids) that a triage added the new reports it read
+    to, or re-rated (docs/ux R4)."""
+    ids, found = {r.id for r in read}, []
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict) or item.get("fix") not in waiting:
+            continue
+        cited = sorted({i for i in item.get("reports") or [] if isinstance(i, int) and i in ids})
+        priority = item.get("priority") if item.get("priority") in PRIORITIES else ""
+        if cited or priority:
+            found.append((item["fix"], cited, priority, _line(item.get("why"))[:200]))
+    return found
+
+
 def _line(value: object) -> str:
     return " ".join(str(value or "").split())
 
 
-def rank(p: Proposal) -> tuple[int, int]:
-    """Where a fix comes in the list: the worst priority first, then the oldest (docs/ux decision R3)."""
-    return (PRIORITIES.index(p.priority) if p.priority in PRIORITIES else len(PRIORITIES), p.id)
+def name(p: Proposal) -> str:
+    """A fix's name, to tell it apart from a report (#12) wherever it's written: F12."""
+    return f"F{p.id}"
+
+
+def ranked(store: Store) -> list[Proposal]:
+    """The backlog: golem's fixes to itself awaiting the Architect, the worst priority first, then
+    the most reported, then the oldest (docs/ux R3, R5)."""
+    waiting = store.proposals(INTERNAL, ("open",))
+    weight = store.report_counts([p.id for p in waiting])
+
+    def rank(p: Proposal) -> tuple[int, int, int]:
+        return (PRIORITIES.index(p.priority) if p.priority in PRIORITIES else len(PRIORITIES), -weight.get(p.id, 0), p.id)
+
+    return sorted(waiting, key=rank)
+
+
+def trim(store: Store) -> list[Proposal]:
+    """The backlog kept to BACKLOG: the lowest past it set aside, their reports kept triaged with a
+    word on why, so they come back only if the trouble repeats. Returns those set aside."""
+    extra = ranked(store)[BACKLOG:]
+    for p in extra:
+        store.set_aside(p.id, f"Its fix, {name(p)} “{p.title}”, was set aside when golem's backlog of fixes was full.")
+    return extra
+
+
+def backlog_line(p: Proposal, cited: list[Report]) -> str:
+    """A fix waiting, in a line for the triage prompt: its name, priority, title, its evidence and what it fixes."""
+    times = sum(r.count for r in cited)
+    evidence = f"{len(cited)} report(s)" + (f", {times} times" if times > len(cited) else "")
+    gain = proposals.card(p).get("gain") or ""
+    return f"- {name(p)} [{p.priority or 'unrated'}] {p.title} ({evidence})" + (f": {gain}" if gain else "")
 
 
 QUOTED_CHARS = 1500  # of each report's detail in a fix prompt: the whole is on the Reports page
@@ -266,9 +336,10 @@ When it's done: `just test`, and `just compose-builtins` if a workflow or stage 
 """
 
 
-def announcement(read: int, made: list[Proposal], page: str) -> str:
+def announcement(read: int, made: list[Proposal], page: str, updated: int = 0) -> str:
     """What golem says on Now once it's triaged."""
+    also = f" {updated} fix(es) already waiting got new reports or a new priority." if updated else ""
     if not made:
-        return f"I triaged {read} report(s) about golem itself: nothing worth a fix this time. They're on {page}."
+        return f"I triaged {read} report(s) about golem itself: nothing new worth a fix this time.{also} They're on {page}."
     titles = "\n".join(f"- {p.title}" for p in made)
-    return f"I triaged {read} report(s) about golem itself and propose {len(made)} fix(es) to golem:\n{titles}\n\nTake them or turn them down on {page}."
+    return f"I triaged {read} report(s) about golem itself and propose {len(made)} fix(es) to golem:\n{titles}\n\n{also.strip()}{' ' if also else ''}Take them or turn them down on {page}."

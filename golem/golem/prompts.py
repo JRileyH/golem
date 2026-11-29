@@ -9,6 +9,7 @@ from . import plan, pointing
 from .config import Settings
 from .proposals import LENSES, Lens, kinds, past
 from .reports import KIND_HELP
+from .triage import SHOWN_FIXES
 from .store import Job, Project, Proposal, Step
 
 # Golem's own steps worth telling a worker about in "Done so far".
@@ -153,10 +154,10 @@ class Prompts:
         )
 
     def triage(self, lines: list[str], reports_file: Path, cwd: Path, source: Path, version: str, earlier: list[Proposal],
-               most: int) -> str:  # fmt: skip
+               most: int, backlog: list[str] = ()) -> str:  # fmt: skip
         """golem's triage of the reports about itself (triage.py): the new reports, where golem's
-        source, process files and job logs are, and every earlier proposal for golem with what
-        the Architect made of it."""
+        source, process files and job logs are, the fixes waiting on the Architect (the backlog,
+        a line each), and the earlier ones with what the Architect made of them."""
         s = self.settings
         return self.render(
             "triage",
@@ -168,6 +169,8 @@ class Prompts:
             process=s.process_dir,
             logs=s.state_dir / "jobs",
             past=past(earlier),
+            backlog="\n".join(backlog) or "(none waiting)",
+            shown=SHOWN_FIXES,
             max=most,
             cwd=cwd,
         )

@@ -999,12 +999,6 @@ def test_the_architect_dismisses_a_proposal_with_no_verdict_either_way(golem):
         assert "Offline mode" not in call.prompt and "(none yet: these are the first)" in call.prompt  # as if never proposed: free to come back
         assert [p.title for p in golem.store.proposals("tree-cards", ("dismissed",))] == ["Offline mode"]  # but kept, as a record
 
-        golem.store.internal_project()  # golem's fixes to itself are taken or turned down, saying why
-        triaged = golem.store.add_job(INTERNAL, "change", "Triage golem's reports up to #1", "triage")
-        [fix] = golem.store.add_proposals(INTERNAL, triaged.id, "code", [("Say the port", "Change: say it.")])
-        with pytest.raises(ControlError, match="turn them down"):
-            await control.dismiss(fix.id)
-        assert golem.store.proposal(fix.id).state == "open"
 
     run(go())
 

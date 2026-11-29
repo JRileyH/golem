@@ -259,7 +259,7 @@ def create_app(
             return HTMLResponse(body, headers={"Cache-Control": "no-store"})
         flash = request.query_params.get("msg", "")[:300]
         behind = signed and scheduler.upgrades.behind() > 0
-        fixes = len(store.proposals(INTERNAL, ("open",))) if signed else 0  # golem's fixes to itself, on Reports
+        fixes = min(len(store.proposals(INTERNAL, ("open",))), triage.SHOWN_FIXES) if signed else 0  # golem's fixes to itself shown on Reports
         html = pages.page(title, body, signed, scheduler.paused, flash, here=here, up=up, subnav=subnav,
                           nav=nav(), behind=behind, version=events.version(), fixes=fixes, name=name)  # fmt: skip
         return HTMLResponse(html, headers={"Cache-Control": "no-store"})
@@ -524,16 +524,16 @@ def create_app(
             runs = store.runs(job.id)
             step = next((s.id for s in store.steps(job.id) if s.kind == "agent"), None)
             jobs.append((job, sum(r["cost_usd"] or 0 for r in runs), step))
-        waiting = golems_fixes()
-        decided = [p for p in store.proposals(INTERNAL, ("accepted", "rejected"), limit=20)]
+        backlog = triage.ranked(store)
+        decided = store.proposals(INTERNAL, ("accepted", "rejected"), limit=20)
         return reportspage.Triage(
-            store.get("triage") == triage.ON, jobs, waiting, decided, store.get("triage_mode") or "", tuple(mode_choices()),
-            {p.id: store.proposal_reports(p.id) for p in waiting},
+            store.get("triage") == triage.ON, jobs, backlog[: triage.SHOWN_FIXES], decided, store.get("triage_mode") or "",
+            tuple(mode_choices()), {p.id: store.proposal_reports(p.id) for p in backlog}, backlog[triage.SHOWN_FIXES :],
         )
 
     def golems_fixes() -> list[Proposal]:
-        """golem's fixes to itself awaiting the Architect, the worst first (triage.rank)."""
-        return sorted(store.proposals(INTERNAL, ("open",)), key=triage.rank)
+        """golem's fixes to itself awaiting the Architect: the top of the backlog (triage.ranked)."""
+        return triage.ranked(store)[: triage.SHOWN_FIXES]
 
     async def fix_page(request: Request) -> Response:
         """A fix to golem the Architect took from its triage: the prompt for a Claude Code session in golem's repo."""

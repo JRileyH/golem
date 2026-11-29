@@ -39,40 +39,55 @@ def open_card(project: Project, waiting: list[Proposal], back: str) -> str:
     return f"<section class='card proposals'><h2>golem proposes</h2><p class=empty>Nothing waiting on you. {when}</p></section>"
 
 
-def proposals_card(waiting: list[Proposal], back: str, golems: bool = False, cited: dict[int, list[Report]] | None = None) -> str:
+def proposals_card(waiting: list[Proposal], back: str, golems: bool = False, cited: dict[int, list[Report]] | None = None,
+                   backlog: list[Proposal] = ()) -> str:  # fmt: skip
     """golem's proposals awaiting the Architect, each with a thumbs up or down and room for why: the
     one Proposal card (docs/ux decision U28). A project's, oldest first: 👍 builds it, and Dismiss
-    takes one off the list saying nothing. golem's own fixes to itself (`golems`, triage.py), in the
-    order given (triage.rank): 👍 takes it (its prompt opens, for the Architect to make), and Dismiss
-    puts its reports back for a later triage (docs/ux R2); each with its priority and, folded, the
-    reports it answers (`cited`, by id)."""
+    takes one off the list saying nothing. golem's own fixes to itself (`golems`, triage.py), the top
+    of its backlog in the order given (triage.ranked): 👍 takes it (its prompt opens, for the
+    Architect to make), and Dismiss puts its reports back for a later triage (docs/ux R2); each with
+    its priority and, folded, the reports it answers (`cited`, by id); and the rest of the backlog
+    folded after them (R5)."""
     if not waiting:
         return ""
-    dismiss = "<button name=value value=dismiss class='quiet dismiss' title='{}'>Dismiss</button>"
     if golems:
         title, about = "golem proposes fixes to itself", (
-            "From its triage of the reports about golem. Taking one gives you a prompt to paste into a Claude Code session "
-            "in golem's repo; golem never changes itself. Saying why, either way, steers what triage proposes next. "
-            "Dismiss takes one off your list and tells triage nothing: its reports go back for a later triage.")
-        why, buttons = "Why? (optional)", (
-            "<button name=value value=accept class=primary>👍 Take it</button><button name=value value=reject>👎 Not this</button>"
-            + dismiss.format("Off your list with no feedback: its reports go back for a later triage"))
+            "From its triage of the reports about golem, the worst first. Taking one gives you a prompt to paste into a "
+            "Claude Code session in golem's repo; golem never changes itself. Saying why, either way, steers what triage "
+            "proposes next. Dismiss takes one off your list and tells triage nothing: its reports go back for a later triage.")
     else:
         title, about = "golem proposes", (
             "A thumbs up builds it. Saying why, either way, steers what golem proposes next. Dismiss takes one off your list "
             "and tells golem nothing.")
-        why, buttons = "Why? (optional)", (
-            "<button name=value value=accept class=primary>👍 Build it</button><button name=value value=reject>👎 Not this</button>"
-            + dismiss.format("Off your list with no feedback: golem may suggest it again"))
-    cited = cited or {}
+    items = proposal_items(waiting if golems else sorted(waiting, key=lambda p: p.id), back, golems, cited or {})
+    more = ""
+    if backlog:
+        n = len(backlog)
+        more = (
+            f"<details class=backlog><summary>The backlog: {n} more fix{'es' if n != 1 else ''}, the worst first</summary>"
+            "<p class=sub>Each comes up as you decide on those above.</p>"
+            f"{proposal_items(backlog, back, golems, cited or {})}</details>"
+        )
+    return f"<section class='card proposals'><h2>{title}</h2><p class=sub>{about}</p>{items}{more}</section>"
+
+
+def proposal_items(listed: list[Proposal], back: str, golems: bool, cited: dict[int, list[Report]]) -> str:
+    """Proposal cards in the order given, each with its form: Why? and the buttons."""
+    if golems:
+        buttons = "<button name=value value=accept class=primary>👍 Take it</button>"
+        off = "Off your list with no feedback: its reports go back for a later triage"
+    else:
+        buttons = "<button name=value value=accept class=primary>👍 Build it</button>"
+        off = "Off your list with no feedback: golem may suggest it again"
+    buttons += f"<button name=value value=reject>👎 Not this</button><button name=value value=dismiss class='quiet dismiss' title='{off}'>Dismiss</button>"
     items = "".join(
         f"<li class=proposal><h4>{escape(p.title)}</h4>{_proposal(p, golems)}{fix_reports(cited.get(p.id, []))}"
         f"<form method=post action=/act>{_hidden(action='proposal', proposal=p.id, back=back)}"
-        f"<input name=reason placeholder='{why}' aria-label='Why, for {escape(p.title)}' maxlength=1000>"
+        f"<input name=reason placeholder='Why? (optional)' aria-label='Why, for {escape(p.title)}' maxlength=1000>"
         f"<div class=row-form>{buttons}</div></form></li>"
-        for p in (waiting if golems else sorted(waiting, key=lambda p: p.id))
+        for p in listed
     )
-    return f"<section class='card proposals'><h2>{title}</h2><p class=sub>{about}</p><ol>{items}</ol></section>"
+    return f"<ol>{items}</ol>"
 
 
 def _proposal(p: Proposal, golems: bool = False) -> str:
@@ -84,8 +99,13 @@ def _proposal(p: Proposal, golems: bool = False) -> str:
     if not c:
         return f"<p class=muted>{priority}{escape(p.lens)}</p><p class=fix-body>{_linked(p.body)}</p>"
     chips = priority + "".join(f"<span class=chip>{escape(x)}</span>" for x in (p.lens, c.get("size")) if x)
+    if golems:
+        chips += f"<span class='chip muted'>F{p.id}</span>"  # its name (triage.name), for its commit's trailer and the prompts
     changes = "".join(f"<li>{_linked(x)}</li>" for x in c.get("changes") or [])
     facts = "".join(f"<p class=fact><b>{k}</b> {_linked(c[f])}</p>" for k, f in (("Seen", "saw"), ("Trade-off", "tradeoff")) if c.get(f))
+    if (r := c.get("rerated")) and isinstance(r, dict):
+        was = f" from {escape(str(r.get('from') or 'unrated')).capitalize()}" if r.get("from") != p.priority else ""
+        facts += f"<p class=fact><b>Re-rated</b>{was}{': ' + _linked(str(r['why'])) if r.get('why') else ''}</p>"
     how = "How it'd be fixed" if golems else "How it'd be built"
     folded = f"<details class=plan><summary>{how}</summary><p>{_linked(c['plan'])}</p></details>" if c.get("plan") else ""
     return (
