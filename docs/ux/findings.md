@@ -62,3 +62,14 @@ local demo. The decision pass (`decisions.md`) turns these into proposals.
 - **History**: a project's old conversation, every job's Activity again. The notes that belong to no job (pause/resume, 👍/👎, proposal kinds) aren't written any more (4238d28).
 - **Set up previews**: a one-time fix for apps made before staged changes (74d68f5).
 - **Chat leftovers**: `/inbox`, `/say`, the composer slot and its scroll-to-latest button, five unused functions, unused icons and CSS (77c7637).
+
+## Fixed in the rebuild
+
+| Finding | Fixed by | When |
+| --- | --- | --- |
+| Insights and Reports had no nav entry | Main nav items of their own, Reports with a Count (U1–U3) | 2026-11-29 |
+| golem Settings linked to pages that aren't settings | its links card is gone (U4) | 2026-11-29 |
+| The Public gallery was a dead end | linked only from Projects, in a new tab (U5) | 2026-11-29 |
+| The Banner said "(Settings)" without a link | it links to Settings → All work (U35) | 2026-11-29 |
+| The Sidebar lit two items on New project | only + New project (U39's frame work) | 2026-11-29 |
+| The Back link went up, not back | it goes where the Architect came from (U39) | 2026-11-29 |

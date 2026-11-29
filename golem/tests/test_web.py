@@ -961,7 +961,7 @@ def test_reports_about_golem_are_for_the_architect_alone(golem, page):
     golem.store.db.execute("UPDATE reports SET state = 'dismissed' WHERE fingerprint = 'f1'")
     assert "merge failed" not in page.get("/reports").text and "merge failed" in page.get("/reports?state=dismissed").text
     assert "No reports here." in page.get("/reports?state=accepted").text
-    assert "href=/reports>Reports</a>" in page.get("/settings").text
+    assert "href='/reports'" in page.get("/").text and "/reports" not in page.get("/settings").text.split("<main")[1].split("</main>")[0]
 
 
 def test_the_architect_takes_a_fix_golem_proposes_to_itself_or_turns_it_down(golem, page):
@@ -1088,6 +1088,41 @@ def test_every_page_is_a_click_from_anywhere(golem, page):
     assert "class=gear" not in html and "href='/p/trees/settings'" not in html  # signed out: no settings to go to
 
 
+def test_the_main_nav_is_now_projects_reports_insights_settings(golem, page):
+    from golem.store import INTERNAL, TRIAGE
+
+    sign_in(page)
+    html = page.get("/p").text
+    tabs = re.search(r"<nav class=tabs.*?</nav>", html, re.S).group(0)
+    assert re.findall(r"href='([^']+)'", tabs) == ["/", "/p", "/reports", "/insights", "/settings"]
+    assert "waiting'>" not in html  # nothing on Reports waits on the Architect yet
+    golem.store.internal_project()
+    job = golem.store.add_job(INTERNAL, "change", "Triage golem's reports", "triage", start=TRIAGE)
+    golem.store.add_proposals(INTERNAL, job.id, "code", [("Back off on GitHub errors", "Change: retry later."), ("Say why", "Change: say.")])
+    html = page.get("/p").text
+    assert "<span>Reports</span><b class=count aria-label='2 fixes waiting'>2</b>" in html  # golem's fixes to itself
+    for path, section in (("/reports", "Reports"), ("/insights", "Insights")):  # sections of their own: no Back link
+        html = page.get(path).text
+        assert "class=up" not in html and f"class=on aria-current=page>" in html, path
+        assert re.search(rf"class=on aria-current=page><svg[^>]*>.*?</svg><span>{section}</span>", html), path
+    settings = page.get("/settings").text.split("<main")[1].split("</main>")[0]
+    assert "/insights" not in settings and "/reports" not in settings and "/projects" not in settings  # no links card
+    assert "<a href=/projects target=_blank rel=noopener>" in page.get("/p").text  # the Public gallery, in a new tab
+    html = page.get("/new").text  # the sidebar lights + New project, not Projects too
+    side = re.search(r"<nav class=side.*?</nav>", html, re.S).group(0)
+    assert "class='item new on'" in side and "class='item on'" not in side
+    act(page, action="pause-all", back="/")
+    assert "until it's resumed in <a href='/settings#work'>Settings</a>." in page.get("/").text
+    assert "id=work" in page.get("/settings").text
+
+
+def test_the_back_link_goes_where_the_architect_came_from(golem, page):
+    html = page.get(f"/p/trees/jobs/{page.job.id}").text
+    assert "<a href='/p/trees' class=up>‹ Trees &lt;b&gt;</a>" in html  # the page above, until the page's script knows better
+    assert "golem-trail" in html and "data-name='a flashcard game'" in html  # its trail, and the name it's known by in it: the job's
+    assert "data-name='Trees &lt;b&gt;'" in page.get("/p/trees").text and "data-name='Now'" in page.get("/").text
+
+
 def test_golems_news_on_now_is_its_latest(golem, app):
     for n in range(10):
         golem.store.add_message("status", "golem", f"news {n}.")
@@ -1164,7 +1199,7 @@ def test_a_page_listens_from_where_it_was_drawn_and_marks_what_changes_unannounc
         return [line.removeprefix("data: ") for line in r.text.splitlines() if line.startswith("data: ")]
 
     html = page.get("/").text
-    drawn = re.search(r"<html lang=en data-version='([^']+)'>", html).group(1)
+    drawn = re.search(r"<html lang=en data-version='([^']+)'", html).group(1)
     assert heard() == [drawn]  # nothing's changed since: no refresh
     assert "data-live" not in page.get("/?part=lanes").text  # nothing running: nothing changes unannounced
 

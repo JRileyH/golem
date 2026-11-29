@@ -33,21 +33,21 @@ The frame is what's around every page of golem (not the widget, and not the publ
 Phone (under 64rem wide):
 
 ```
-┌──────────────────────────────────────┐
-│ ‹ Back        Page title         [+] │  Top bar: Back link, Page title, + New project
-├──────────────────────────────────────┤
-│   Jobs    All jobs    Settings       │  Project tabs (a project's pages only)
-├──────────────────────────────────────┤
-│ Work is paused…                      │  Banner
-│            ┌───────────┐             │
-│            │   Toast   │             │  Toast (fades after 5 s)
-│            └───────────┘             │
-│                                      │
-│                Main                  │  the page's own content
-│                                      │
-├──────────────────────────────────────┤
-│  ∿ Now ②     ▣ Projects   ⚙ Settings │  Tab bar = the Main nav, in the Dock
-└──────────────────────────────────────┘
+┌───────────────────────────────────────────────┐
+│ ‹ Back            Page title             [+]  │  Top bar: Back link, Page title, + New project
+├───────────────────────────────────────────────┤
+│    Jobs      All jobs      Settings           │  Project tabs (a project's pages only)
+├───────────────────────────────────────────────┤
+│ Work is paused… in Settings.                  │  Banner
+│                 ┌───────────┐                 │
+│                 │   Toast   │                 │  Toast (fades after 5 s)
+│                 └───────────┘                 │
+│                                               │
+│                      Main                     │  the page's own content
+│                                               │
+├───────────────────────────────────────────────┤
+│ ∿Now② ▣Projects ⚑Reports① ◔Insights ⚙Settings │  Tab bar = the Main nav, in the Dock
+└───────────────────────────────────────────────┘
 ```
 
 Desktop (64rem and wider): the Tab bar and the Top bar's + New project go, and the Sidebar appears.
@@ -58,8 +58,9 @@ Desktop (64rem and wider): the Tab bar and the Top bar's + New project go, and t
 │              ├──────────────────────────────────────────────┤
 │ ∿ Now      ② │     Jobs    All jobs    Settings             │  Project tabs
 │ ▣ Projects   ├──────────────────────────────────────────────┤
-│ ⚙ Settings • │  Work is paused…                             │  Banner
-│              │                                              │
+│ ⚑ Reports  ① │  Work is paused…                             │  Banner
+│ ◔ Insights   │                                              │
+│ ⚙ Settings • │                                              │
 │ + New project│                                              │
 │              │                    Main                      │
 │ PROJECTS     │                                              │
@@ -67,7 +68,7 @@ Desktop (64rem and wider): the Tab bar and the Top bar's + New project go, and t
 │ ▬ Tree Cards■⚙                                              │
 │ …            │                                              │
 └──────────────┴──────────────────────────────────────────────┘
-  Sidebar: Brand, Main nav (with the Count ② and the Dot •), + New project,
+  Sidebar: Brand, Main nav (with the Counts ② ① and the Dot •), + New project,
   Project list (colour ▬, state ■ = needs you or working, Project gear ⚙)
 ```
 
@@ -75,20 +76,20 @@ Desktop (64rem and wider): the Tab bar and the Top bar's + New project go, and t
 | --- | --- | --- |
 | **Frame** | Everything around Main on every golem page | `pages.page` |
 | **Top bar** | The sticky bar at the top: Back link, Page title, + New project | `pages.page` (`header.top`) |
-| **Back link** | `‹ Name` at the top left, up one level. Not the browser's back | `respond(up=…)` |
+| **Back link** | `‹ Name` at the top left: back to the page the Architect came from, named after it. With nowhere to go back to (opened from a notification or a typed address), the page above. The Main nav's own pages have none | `respond(up=…)` (the page above), `pages.BACK` (the trail) |
 | **Page title** | The h1. On Now it's the Golem wordmark | `pages.page` |
 | **+ New project** | A button in the Top bar (phone) or a Sidebar item (desktop) that goes to `/new`. Signed in only | `pages.page`, `pages.sidebar` |
-| **Main nav** | The three sections, Now · Projects · Settings, in the Tab bar or the Sidebar | `pages.TABS` |
+| **Main nav** | The five sections, Now · Projects · Reports · Insights · Settings, in the Tab bar or the Sidebar | `pages.TABS` |
 | **Section** | One Main nav item. Every page lights up one section (`pages.TAB_OF`) | `pages.TAB_OF` |
 | **Tab bar** | The Main nav at the bottom of a phone screen, in the Dock | `nav.tabs` |
 | **Dock** | The sticky strip at the bottom of a phone screen; holds the Tab bar | `div.dock` |
 | **Sidebar** | The desktop's left column: Brand, Main nav, + New project, Project list | `pages.sidebar` |
 | **Project list** | Every project in the Sidebar, each with its colour, a state square and a Project gear | `pages.sidebar` |
 | **Project gear** | ⚙ beside a project in the Project list; goes to its Project settings | `pages.sidebar` |
-| **Count** | The number on Now: how many projects need the Architect | `pages._count_mark` |
+| **Count** | A number on a section: on Now, how many projects need the Architect; on Reports, how many of golem's fixes to itself wait on them | `pages._count_mark` |
 | **Dot** | The dot on Settings: a newer golem is on GitHub | `pages.page` |
 | **Project tabs** | The row of tabs under the Top bar on a project's pages: Jobs · All jobs · Settings | `pages.project_tabs` |
-| **Banner** | A strip across the top of Main that stays put. Today the only one is "Work is paused…" | `pages.page` |
+| **Banner** | A strip across the top of Main that stays put. Today the only one is "Work is paused… in Settings", which links to golem Settings → All work | `pages.page` |
 | **Toast** | A message after an action that fades after 5 s (`?msg=`) | `pages.page` (`.flash`) |
 | **Main** | The page's own content, which the page's script refreshes | `<main id=lanes>` |
 | **Sheet** | A step's details, opened over the page from a Chip (a dialog; a bottom sheet on a phone) | `pages.sheet`, `dialog#sheet` |
@@ -129,7 +130,6 @@ Desktop (64rem and wider): the Tab bar and the Top bar's + New project go, and t
 
 | Name | What it is | Decision |
 | --- | --- | --- |
-| **Reports**, **Insights** (sections) | Main nav items of their own, between Projects and Settings | U1–U3 |
 | **Staged tab** | A project tab: its staged changes, and Ships: Staged / YOLO | U8 |
 | **Trials tab** | A project tab: its trials. The **Trial page** moves under it | U9 |
 | **Proposals tab** | A project tab: its open proposals, what was decided, and how golem proposes | U10 |

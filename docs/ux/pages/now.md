@@ -8,35 +8,35 @@ What it's for: work across every project, what needs the Architect first, and go
 ## Today
 
 ```
-┌─ Top bar ─────────────────────────────────┐
-│              ☻ Golem                  [+] │
-├───────────────────────────────────────────┤
-│ ┌ Sign in ────────────────────────────┐   │ 1  signed out only
-│ └─────────────────────────────────────┘   │
-│ ┌ golem's news ───────────────────────┐   │ 2  only when there's news
-│ │ Out of Claude usage: jobs are parked…│  │
-│ │ ▸ golem's news (latest 5)           │   │
-│ └─────────────────────────────────────┘   │
-│ ■ Needs you                               │ 3
-│ ┌ Job card + Ask card ────────────────┐   │
-│ └─────────────────────────────────────┘   │
-│ ┌ ▸ Recipe Scaler  golem proposes 2: …│   │    Proposal cards, folded per project
-│ └─────────────────────────────────────┘   │
+┌─ Top bar ────────────────────────────────────┐
+│              ☻ Golem                  [+]    │
+├──────────────────────────────────────────────┤
+│ ┌ Sign in ────────────────────────────┐      │ 1  signed out only
+│ └─────────────────────────────────────┘      │
+│ ┌ golem's news ───────────────────────┐      │ 2  only when there's news
+│ │ Out of Claude usage: jobs are parked…│     │
+│ │ ▸ golem's news (latest 5)           │      │
+│ └─────────────────────────────────────┘      │
+│ ■ Needs you                                  │ 3
+│ ┌ Job card + Ask card ────────────────┐      │
+│ └─────────────────────────────────────┘      │
+│ ┌ ▸ Recipe Scaler  golem proposes 2: …│      │    Proposal cards, folded per project
+│ └─────────────────────────────────────┘      │
 │ ┌ ▸ golem  golem proposes 1 fix to itself  │    → Reports
-│ └─────────────────────────────────────┘   │
-│ ■ Running                                 │ 4
-│ ┌ Job card (▸ latest note) ───────────┐   │
-│ └─────────────────────────────────────┘   │
-│ ■ Up next                                 │ 5
-│ ┌ Compact rows ───────────────────────┐   │
-│ └─────────────────────────────────────┘   │
-│ ■ Recently done                           │ 6
-│ ┌ Compact rows (Done 24s ago…) ───────┐   │
-│ └─────────────────────────────────────┘   │
-│ Nothing under way. Start one with…        │ 7  empty state
-├───────────────────────────────────────────┤
-│  ∿ Now ②     ▣ Projects     ⚙ Settings    │
-└───────────────────────────────────────────┘
+│ └─────────────────────────────────────┘      │
+│ ■ Running                                    │ 4
+│ ┌ Job card (▸ latest note) ───────────┐      │
+│ └─────────────────────────────────────┘      │
+│ ■ Up next                                    │ 5
+│ ┌ Compact rows ───────────────────────┐      │
+│ └─────────────────────────────────────┘      │
+│ ■ Recently done                              │ 6
+│ ┌ Compact rows (Done 24s ago…) ───────┐      │
+│ └─────────────────────────────────────┘      │
+│ Nothing under way. Start one with…           │ 7  empty state
+├──────────────────────────────────────────────┤
+│ ∿Now② ▣Projects ⚑Reports① ◔Insights ⚙Settings│
+└──────────────────────────────────────────────┘
 ```
 
 ## Target

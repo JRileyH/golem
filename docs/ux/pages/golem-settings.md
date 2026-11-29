@@ -4,7 +4,7 @@
 (home.py). Signed out: the sign-in card replaces cards 1–6.
 
 What it's for: golem as a whole (this device, all work, version, modes, tags), and today also
-the way into Insights, Reports, Trials and the Public gallery.
+the only way into Trials.
 
 ## Today
 
@@ -29,19 +29,14 @@ the way into Insights, Reports, Trials and the Public gallery.
 │ │ Running abc1234, up to date…  [Check now]      │   │
 │ │ [Upgrade now] [Upgrade automatically: off]     │   │
 │ └────────────────────────────────────────────────┘   │
-│ ┌ (links, no heading) ───────────────────────────┐   │ 7
-│ │ Insights     Where the time and Claude usage go│   │
-│ │ Reports      What got in the way of golem's…   │   │
-│ │ Public projects page ↗  A card for each live…  │   │
-│ └────────────────────────────────────────────────┘   │
-│ ┌ Modes ─────────────────────────────────────────┐   │ 8
+│ ┌ Modes ─────────────────────────────────────────┐   │ 7
 │ │ Requests run in [Claude power (golem's own) ▾] │   │
 │ │ Claude power [default]  Claude Code · models…  │   │
 │ │   ▸ Models                                     │   │
 │ │ OpenCode free  …   ▸ Models                    │   │
 │ │ Trials › run one request in two modes…         │   │  ← the only way to Trials
 │ └────────────────────────────────────────────────┘   │
-│ ┌ Tags ──────────────────────────────────────────┐   │ 9
+│ ┌ Tags ──────────────────────────────────────────┐   │ 8
 │ │ ▬ Game  2 projects [amethyst▾] [Game] [Rename] [Delete]
 │ │ [A new tag, like Dev Tool]           [Add tag] │   │
 │ └────────────────────────────────────────────────┘   │
@@ -50,8 +45,8 @@ the way into Insights, Reports, Trials and the Public gallery.
 
 ## Target
 
-golem Settings gets **Settings tabs**: General · Modes · Tags (U40). The links card
-(U4), "golem on your apps" (U21) and the Trials footnote (U22) go.
+golem Settings gets **Settings tabs**: General · Modes · Tags (U40). "golem on your apps"
+(U21) and the Trials footnote (U22) go. (The links card went on 2026-11-29, U4.)
 
 **General** `/settings`: the groups from U20 that are about golem as a whole, as setting rows.
 
@@ -108,7 +103,7 @@ What changes:
 - **General**: three grouped cards of setting rows (U20, U42). Signed out, the sign-in card replaces This device and the controls.
 - **Modes**: "Requests run in" and the list of modes, each row → its Mode page (U40, U41). Signed out, it's read-only.
 - **Tags**: unchanged, on its own tab. Project settings → "The tags ›" links here.
-- Gone: the links card (U4), "golem on your apps" (U21), and the "Trials ›" footnote (U22).
+- Gone: "golem on your apps" (U21), and the "Trials ›" footnote (U22).
 
 ## Elements
 
@@ -120,17 +115,16 @@ What changes:
 | 4 | **Parallel workers** | At once 1…MAX, a memory note | `workers` |
 | 5 | **golem on your apps** | Widget: on/off (a cookie on this device; signing in already sets it) | `widget` |
 | 6 | **golem** (version) | Check now, Upgrade now (asks to confirm; only when behind), Upgrade automatically: on/off; the list of new commits | `check-version`, `upgrade`, `auto-upgrade` |
-| 7 | **Links** (no heading) | Insights, Reports, Public projects page ↗ (opens in the same tab) | links |
-| 8 | **Modes** | Requests run in (signed in); one row per mode with a fold "Models"; the footnote **Trials ›** | `default-mode` |
-| 9 | **Tags** | Per tag: colour, rename, Delete; Add tag | `tag-add`/`-rename`/`-color`/`-delete` |
+| 7 | **Modes** | Requests run in (signed in); one row per mode with a fold "Models"; the footnote **Trials ›** | `default-mode` |
+| 8 | **Tags** | Per tag: colour, rename, Delete; Add tag | `tag-add`/`-rename`/`-color`/`-delete` |
 
 ## How you get here
 
-The Main nav, ‹ Settings from Insights, Reports and Trials, the New project redirect when signed
+The Main nav, ‹ Settings from Trials, the Banner (to All work), the New project redirect when signed
 out, and "The tags" in Project settings. The Banner says "(Settings)" but doesn't link here.
 
 ## Notes
 
-- Cards 7 and 8's footnote make Settings the way into four places that aren't settings.
-- Cards 1, 2 and 5 are about this device; 3, 4 and 6 about golem's running; 8 and 9 about defaults. They're mixed together.
+- Card 7's footnote makes Settings the only way into Trials, which isn't a setting.
+- Cards 1, 2 and 5 are about this device; 3, 4 and 6 about golem's running; 7 and 8 about defaults. They're mixed together.
 - Card 5's text mentions only trials, not the Widget's Ask and Staged tabs.

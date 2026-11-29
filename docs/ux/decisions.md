@@ -17,29 +17,34 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 - **Proposal:** a Main nav item, **Reports**, with a Count when golem's fixes to itself wait on the Architect (like Now's).
 - **Why:** it has things that wait on the Architect, and it's how golem gets better. It isn't a setting.
 - **Call:** Yes ("good call").
+- **Built:** 2026-11-29.
 
 ### U2. Insights gets a Main nav item
 - **Now:** one link in golem Settings' links card.
 - **Proposal:** a Main nav item, **Insights**.
 - **Why:** it's a full page about the whole of golem, visited on its own. It isn't a setting.
 - **Call:** Yes.
+- **Built:** 2026-11-29.
 
 ### U3. The Main nav is Now · Projects · Reports · Insights · Settings
 - **Now:** Now · Projects · Settings.
 - **Proposal:** five sections, in that order. That's five icons in the phone Tab bar (as many as fit), and + New project stays in the Top bar on a phone and the Sidebar on desktop.
 - **Why:** work first, then golem's own health, then configuration.
 - **Call:** Yes.
+- **Built:** 2026-11-29.
 
 ### U4. golem Settings' links card goes
 - **Now:** Insights, Reports and Public projects page ↗ in a card with no heading.
 - **Proposal:** remove it. Insights and Reports are in the Main nav (U1, U2), and the Public gallery is linked from Projects (U5).
 - **Call:** Yes.
+- **Built:** 2026-11-29.
 
 ### U5. The Public gallery is linked only from Projects, in a new tab
 - **Now:** linked from golem Settings and the Projects footer. Both open in the same tab, and the gallery has no way back.
 - **Proposal:** keep the Projects footer link and open it in a new tab. Drop the Settings link.
 - **Why:** it's the public face of Projects, and a new tab makes "no way back" not matter.
 - **Call:** Yes.
+- **Built:** 2026-11-29.
 
 ## B. Project tabs
 
@@ -217,6 +222,7 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 - **Now:** "…until it's resumed (Settings)." with no link.
 - **Proposal:** "(Settings)" links to golem Settings → Work.
 - **Call:** Yes.
+- **Built:** 2026-11-29.
 
 ## L. Follow-ups from the marks (2026-11-29)
 
@@ -266,6 +272,7 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
   - In the installed app it's the only back button there is.
 - **Why:** the Architect's rule from U14: "back" always goes back to where you were, the same everywhere.
 - **Call:** Yes.
+- **Built:** 2026-11-29.
 
 ### U40. golem Settings gets tabs: General · Modes · Tags (from U20)
 - **Proposal:** **Settings tabs**, the same component as the Project tabs:

@@ -156,4 +156,4 @@ def projects(lanes: list[LaneData], flows: dict[str, str], tags: dict[str, int],
             f"<span class=swatch></span>{escape(p.name)}</a></h2>{badge(x)}</header>"
             f"<p class=sub>{escape(p.summary[:220])}</p><p class=meta>{tag}{site}</p>{latest}</section>"
         )
-    return f"<div class=project-grid>{''.join(cards)}</div><p class=hint><a href=/projects>The public page of live projects ↗</a></p>"
+    return f"<div class=project-grid>{''.join(cards)}</div><p class=hint><a href=/projects target=_blank rel=noopener>The public page of live projects ↗</a></p>"

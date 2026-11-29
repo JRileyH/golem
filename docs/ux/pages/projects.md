@@ -18,23 +18,13 @@ Desktop                                           Phone: one column
 │ ✓set up ─ ✓spec ─ ▶mvp │ │                       │
 └───────────────────────┘ └───────────────────────┘
  … one Project card each, active first, then by latest update
-The public page of live projects ↗                       ← footer link
-```
-
-## Target
-
-The page itself stays as it is. The footer link opens the Public gallery in a new tab (U5), and
-it's the only link to the gallery in golem (the Settings one goes with U4).
-
-```
- … Project cards …
-The public page of live projects ↗          ← opens in a new tab
+The public page of live projects ↗                       ← footer link, opens in a new tab
 ```
 
 ## Elements
 
 1. **Project cards** (see [components.md](../components.md#project-card-projects)): screenshot, colour, name, Badge, summary, tag, site ↗, latest job with its Route strip.
-2. **Footer link**: "The public page of live projects ↗" → Public gallery. It's marked ↗ but opens in the same tab.
+2. **Footer link**: "The public page of live projects ↗" → Public gallery, in a new tab. It's the only link to the gallery in golem.
 3. **Empty state**: "No projects yet. Start one with **+ New project**."
 
 ## How you get here

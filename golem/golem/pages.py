@@ -30,9 +30,11 @@ from .store import ACTIVE, EFFORTS, MODELS, OPEN, Job, Project, Step
 from .watch import span
 
 ICONS = {"done": "✓", "skipped": "–", "running": "▶", "waiting": "?", "failed": "✗", "stopped": "■", "pending": ""}
-TABS = (("now", "/", "Now"), ("projects", "/p", "Projects"), ("settings", "/settings", "Settings"))
-# Which tab a page is under: any other (a project's, a job's, a new project) is under Projects.
-TAB_OF = {"now": "now", "settings": "settings", "insights": "settings", "reports": "settings", "trials": "settings"}
+# The Main nav (docs/ux/README.md): work first, then golem's own health, then its settings.
+TABS = (("now", "/", "Now"), ("projects", "/p", "Projects"), ("reports", "/reports", "Reports"), ("insights", "/insights", "Insights"),
+        ("settings", "/settings", "Settings"))  # fmt: skip
+# Which section a page is under: any other (a project's, a job's, a new project) is under Projects.
+TAB_OF = {"now": "now", "settings": "settings", "insights": "insights", "reports": "reports", "trials": "settings"}
 # Marks what changes with nothing written (a running step's tail and time so far): no change is
 # announced for it (events.py), so a page showing it refreshes on its timer every 10 seconds.
 LIVE = " data-live"
@@ -120,25 +122,33 @@ class SheetData:
 
 def page(title: str, body: str, signed_in: bool, paused: bool, flash: str = "", here: str = "",
          up: tuple[str, str] | None = None, subnav: str = "", nav: list[NavProject] = (), behind: bool = False,
-         version: str = "") -> str:  # fmt: skip
+         version: str = "", fixes: int = 0, name: str = "") -> str:  # fmt: skip
     """The page around `body` (the part the script refreshes). `here` is where it is: "now",
-    "projects", "settings", "insights", "reports", "trials", "new" or a project's slug; the tab bar
-    and sidebar light it up. A page below the top level also has the way back (`up`: where, and its
-    name); `subnav` is a row of tabs under the header (a project's: project_tabs). `behind` marks
-    Settings: a new version of golem is on GitHub. `version` is the data's as it was drawn
-    (events.py): with it, the page listens for changes and refreshes then."""
+    "projects", "reports", "insights", "settings", "trials", "new" or a project's slug; the tab bar
+    and sidebar light it up. A page below the top level also has a Back link: `up` is the page above
+    (where, and its name), which the page's script swaps for the page the Architect came from, when
+    there is one (BACK). `subnav` is a row of tabs under the header (a project's: project_tabs).
+    `behind` marks Settings: a new version of golem is on GitHub. `fixes` counts golem's fixes to
+    itself waiting on the Architect, on Reports. `name` is what a Back link to this page says (its
+    title if not given). `version` is the data's as it was drawn (events.py): with it, the page
+    listens for changes and refreshes then."""
     left = f"<a href='{escape(up[0])}' class=up>‹ {escape(up[1])}</a>" if up else ""
     tab, needs = TAB_OF.get(here, "projects"), sum(1 for p in nav if p.state == "waiting")
-    marks = {"now": _count_mark(needs), "settings": "<i class=dot aria-label='new version'></i>" if behind else ""}
+    marks = {
+        "now": _count_mark(needs, "needs you", "need you"),
+        "reports": _count_mark(fixes, "fix waiting", "fixes waiting"),
+        "settings": "<i class=dot aria-label='new version'></i>" if behind else "",
+    }
     tabs = "<nav class=tabs aria-label=Sections>" + "".join(
         f"<a href='{href}'{' class=on aria-current=page' if key == tab else ''}>{ICONS_SVG[key]}<span>{label}</span>{marks.get(key, '')}</a>"
         for key, href, label in TABS
     ) + "</nav>"
     new = "<a class=new-project href=/new aria-label='New project'><b>+</b><span> New project</span></a>" if signed_in else ""
-    banner = "<div class='banner paused'>Work is paused. Nothing new starts until it's resumed (Settings).</div>" if paused else ""
+    banner = "<div class='banner paused'>Work is paused. Nothing new starts until it's resumed in <a href='/settings#work'>Settings</a>.</div>" if paused else ""
     flash_html = f"<div class=flash role=status>{escape(flash)}</div>" if flash else ""
     listens = f" data-version='{escape(version)}'" if version else ""
-    return f"""<!doctype html><html lang=en{listens}><meta charset=utf-8>
+    name = escape(name or ("Now" if title == "golem" else title))
+    return f"""<!doctype html><html lang=en{listens} data-name='{name}'><meta charset=utf-8>
 <meta name=viewport content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name=theme-color content="#283035" media="(prefers-color-scheme: light)">
 <meta name=theme-color content="#0d1012" media="(prefers-color-scheme: dark)">
@@ -147,6 +157,7 @@ def page(title: str, body: str, signed_in: bool, paused: bool, flash: str = "", 
 <link rel=manifest href=/manifest.webmanifest>{pwa.touch_icon()}
 <meta name=apple-mobile-web-app-capable content=yes><meta name=apple-mobile-web-app-title content=Golem>
 <div class=bar><header class=top>{left}<h1>{brand.LOCKUP if title == "golem" else escape(title)}</h1>{new}</header>{subnav}</div>
+<script>{BACK}</script>
 {banner}{flash_html}<main id=lanes>{body}</main><div class=dock>{tabs}</div>
 {sidebar(nav, here, signed_in, marks)}
 <dialog id=sheet aria-label='Step'><button class='quiet close' aria-label=Close>✕</button><div class=sheet-body></div></dialog>
@@ -171,6 +182,8 @@ def sidebar(nav: list[NavProject], here: str, signed_in: bool, marks: dict[str, 
         for key, href, label in TABS
     )
     new = f"<a href=/new class='item new{' on' if here == 'new' else ''}'><b class=plus>+</b><span>New project</span></a>" if signed_in else ""
+    if here == "new":  # + New project is lit, not Projects as well
+        top = top.replace("class='item on'", "class='item'").replace(" aria-current=page", "")
     rows = []
     for p in nav:
         state = f"<i class='state {p.state}' aria-label='{'needs you' if p.state == 'waiting' else 'working'}'></i>" if p.state else ""
@@ -200,16 +213,20 @@ def project_tabs(project: Project, color: int, here: str, signed_in: bool) -> st
     ) + "</nav>"
 
 
-def _count_mark(n: int) -> str:
-    return f"<b class=count aria-label='{n} need{'s' if n == 1 else ''} you'>{n}</b>" if n else ""
+def _count_mark(n: int, one: str, more: str) -> str:
+    """The number on a Main nav section: how many things there wait on the Architect."""
+    return f"<b class=count aria-label='{n} {one if n == 1 else more}'>{n}</b>" if n else ""
 
 
-# The main nav's icons, in the tab bar and the sidebar: a pulse, two speech bubbles, a gear.
+# The Main nav's icons, in the tab bar and the sidebar: a pulse, two speech bubbles, a flag, bars, a gear.
 ICONS_SVG = {
     # Now: a pulse, what's happening.
     "now": "<svg viewBox='0 0 24 24' aria-hidden=true><path d='M2 13h4.2l2.3-6 4 12 3-9 1.6 3H22v2h-5.9l-.6-1.2-3.1 9.3-4-12.1L7.6 15H2z'/></svg>",
     "projects": "<svg viewBox='0 0 24 24' aria-hidden=true><path d='M4 4h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-4 3v-3H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z'/>"
     "<path d='M19 8h1a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-1v3l-4-3h-4a2 2 0 0 1-2-2v-.5h6a3 3 0 0 0 3-3z'/></svg>",
+    # Reports: a flag, something raised. Insights: bars, where it goes.
+    "reports": "<svg viewBox='0 0 24 24' aria-hidden=true><path d='M5 3h2v18H5zM8 4h11.5l-3 4.75 3 4.75H8z'/></svg>",
+    "insights": "<svg viewBox='0 0 24 24' aria-hidden=true><path d='M4 20V11h3.5v9zm6.25 0V4h3.5v16zM16.5 20v-6H20v6z'/></svg>",
     "settings": "<svg viewBox='0 0 24 24' aria-hidden=true><path d='M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm8.4 2.1-1.7-.3a7 7 0 0 0-.7-1.7l1-1.4"
     "-1.9-1.9-1.4 1a7 7 0 0 0-1.7-.7l-.3-1.7h-2.6l-.3 1.7a7 7 0 0 0-1.7.7l-1.4-1-1.9 1.9 1 1.4a7 7 0 0 0-.7 1.7l-1.7.3v2.6l1.7.3"
     "a7 7 0 0 0 .7 1.7l-1 1.4 1.9 1.9 1.4-1a7 7 0 0 0 1.7.7l.3 1.7h2.6l.3-1.7a7 7 0 0 0 1.7-.7l1.4 1 1.9-1.9-1-1.4a7 7 0 0 0 .7-1.7l1.7-.3z'/></svg>",
@@ -1406,6 +1423,36 @@ dialog#sheet .close { position:sticky; float:right; top:.4rem; right:.4rem; z-in
 
 # Refresh the page's main part when anything changed (events.py), without losing what's open, scrolled
 # or being typed; show times on the viewer's clock; open a step's sheet in place.
+# The Back link goes back to where the Architect was, and says its name (docs/ux decision U39): a
+# trail of the pages they've been to in this tab, kept in sessionStorage. A page that's the same
+# place as the last one replaces it (an action coming back, a filter, another job of the same
+# project), and going back to the one before takes the last off. A top-level page (no Back link)
+# starts the trail again. With nowhere to go back to, the link is the page above, as drawn.
+BACK = """(() => {
+  const place = () => {
+    const q = new URLSearchParams(location.search); ['msg', 'part', 'parts'].forEach(k => q.delete(k));
+    return {path: location.pathname, search: q.toString() ? '?' + q : '', name: document.documentElement.dataset.name || ''};
+  };
+  const group = path => (path.match(/^\\/p\\/[^/]+\\/jobs\\/\\d+$/) ? path.replace(/\\d+$/, '') : path);
+  const same = (a, b) => a && b && group(a.path) === group(b.path);
+  function walk() {
+    const up = document.querySelector('header.top a.up'), here = place();
+    let trail = [];
+    try { trail = JSON.parse(sessionStorage.getItem('golem-trail') || '[]'); } catch (e) {}
+    if (!up) trail = [here];
+    else if (same(trail[trail.length - 1], here)) trail[trail.length - 1] = here;
+    else if (same(trail[trail.length - 2], here)) { trail.pop(); trail[trail.length - 1] = here; }
+    else trail.push(here);
+    trail = trail.slice(-30);
+    try { sessionStorage.setItem('golem-trail', JSON.stringify(trail)); } catch (e) {}
+    const back = trail[trail.length - 2];
+    if (up && back) { up.href = back.path + back.search; up.textContent = '‹ ' + back.name; }
+  }
+  walk();
+  addEventListener('pageshow', e => { if (e.persisted) walk(); });
+})();"""
+
+
 SCRIPT = """
 (() => {
   const main = document.getElementById('lanes');

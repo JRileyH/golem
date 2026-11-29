@@ -1,6 +1,6 @@
 # New project
 
-`/new` · section **Projects** (the Sidebar lights up both Projects and + New project) · Back link
+`/new` · section **Projects** (on desktop the Sidebar lights + New project instead) · page above
 ‹ Projects · signed in (otherwise it redirects to golem Settings with a Toast) ·
 `web.new_page` → `newproject.page` (newproject.py).
 
@@ -33,7 +33,6 @@ What it's for: starting a project golem builds, or adopting a repo golem didn't 
 The page stays as it is, with three fixes:
 - Text typed into it survives a refresh, focused or not (U30), and the address still fills from the name after one (U31).
 - Workflow, Mode and Tag sit in the same grid as the Request box's Options (U11's note), so the selects line up.
-- On desktop, only **+ New project** is lit in the Sidebar, not Projects too. Back goes where you came from, else ‹ Projects (U39).
 
 ```
 │ ┌ A new project ─────────────────────────────────────┐ │

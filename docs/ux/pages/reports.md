@@ -1,6 +1,6 @@
 # Reports (and the Fix page)
 
-`/reports` · section **Settings** · Back link ‹ Settings · signed in (otherwise the sign-in card) ·
+`/reports` · section **Reports** (in the Main nav, with a Count while golem's fixes to itself wait) · no Back link · signed in (otherwise the sign-in card) ·
 `web.reports_page` → `reportspage.page` (reportspage.py).
 
 What it's for: trouble golem's workers, golem or the Architect reported **about golem
@@ -10,7 +10,7 @@ Architect decided on them.
 ## Today
 
 ```
-┌─ Top bar: ‹ Settings             Reports ──────────────────┐
+┌─ Top bar:                        Reports ──────────────────┐
 │ ┌ golem proposes fixes to itself ────────────────────────┐ │ 1  only when some wait
 │ │ title · lens · body                                    │ │
 │ │ [Why? (needed to turn it down)]  [👍 Take it][👎 Not this]
@@ -70,7 +70,7 @@ last (U25).
 ```
 
 What changes:
-- In the Main nav, with a Count (U1, U3); no longer linked from golem Settings (U4).
+- Built (2026-11-29): in the Main nav, with a Count (U1, U3); no longer linked from golem Settings (U4).
 - Order: fixes waiting · reports · What you decided · Triage (U25).
 - golem's fixes use the one Proposal card, with their own button words and Why? needed to turn one down (U28).
 - Triage's settings become setting rows (U42).
@@ -94,7 +94,7 @@ session in golem's repo…"; **Copy the prompt**; and the prompt in a read-only 
 
 ## How you get here
 
-- golem Settings' links card.
+- The Main nav.
 - Now, under Needs you, while golem proposes fixes to itself (the "golem" link).
 - A Sheet, after **Create a report** ("report #N").
 - golem's own jobs: their links go here, since they have no Project page.
@@ -102,5 +102,5 @@ session in golem's repo…"; **Copy the prompt**; and the prompt in a read-only 
 
 ## Notes
 
-- It has things waiting on the Architect (fixes to take), but it lives under Settings with no nav entry. Now shows those fixes only while they wait.
+- The Main nav's Count shows how many of golem's fixes to itself wait on the Architect.
 - golem's own proposals use a different card from project proposals (Take it / Not this, with Why? required to turn one down).

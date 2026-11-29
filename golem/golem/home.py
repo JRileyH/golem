@@ -30,7 +30,7 @@ def settings(signed_in: bool, paused: bool, found: dict[str, modes.Mode], defaul
             "<button>Sign out</button></form></section>"
         )
         work = (
-            "<section class=card><h2>All work</h2><p class=sub>"
+            "<section class=card id=work><h2>All work</h2><p class=sub>"
             + ("Paused: nothing new starts until it's resumed." if paused else "Running: golem takes the next job when one finishes.")
             + "</p><div class=row-form>"
             + action_form("resume-all" if paused else "pause-all", "Resume all" if paused else "Pause all", back="/settings")
@@ -40,14 +40,7 @@ def settings(signed_in: bool, paused: bool, found: dict[str, modes.Mode], defaul
         account += version_card(upgrades) if upgrades else ""
     else:
         account = signin_card("/settings")
-    more = (
-        "<section class=card><ul class=links-list>"
-        + "<li><a href=/insights>Insights</a><span class=sub>Where the time and Claude usage go, by kind of step, project and model.</span></li>"
-        "<li><a href=/reports>Reports</a><span class=sub>What got in the way of golem's workers, about golem itself.</span></li>"
-        + "<li><a href=/projects>Public projects page ↗</a><span class=sub>A card for each live project, for anyone.</span></li>"
-        "</ul></section>"
-    )
-    return account + more + modes_card(found, default_mode, signed_in) + tags_card(tags, counts, signed_in)
+    return account + modes_card(found, default_mode, signed_in) + tags_card(tags, counts, signed_in)
 
 
 def widget_card(on: bool) -> str:

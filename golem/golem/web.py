@@ -264,9 +264,9 @@ def create_app(
         return out
 
     def respond(request: Request, title: str, body: str, signed: bool, here: str = "",
-                up: tuple[str, str] | None = None, subnav: str = "", parts: dict[str, str] | None = None) -> Response:  # fmt: skip
+                up: tuple[str, str] | None = None, subnav: str = "", parts: dict[str, str] | None = None, name: str = "") -> Response:  # fmt: skip
         """A page; or, for its script's refresh, the parts it asks for (a page in regions: pages.region)
-        or the whole of its main part."""
+        or the whole of its main part. `name` is what a Back link to it says, if not its title."""
         if parts is not None and "parts" in request.query_params:
             wanted = request.query_params["parts"].split(",")
             return JSONResponse({k: parts[k] for k in wanted if k in parts}, headers={"Cache-Control": "no-store"})
@@ -274,8 +274,9 @@ def create_app(
             return HTMLResponse(body, headers={"Cache-Control": "no-store"})
         flash = request.query_params.get("msg", "")[:300]
         behind = signed and scheduler.upgrades.behind() > 0
+        fixes = len(store.proposals(INTERNAL, ("open",))) if signed else 0  # golem's fixes to itself, on Reports
         html = pages.page(title, body, signed, scheduler.paused, flash, here=here, up=up, subnav=subnav,
-                          nav=nav(), behind=behind, version=events.version())  # fmt: skip
+                          nav=nav(), behind=behind, version=events.version(), fixes=fixes, name=name)  # fmt: skip
         return HTMLResponse(html, headers={"Cache-Control": "no-store"})
 
     def tabs(project: Project, here: str, signed: bool) -> str:
@@ -390,7 +391,7 @@ def create_app(
         since = (datetime.now(UTC) - timedelta(days=days)).isoformat(timespec="seconds") if days else ""
         report = insights.report(store, since)
         body = pages.insights(report, insights.findings(report), days)
-        return respond(request, "Insights", body, signed, here="insights", up=("/settings", "Settings"))
+        return respond(request, "Insights", body, signed, here="insights")
 
     async def reports_page(request: Request) -> Response:
         """Reports about golem itself, from its workers and its own incidents (reportspage.py)."""
@@ -404,7 +405,7 @@ def create_app(
             source = source if source in reports.SOURCES else ""
             rows = store.reports((state,) if state else None, source, limit=reportspage.SHOWN)
             body = reportspage.page(rows, state, source, datetime.now(UTC), triage_info())
-        return respond(request, "Reports", body, signed, here="reports", up=("/settings", "Settings"))
+        return respond(request, "Reports", body, signed, here="reports")
 
     async def trials_page(request: Request) -> Response:
         """Every trial (trialspage.py)."""
@@ -567,7 +568,8 @@ def create_app(
         links = {"Site": settings.project_url(project.slug), "Repo": settings.repo_url(project.slug)}
         body = projectpage.layout(project, parts, open_, signed, picks(), focus, details, links)
         up = (f"/p/{project.slug}", project.name) if focus == "job" else ("/p", "Projects")
-        return respond(request, project.name, body, signed, here=project.slug, up=up, subnav=tabs(project, "jobs", signed), parts=parts)
+        return respond(request, project.name, body, signed, here=project.slug, up=up, subnav=tabs(project, "jobs", signed), parts=parts,
+                       name=plan.title(job) if job and focus == "job" else "")  # fmt: skip
 
     async def project_page(request: Request) -> Response:
         project = visible_project(request.path_params["slug"])

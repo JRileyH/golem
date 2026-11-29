@@ -1,6 +1,6 @@
 # Insights
 
-`/insights` · section **Settings** · Back link ‹ Settings · no sign-in needed ·
+`/insights` · section **Insights** (in the Main nav) · no Back link · no sign-in needed ·
 `web.insights_page` → `pages.insights` + `insights.findings` (insights.py).
 
 What it's for: where worker time and Claude usage go, by kind of step, project and model, so
@@ -9,7 +9,7 @@ prompts, models and effort can be tuned.
 ## Today
 
 ```
-┌─ Top bar: ‹ Settings            Insights ──────────────────┐
+┌─ Top bar:                       Insights ──────────────────┐
 │ [7 days] [30 days] [All time]                              │ 1
 │ ┌Worker time┐ ┌Usage┐ ┌Tokens┐ ┌Agent runs┐                │ 2
 │ └───────────┘ └─────┘ └──────┘ └──────────┘                │
@@ -45,7 +45,7 @@ as it is, plus the list of trials across projects (U9).
 ```
 
 What changes:
-- In the Main nav (U2, U3); no longer linked from golem Settings (U4).
+- Built (2026-11-29): in the Main nav (U2, U3); no longer linked from golem Settings (U4).
 - 8. **Trials: which mode won**: every trial across projects, in the window, each → its Trial page under its project. A line counts which mode was picked. `/trials` redirects here.
 
 ## Elements
@@ -60,9 +60,8 @@ What changes:
 
 ## How you get here
 
-**Only** the links card on golem Settings.
+The Main nav.
 
 ## Notes
 
-- One of golem's two big observability features, one link deep inside Settings with no nav entry.
 - Each job's own cost is on its Job pane head ("Cost so far"). The trial CSV has per-step detail.

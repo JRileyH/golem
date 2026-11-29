@@ -6,8 +6,9 @@ Names in **bold** are page names used throughout the book. Each page has its own
 
 ## The tree
 
-Indentation means "reached from". The Back link (`‹`) goes one level up.
-`[Section]` is the Main nav section a page lights up.
+Indentation means "the page above": where the Back link (`‹`) goes when there's nowhere to go
+back to. Otherwise it goes back to where the Architect came from. `[Section]` is the Main nav
+section a page lights up.
 
 ```
 golem.<domain>
@@ -22,17 +23,18 @@ golem.<domain>
 │     │     ├── All jobs  /p/<slug>/jobs          [Projects]  pages/all-jobs.md
 │     │     └── Project settings  /p/<slug>/settings  [Projects]  pages/project-settings.md
 │     ├── Step page  /steps/<id>, /jobs/<id>/planned/<n>   (the Sheet as a page) pages/step-sheet.md
-│     └── Public gallery  /projects   (leaves the frame; no way back)        pages/public-gallery.md
+│     └── Public gallery  /projects   (footer link, opens in a new tab)      pages/public-gallery.md
 │
 ├── + New project  /new                           [Projects]  pages/new-project.md
 │
+├── Reports  /reports                             [Reports]   pages/reports.md
+│     └── Fix page  /reports/proposals/<id>       [Reports]   pages/reports.md
+│
+├── Insights  /insights                           [Insights]  pages/insights.md
+│
 └── Settings  /settings                           [Settings]  pages/golem-settings.md
-      ├── Insights  /insights                     [Settings]  pages/insights.md
-      ├── Reports  /reports                       [Settings]  pages/reports.md
-      │     └── Fix page  /reports/proposals/<id> [Settings]  pages/reports.md
-      ├── Trials  /trials   (linked only from a footnote in the Modes card)  pages/trials.md
-      │     └── Trial page  /trials/<id>          [Settings]  pages/trials.md
-      └── Public gallery  /projects
+      └── Trials  /trials   (linked only from a footnote in the Modes card)  pages/trials.md
+            └── Trial page  /trials/<id>          [Settings]  pages/trials.md
 
 On each project's live site (<slug>.<domain>):
 └── Widget  /widget/<site>, framed by /widget.js                           pages/widget.md
@@ -43,11 +45,12 @@ projects.<domain>/  = the Public gallery again, on its own host
 
 ## Every route
 
-S = needs signing in (signed out: a sign-in card, or a redirect with a Toast). P = POST.
+S = needs signing in (signed out: a sign-in card, or a redirect with a Toast). P = POST. "Page above" is
+where the Back link goes when there's nowhere to go back to.
 
 ### Pages
 
-| Route | Page | Section | Back link | S | Reached from |
+| Route | Page | Section | Page above | S | Reached from |
 | --- | --- | --- | --- | --- | --- |
 | `/` | **Now** | Now | none | no (sign-in card on top) | Main nav, Brand, the app's start URL, notifications about golem itself, every Sheet control (see findings) |
 | `/p` | **Projects** | Projects | none | no | Main nav; ‹ from Project page and New project; after deleting a project |
@@ -56,15 +59,15 @@ S = needs signing in (signed out: a sign-in card, or a redirect with a Toast). P
 | `/p/{slug}/jobs` | **All jobs** | Projects | ‹ Project | no | the All jobs tab; "Search all N jobs ›" |
 | `/p/{slug}/settings` | **Project settings** | Projects | ‹ Project | yes (redirect) | the Settings project tab; the Project gear |
 | `/new` | **New project** | Projects | ‹ Projects | yes (redirect to Settings) | + New project; empty states on Now and Projects |
-| `/settings` | **golem Settings** | Settings | none | no (cards hidden) | Main nav; ‹ from Insights, Reports, Trials |
-| `/insights` | **Insights** | Settings | ‹ Settings | no | **only** golem Settings' links card |
-| `/reports` | **Reports** | Settings | ‹ Settings | yes (sign-in card) | golem Settings' links card; Now (only while golem proposes fixes to itself); a Sheet's "report #N"; golem's own jobs |
-| `/reports/proposals/{proposal_id:int}` | **Fix page** | Settings | ‹ Reports | yes | after 👍 Take it; "What you decided" on Reports |
+| `/settings` | **golem Settings** | Settings | none | no (cards hidden) | Main nav; ‹ from Trials; the Banner |
+| `/insights` | **Insights** | Insights | none | no | Main nav |
+| `/reports` | **Reports** | Reports | none | yes (sign-in card) | Main nav (with a Count while golem's fixes to itself wait); Now (while they wait); a Sheet's "report #N"; golem's own jobs |
+| `/reports/proposals/{proposal_id:int}` | **Fix page** | Reports | ‹ Reports | yes | after 👍 Take it; "What you decided" on Reports |
 | `/trials` | **Trials** | Settings | ‹ Settings | no | **only** "Trials ›" in golem Settings → Modes, and the Widget's empty Trials tab |
 | `/trials/{trial_id:int}` | **Trial page** | Settings | ‹ Trials | no (Pick needs it) | Trials; the Compare them Ask card; "trial N, arm A" on Job rows; the Widget; after starting a trial; notifications |
 | `/steps/{step_id:int}` | **Step page** (the Sheet as a page) | the job's project | ‹ Job #N | no | every Chip (opens as the Sheet; the page itself only on cmd-click or a direct visit); Insights' lists; Reports' Triage |
 | `/jobs/{job_id:int}/planned/{position:int}` | **Step page** for a step not started yet | the job's project | ‹ Job #N | no | Chips of a job that hasn't started |
-| `/projects` | **Public gallery** | none (no frame) | none | no | golem Settings' links card; the Projects page's footer |
+| `/projects` | **Public gallery** | none (no frame) | none | no | the Projects page's footer (a new tab) |
 | `/widget/{site}` | **Widget** panel (in an iframe on a project site) | none | none | yes (hides itself) | `/widget.js` on every page of every project |
 
 ### Redirects (no page of their own)
@@ -101,17 +104,16 @@ S = needs signing in (signed out: a sign-in card, or a redirect with a Toast). P
 
 ## What the map shows
 
-- **Three sections hold everything.** Insights, Reports, Trials and the Public gallery all hang off golem Settings, which makes them a section's sub-pages even though none of them is a setting.
-- **One way in:** Insights (one link), Trials (one footnote), All jobs (one tab plus one link), Fix page (after a 👍, or deep in Reports).
+- **Five sections.** Reports and Insights have their own Main nav items (2026-11-29). Trials still hang off golem Settings, behind a footnote in the Modes card, until they move under each project.
+- **One way in:** Trials (one footnote), All jobs (one tab plus one link), Fix page (after a 👍, or deep in Reports).
 - **Nothing per project for trials or staged changes.** A project's trials are only rows in its job list. Its staged changes are listed only in the Widget, on its live site.
-- **Dead end:** the Public gallery has no way back into golem.
 - **Links that hit a redirect:** `/jobs/<id>` (from the Widget and Project settings).
-- **Section lighting:** New project lights up both "Projects" and "+ New project" in the Sidebar.
 
 ## Target
 
 What the decisions (U1–U43) add up to. Once an area is rebuilt, its part of this section becomes
-the map above.
+the map above. **Built so far:** the frame, with the five-section Main nav and the Back link
+(2026-11-29).
 
 ### The frame
 
