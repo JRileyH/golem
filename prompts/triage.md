@@ -49,6 +49,17 @@ When a new report is about one of these, don't propose it again: add it to that 
 fix matters more or less than its priority (it keeps happening, say, or more jobs stopped),
 re-rate it there too, saying why in a few words for the Architect.
 
+# Fixed lately
+
+Fixes the Architect made that golem has been running for no more than $watch days:
+
+$fixed
+
+A report marked "came back after F12" is golem's own incident happening again since it's
+been running that fix: the fix didn't work, or didn't cover it. Read those first. A worker's
+report of the same trouble may be one too: if a fix you propose is for trouble one of these
+was meant to fix, set `after` to its number, and say in `saw` what the fix missed.
+
 # What the Architect decided
 
 Earlier fixes, newest first, with what the Architect decided and why when they said:

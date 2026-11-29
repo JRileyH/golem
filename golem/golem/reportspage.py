@@ -182,8 +182,9 @@ def _row(r: Report, now: datetime) -> str:
         where.append(f"first {span(now - datetime.fromisoformat(r.first_seen))} ago")
     note = f"<p class=hint>Triage: {escape(r.note)}</p>" if r.note else ""
     detail = f"<pre class=log>{escape(r.detail)}</pre>" if r.detail else ""
+    back = f" <span class='badge trouble'>came back after F{r.came_back}</span>" if r.came_back else ""
     return (
         f"<li class=report><details><summary><span class='badge {TONES.get(r.impact, 'finished')}'>{escape(r.impact)}</span>"
-        f"<span class=report-line>{report_line(r)}</span><span class=muted>{times}{when}</span></summary>"
+        f"<span class=report-line>{report_line(r)}{back}</span><span class=muted>{times}{when}</span></summary>"
         f"<p class=sub>#{r.id} · {' · '.join(where)}</p>{note}{detail}</details></li>"
     )

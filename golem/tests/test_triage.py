@@ -237,6 +237,45 @@ def test_new_reports_join_the_fix_theyre_about_and_the_backlog_shows_its_top(gol
     run(go())
 
 
+def test_trouble_that_comes_back_after_a_fix_golem_runs_is_news_for_30_days(golem):
+    async def go():
+        store = golem.store
+        made = reports(golem, 5)  # made[1] and made[3] are golem's incidents
+        store.put("triage", "on")
+        golem.scheduler.triage_reports()
+        golem.harness.script = [RunResult("verdict", answer([proposal("Retry merges", [made[1].id], "code")]), session_id="s")]
+        await golem.step()
+        [fix] = store.proposals(INTERNAL)
+        await golem.control.decide(fix.id, True, "")
+
+        again = store.file_incident("f1", "environment", "blocked", "merge failed 1")  # taken, not running yet: it counts up
+        assert again.id == made[1].id and again.count == 2 and again.came_back is None
+        triage.settle(store, {f"F{fix.id}": {"sha": "abc", "running": True}})
+        back = store.file_incident("f1", "environment", "blocked", "merge failed 1", job_id=9)  # running it: news (docs/ux R7)
+        assert back.id != made[1].id and (back.state, back.came_back, back.count) == ("new", fix.id, 1)
+        assert store.file_incident("f1", "environment", "blocked", "merge failed 1").id == back.id  # then it counts up on that one
+
+        reports(golem, 4, batch="c")
+        store.db.execute("UPDATE jobs SET created_at = '2000-01-01T00:00:00+00:00'")
+        golem.scheduler.triage_reports()
+        golem.harness.script = [RunResult("verdict", answer([{**proposal("Retry merges harder", [back.id], "code"), "after": 0}]), session_id="s")]
+        await golem.step()
+        prompt = golem.harness.calls[-1].prompt
+        assert f"- F{fix.id} Retry merges (fixed 0 day(s) ago)" in prompt and "Read those first" in prompt
+        first = prompt.index("[came back after F")
+        assert prompt[first - 40 : first].count(f"#{back.id} ") == 1 and first < prompt.index("[a worker]")  # listed before the rest
+        [harder] = [p for p in store.proposals(INTERNAL, ("open",))]
+        assert json.loads(harder.card)["after"] == fix.id  # its card says so, from the report
+
+        store.db.execute("UPDATE proposals SET fixed_at = '2000-01-01T00:00:00+00:00' WHERE id = ?", (fix.id,))
+        store.db.execute("UPDATE reports SET state = 'accepted', proposal_id = ? WHERE id = ?", (fix.id, back.id))
+        settled = store.file_incident("f1", "environment", "blocked", "merge failed 1")
+        assert settled.id != back.id and settled.came_back is None  # past 30 days a fix is settled: a report like any other
+        assert store.fixed_lately() == []
+
+    run(go())
+
+
 def test_a_triage_that_fails_or_asks_never_troubles_the_architect(golem):
     async def go():
         reports(golem, 5)

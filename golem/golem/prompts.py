@@ -8,7 +8,7 @@ from string import Template
 from . import plan, pointing
 from .config import Settings
 from .proposals import LENSES, Lens, kinds, past
-from .reports import KIND_HELP
+from .reports import KIND_HELP, WATCH_DAYS
 from .triage import SHOWN_FIXES
 from .store import Job, Project, Proposal, Step
 
@@ -154,7 +154,7 @@ class Prompts:
         )
 
     def triage(self, lines: list[str], reports_file: Path, cwd: Path, source: Path, version: str, earlier: list[Proposal],
-               most: int, backlog: list[str] = ()) -> str:  # fmt: skip
+               most: int, backlog: list[str] = (), fixed: list[str] = ()) -> str:  # fmt: skip
         """golem's triage of the reports about itself (triage.py): the new reports, where golem's
         source, process files and job logs are, the fixes waiting on the Architect (the backlog,
         a line each), and the earlier ones with what the Architect made of them."""
@@ -170,6 +170,8 @@ class Prompts:
             logs=s.state_dir / "jobs",
             past=past(earlier),
             backlog="\n".join(backlog) or "(none waiting)",
+            fixed="\n".join(fixed) or "(none lately)",
+            watch=WATCH_DAYS,
             shown=SHOWN_FIXES,
             max=most,
             cwd=cwd,

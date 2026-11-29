@@ -12,7 +12,7 @@ from dataclasses import asdict, dataclass, field, fields
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from .reports import worst
+from .reports import WATCH_DAYS, worst
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS kv (
@@ -243,7 +243,8 @@ CREATE TABLE IF NOT EXISTS reports (
     state TEXT NOT NULL DEFAULT 'new', -- new | triaged | accepted | dismissed (reports.STATES)
     proposal_id INTEGER,               -- the proposal for golem that cites it
     triage_job INTEGER,                -- the triage job that read it
-    note TEXT NOT NULL DEFAULT ''      -- triage's word on it, for one it didn't make a proposal of
+    note TEXT NOT NULL DEFAULT '',     -- triage's word on it, for one it didn't make a proposal of
+    came_back INTEGER                  -- the fix to golem it came back after, within reports.WATCH_DAYS of golem running it
 );
 CREATE INDEX IF NOT EXISTS reports_by_state ON reports (state, id);
 CREATE INDEX IF NOT EXISTS reports_by_fingerprint ON reports (fingerprint);
@@ -304,6 +305,7 @@ MIGRATIONS = {
         "item": "TEXT NOT NULL DEFAULT '{}'",  # unused (checklist mode, gone): kept with the jobs that had them
     },
     "messages": {"job_id": "INTEGER", "step_id": "INTEGER"},
+    "reports": {"came_back": "INTEGER"},
     "notes": {"step_id": "INTEGER", "node_id": "TEXT NOT NULL DEFAULT ''"},  # a note for one step (or block) rather than the next
 }
 # Columns golem no longer uses, dropped from older databases on open.
@@ -437,6 +439,7 @@ class Report:
     proposal_id: int | None
     triage_job: int | None
     note: str
+    came_back: int | None = None  # the fix to golem it came back after (reports.WATCH_DAYS)
 
 
 # Where a report came from: what golem knows about a run or step, filled in by golem, never the worker.
@@ -1330,15 +1333,20 @@ class Store:
 
     def file_incident(self, fingerprint: str, kind: str, impact: str, summary: str, detail: str = "", **place) -> Report:
         """One of golem's own incidents: counted on its report if it's had one, the latest of where
-        and what it said kept, at its worst impact; a new report otherwise. Once the Architect took a fix
-        for one (accepted), it happening again is news: a new report."""
+        and what it said kept, at its worst impact; a new report otherwise. Once golem runs the fix
+        the Architect took for it, it happening again is news: a new report, marked as come back
+        after that fix for reports.WATCH_DAYS (docs/ux R7). Until then, it counts up as before."""
         with self.db:
             self.db.execute("BEGIN")
-            row = self.db.execute(
-                "SELECT * FROM reports WHERE fingerprint = ? AND state != 'accepted' ORDER BY id DESC LIMIT 1", (fingerprint,)
-            ).fetchone()
-            if row is None:
+            row = self.db.execute("SELECT * FROM reports WHERE fingerprint = ? ORDER BY id DESC LIMIT 1", (fingerprint,)).fetchone()
+            fix = None
+            if row is not None and row["state"] == "accepted":
+                fix = self.db.execute("SELECT * FROM proposals WHERE id = ?", (row["proposal_id"],)).fetchone() if row["proposal_id"] else None
+            if row is None or (row["state"] == "accepted" and (fix is None or fix["stage"] == "fixed")):
                 found = self._insert_report("golem", kind, impact, summary, detail, fingerprint, place)
+                fixed_at = fix["fixed_at"] if fix is not None else None
+                if fixed_at and datetime.now(UTC) - datetime.fromisoformat(fixed_at) <= timedelta(days=WATCH_DAYS):
+                    self.db.execute("UPDATE reports SET came_back = ? WHERE id = ?", (fix["id"], found))
             else:
                 found = row["id"]
                 latest = {k: place.get(k) for k in REPORT_PLACE if k in place}
@@ -1374,6 +1382,16 @@ class Store:
         """The reports a proposal for golem cites, accepted with it or dismissed."""
         assert state in ("accepted", "dismissed"), state
         self.db.execute("UPDATE reports SET state = ? WHERE proposal_id = ?", (state, proposal_id))
+
+    def fixed_lately(self) -> list[Proposal]:
+        """golem's fixes to itself it's run for no more than reports.WATCH_DAYS, the latest first: those
+        whose trouble coming back is news (docs/ux R7). Older ones are settled."""
+        since = (datetime.now(UTC) - timedelta(days=WATCH_DAYS)).isoformat(timespec="seconds")
+        rows = self.db.execute(
+            "SELECT * FROM proposals WHERE slug = ? AND state = 'accepted' AND stage = 'fixed' AND fixed_at >= ? ORDER BY fixed_at DESC",
+            (INTERNAL, since),
+        )
+        return [Proposal(**r) for r in rows]
 
     def taken_fixes(self) -> list[Proposal]:
         """golem's fixes to itself the Architect took that golem isn't running yet, the first taken first."""

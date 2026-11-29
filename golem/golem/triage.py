@@ -100,8 +100,9 @@ SCHEMA = {
                         "costs, what to change in golem concretely, the files (paths in golem's repo), and how to check it",
                     },
                     "reports": {"type": "array", "items": {"type": "integer"}, "description": "The ids of the reports it answers"},
+                    "after": {"type": "integer", "description": "The number of the fix it came back after (12 for F12), from Fixed lately; 0 if none"},
                 },
-                "required": ["title", "priority", "area", "gain", "changes", "saw", "size", "plan", "reports"],
+                "required": ["title", "priority", "area", "gain", "changes", "saw", "size", "plan", "reports", "after"],
                 "additionalProperties": False,
             },
         },
@@ -190,8 +191,9 @@ def shown(store: Store, job: Job) -> list[Report]:
 
 
 def asked_first(found: list[Report]) -> list[Report]:
-    """The reports as the triage prompt lists them: those the Architect asked for first, then the rest, each oldest first."""
-    return sorted(found, key=lambda r: r.source != "architect")
+    """The reports as the triage prompt lists them: those the Architect asked for first, then those
+    that came back after a fix (R7), then the rest, each oldest first."""
+    return sorted(found, key=lambda r: (r.source != "architect", r.came_back is None))
 
 
 def line(r: Report) -> str:
@@ -199,7 +201,14 @@ def line(r: Report) -> str:
     who = WHO.get(r.source, r.source)
     times = f", {r.count} times" if r.count > 1 else ""
     where = " · ".join(x for x in (r.slug, r.label, f"job {r.job_id}" if r.job_id else "") if x)
-    return f"- #{r.id} [{who}] {r.kind}, {r.impact}{times}{f' ({where})' if where else ''}: {r.summary}"
+    back = f" [came back after F{r.came_back}]" if r.came_back else ""
+    return f"- #{r.id} [{who}]{back} {r.kind}, {r.impact}{times}{f' ({where})' if where else ''}: {r.summary}"
+
+
+def fixed_line(p: Proposal, now: datetime) -> str:
+    """A fix golem has run lately, in a line for the triage prompt: so it can tell trouble coming back."""
+    days = (now - datetime.fromisoformat(p.fixed_at)).days if p.fixed_at else 0
+    return f"- {name(p)} {p.title} (fixed {days} day(s) ago)"
 
 
 def write_reports(path: Path, found: list[Report]) -> None:
@@ -213,9 +222,10 @@ def write_reports(path: Path, found: list[Report]) -> None:
 Made = tuple[str, str, str, list[int], dict, str]
 
 
-def collect(raw: object, notes: object, read: list[Report]) -> tuple[list[Made], dict[int, str]]:
+def collect(raw: object, notes: object, read: list[Report], fixed: set[int] = frozenset()) -> tuple[list[Made], dict[int, str]]:
     """What a triage returned: each fix (Made) citing the reports it read, up to MAX_PER_RUN, as a
-    card like a project proposal's (docs/ux decision R1); and a word on the reports it left out, by id."""
+    card like a project proposal's (docs/ux decision R1), with the fix it came back after if it's
+    one of those `fixed` lately (R7); and a word on the reports it left out, by id."""
     ids = {r.id for r in read}
     made = []
     for item in raw if isinstance(raw, list) else []:
@@ -232,6 +242,9 @@ def collect(raw: object, notes: object, read: list[Report]) -> tuple[list[Made],
         area = item.get("area") if item.get("area") in AREAS else "code"
         priority = item.get("priority") if item.get("priority") in PRIORITIES else "major"
         card = {"gain": gain, "changes": changes, "saw": saw, "tradeoff": "", "size": size, "plan": plan}
+        after = {r.came_back for r in read if r.id in cited and r.came_back} | ({item["after"]} & set(fixed) if isinstance(item.get("after"), int) else set())
+        if after:
+            card["after"] = min(after)
         made.append((title, text(card), area, cited, card, priority))
     said = {}
     for n in notes if isinstance(notes, list) else []:

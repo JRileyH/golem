@@ -775,7 +775,7 @@ class Scheduler:
             return Outcome("done", message or f"Proposed {len(made)}.", links)
         if job.start == TRIAGE:  # nor here
             read = triage.shown(self.store, job)
-            found, said = triage.collect(v.get("proposals"), v.get("notes"), read)
+            found, said = triage.collect(v.get("proposals"), v.get("notes"), read, {p.id for p in self.store.fixed_lately()})
             changed = triage.updates(v.get("updates"), read, {p.id for p in self.store.proposals(INTERNAL, ("open",))})
             made = self.store.add_triaged(job.id, triage.upto(job), found, said, changed)
             triage.trim(self.store)
@@ -799,7 +799,8 @@ class Scheduler:
         earlier = [p for p in self.store.proposals(INTERNAL, ("accepted", "rejected"), limit=proposals.PAST_SHOWN)]
         backlog = [triage.backlog_line(p, self.store.proposal_reports(p.id)) for p in triage.ranked(self.store) if p.job_id != job.id]
         lines = [triage.line(r) for r in triage.asked_first(read)]
-        return self.prompts.triage(lines, path, path.parent, triage.SOURCE, self.version(), earlier, triage.MAX_PER_RUN, backlog)
+        fixed = [triage.fixed_line(p, datetime.now(UTC)) for p in self.store.fixed_lately()]
+        return self.prompts.triage(lines, path, path.parent, triage.SOURCE, self.version(), earlier, triage.MAX_PER_RUN, backlog, fixed)
 
     def report_prompt(self, job: Job, project: Project) -> str:
         """A report job's prompt (stepreport.py): what golem knows of the step, written out in full

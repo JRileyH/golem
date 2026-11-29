@@ -101,6 +101,8 @@ def _proposal(p: Proposal, golems: bool = False) -> str:
     chips = priority + "".join(f"<span class=chip>{escape(x)}</span>" for x in (p.lens, c.get("size")) if x)
     if golems:
         chips += f"<span class='chip muted'>F{p.id}</span>"  # its name (triage.name), for its commit's trailer and the prompts
+        if isinstance(c.get("after"), int):
+            chips += f"<span class='badge trouble'>Came back after F{c['after']}</span>"  # a fix that didn't work (docs/ux R7)
     changes = "".join(f"<li>{_linked(x)}</li>" for x in c.get("changes") or [])
     facts = "".join(f"<p class=fact><b>{k}</b> {_linked(c[f])}</p>" for k, f in (("Seen", "saw"), ("Trade-off", "tradeoff")) if c.get(f))
     if (r := c.get("rerated")) and isinstance(r, dict):
