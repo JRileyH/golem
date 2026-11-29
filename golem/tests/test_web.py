@@ -1101,38 +1101,11 @@ def test_golems_fixes_are_cards_the_worst_first_with_their_reports_folded(golem,
     assert "<b class=count aria-label='5 fixes waiting'>5</b>" in page.get("/reports").text  # the nav counts what's shown
 
 
-def test_the_architect_clears_all_reports_and_triage_once_theyre_out_of_date(golem, page):
-    from golem import triage
-    from golem.store import INTERNAL
-
-    a = golem.store.add_report("instructions", "costly", "skills/deploy.md says port 80")
-    b = golem.store.file_incident("f1", "environment", "blocked", "merge failed: GraphQL")
-    job = triage.start(golem.store)
-    golem.scheduler.ensure_steps(job)
-    golem.store.add_note(job.id, "look at the merge step")
-    golem.store.start_run(job.id, "triage", "opus", "")
-    logs, scratch = golem.settings.job_logs(job.id), golem.settings.job_tmp(job.id)
-    for folder in (logs, scratch):
-        folder.mkdir(parents=True)
-        (folder / "x").write_text("x")
-    golem.store.put("triage", "on")
-    golem.store.add_proposals("trees", page.job.id, "polish", [("A project's own idea", "Change: polish it.")])
+def test_starting_reports_over_is_on_the_box_never_a_page(golem, page):
     sign_in(page)
-    assert "Clear all reports and triage" in page.get("/reports").text and "can&#x27;t be undone" in page.get("/reports").text
-
-    assert "triage%20is%20under%20way" in act(page, action="reports-clear", back="/reports")  # it'd cite reports that are gone
-    assert golem.store.report(a.id) is not None
-    golem.store.update_job(job.id, state="done")
-    golem.store.add_triaged(job.id, b.id, [("Back off on GitHub errors", "Change: retry later.", "code", [b.id])], {a.id: "stale"})
-    location = act(page, action="reports-clear", back="/reports")
-    assert unquote(location) == "/reports?msg=Cleared 2 report(s), 1 proposal(s) for golem and 1 triage job(s)."
-    assert golem.store.reports() == [] and golem.store.proposals(INTERNAL) == [] and golem.store.jobs_from("triage") == []
-    assert golem.store.steps(job.id) == [] and golem.store.runs(job.id) == [] and not logs.exists() and not scratch.exists()
-    assert [p.title for p in golem.store.proposals("trees")] == ["A project's own idea"]  # projects' proposals aren't golem's
-    assert golem.store.get("triage") == "on" and golem.store.job(page.job.id) is not None
-    html = page.get("/reports").text
-    assert "No reports here." in html and "Back off on GitHub errors" not in html and "Lately:" not in html
-    assert "nothing%20to%20clear" in act(page, action="reports-clear", back="/reports")
+    html = page.get("/reports").text  # ssh only: `just reset-reports` (resetreports.py)
+    assert "Clear all reports" not in html and "<code>just reset-reports</code>" in html
+    assert unquote(act(page, action="reports-clear", back="/reports")) == "/reports?msg=Unknown action."
 
 
 def test_golems_own_project_is_never_shown_or_changed(golem, page):

@@ -1027,8 +1027,6 @@ def create_app(
                     message = control.set_triage(value == "on")
                 case "triage-mode":
                     message = control.triage_mode(value)
-                case "reports-clear":
-                    message = await control.clear_reports()
                 case _:
                     message = "Unknown action."
         except ControlError as e:

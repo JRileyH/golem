@@ -299,6 +299,23 @@ repositories on GitHub (golem's token can't). Nothing brings them back on its
 own; adopting one brings it back, with its past jobs. If something can't be
 deleted it says so; running it again retries.
 
+### Starting reports and triage over
+
+After a big change to golem, most reports about it are out of date and its fixes to itself may
+be about things that are gone. To start them over:
+
+```sh
+cd ~/golem
+just reset-reports
+```
+
+It lists what will go and asks you to type `reset`. Then it deletes every report about golem,
+golem's fixes to itself (waiting, taken or decided) and what golem learned from your decisions
+on them, and golem's own jobs about them (triages, reports you asked for, digests) with their
+logs. Triage stays on or off as it was, with its mode; projects, their jobs and proposals aren't
+touched. golem keeps running; if one of those jobs is under way it says so and deletes nothing:
+wait for it, or stop it, and run it again. No page offers this: it's on the box only.
+
 ## Removing golem
 
 ```sh

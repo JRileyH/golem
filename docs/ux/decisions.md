@@ -411,6 +411,11 @@ makes them. Marked R1–R9.
 - **Call:** Yes.
 - **Built:** 2026-11-29: a line each with the rest folded; reports on a fix waiting are left out of the list, with a count.
 
+### R10. Starting reports and triage over is on the box only
+- **Now:** a danger button on Reports, **Clear all reports and triage**, behind an are-you-sure. It left the reports the Architect asked for and digests behind.
+- **Asked (the Architect):** a `just` command, reachable only over ssh, to reset reports and triage fully after big changes to golem, so what's left is only up to date.
+- **Built:** 2026-11-29: `just reset-reports` (`resetreports.py`) says what will go and asks for `reset`. It deletes every report, golem's fixes to itself and their brief, and golem's own jobs about them (triages, asked-for reports, digests) with their logs. The button is gone; Triage's "How it works" points at the command.
+
 ## Later
 
 Ideas the Architect raised that aren't part of this rebuild.

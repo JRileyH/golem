@@ -347,3 +347,44 @@ def test_a_triage_out_of_usage_waits_like_any_job(golem):
         assert golem.store.next_job(at=soon).id == job.id
 
     run(go())
+
+
+def test_reports_and_triage_start_over_from_the_box(golem):
+    from golem import digest, resetreports, stepreport
+    from golem.store import DIGEST
+
+    store = golem.store
+    assert resetreports.plan(store) == resetreports.NOTHING
+    made = reports(golem, 3)
+    store.put("triage", "on")
+    job = triage.start(store)
+    golem.scheduler.ensure_steps(job)
+    store.add_note(job.id, "look at the merge step")
+    store.start_run(job.id, "triage", "opus", "")
+    logs, scratch = golem.settings.job_logs(job.id), golem.settings.job_tmp(job.id)
+    for folder in (logs, scratch):
+        folder.mkdir(parents=True)
+        (folder / "x").write_text("x")
+    assert resetreports.busy(store).id == job.id  # it'd write about reports that are gone
+    store.update_job(job.id, state="done")
+    store.add_triaged(job.id, made[-1].id, [("Back off on GitHub errors", "Change: retry later.", "code", [made[1].id])], {made[0].id: "stale"})
+    store.put_digest(INTERNAL, "Takes small fixes.", "2026-11-28T00:00:00+00:00")
+    store.add_project("trees", "Trees", "")
+    looked = store.add_job("trees", "change", "Look at its polish for things to propose", "proposals", start="propose")
+    store.add_proposals("trees", looked.id, "polish", [("A project's own idea", "Change: polish it.")])
+    store.put_digest("trees", "Likes polish.", "2026-11-28T00:00:00+00:00")
+    asked = store.add_job(INTERNAL, "change", stepreport.REQUEST.format(1), "report", start="report")
+    ours = store.add_job(INTERNAL, "change", digest.REQUEST.format(INTERNAL, "2026-11-28"), "digest", start=DIGEST)
+    theirs = store.add_job(INTERNAL, "change", digest.REQUEST.format("trees", "2026-11-28"), "digest", start=DIGEST)
+    store.db.execute("UPDATE jobs SET state = 'done'")
+
+    text = resetreports.plan(store)
+    assert text.startswith("This deletes, for good:\n- 3 report(s) about golem, new or old\n- 1 fix(es) golem proposed to itself (1 waiting on you")
+    assert "- 3 of golem's own job(s) about them" in text and "Kept: triage (on) and its mode" in text
+    assert resetreports.reset(store, golem.settings) == (3, 1, 3)
+    assert store.reports() == [] and store.proposals(INTERNAL) == [] and store.digest(INTERNAL) is None
+    assert [store.job(j.id) for j in (job, asked, ours)] == [None, None, None] and store.job(theirs.id) is not None
+    assert store.steps(job.id) == [] and store.runs(job.id) == [] and not logs.exists() and not scratch.exists()
+    assert [p.title for p in store.proposals("trees")] == ["A project's own idea"] and store.digest("trees")[0] == "Likes polish."
+    assert store.get("triage") == "on" and resetreports.plan(store) == resetreports.NOTHING
+    assert resetreports.main(["--force"]) == 2  # only --yes, or nothing to say what it'd do

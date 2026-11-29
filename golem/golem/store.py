@@ -1499,22 +1499,22 @@ class Store:
         )
         return cur.rowcount
 
-    def clear_reports(self) -> tuple[int, int, list[int]]:
+    def clear_reports(self, jobs: list[int]) -> tuple[int, int]:
         """Forget the reports about golem and its triage of them, for when a big change to golem
-        left them out of date: every report, golem's proposals for itself (waiting or decided) and
-        its triage jobs with their steps, runs and notes. Golem's news and the triage setting stay.
-        Returns how many reports and proposals went, and the jobs' ids (their files go too)."""
-        jobs = "SELECT id FROM jobs WHERE start = ?"
+        left them out of date (resetreports.py): every report, golem's proposals for itself (waiting,
+        taken or decided), the brief of what the Architect decided on them (digest.py), and golem's
+        own `jobs` about them with their steps, runs and notes. Golem's news and the triage setting
+        stay. Returns how many reports and proposals went."""
+        marks = ", ".join("?" * len(jobs)) or "NULL"
         with self.db:
             self.db.execute("BEGIN")
-            ids = [r["id"] for r in self.db.execute(jobs, (TRIAGE,))]
             reports = self.db.execute("DELETE FROM reports").rowcount
             proposals = self.db.execute("DELETE FROM proposals WHERE slug = ?", (INTERNAL,)).rowcount
             self.db.execute("DELETE FROM digests WHERE slug = ?", (INTERNAL,))  # it condensed decisions that are gone
             for table in ("notes", "runs", "steps"):
-                self.db.execute(f"DELETE FROM {table} WHERE job_id IN ({jobs})", (TRIAGE,))
-            self.db.execute("DELETE FROM jobs WHERE start = ?", (TRIAGE,))
-        return reports, proposals, ids
+                self.db.execute(f"DELETE FROM {table} WHERE job_id IN ({marks})", jobs)
+            self.db.execute(f"DELETE FROM jobs WHERE id IN ({marks}) AND slug = ?", (*jobs, INTERNAL))
+        return reports, proposals
 
     def new_reports(self, limit: int = 100) -> list[Report]:
         """Reports triage hasn't read yet, oldest first."""

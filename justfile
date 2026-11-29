@@ -73,6 +73,20 @@ compare a b:
 nuke:
     bin/nuke.sh
 
+# Delete every report about golem, its fixes to itself and its triage, to start afresh after big changes to golem (says what will go, asks first)
+reset-reports:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    reset() { docker compose run --rm --no-deps golem python -m golem.resetreports "$@"; }
+    status=0
+    reset || status=$?
+    if (( status == 3 )); then exit 0; elif (( status != 0 )); then exit "$status"; fi
+    echo
+    answer=
+    read -r -p "Type reset to delete all of that for good: " answer || true
+    if [[ $answer != reset ]]; then echo "Nothing deleted."; exit 1; fi
+    reset --yes
+
 # Build and start the stack
 up:
     docker compose up -d --build

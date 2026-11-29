@@ -2,9 +2,9 @@
 (reports.py), from both sources: their own reports and golem's incidents. The Architect reads it to see
 how many there are and whether they say anything, turns golem's triage of them on or off, and
 takes or turns down the fixes to golem it proposes (triage.py): taking one opens its prompt
-(/reports/proposals/<id>), to paste into a Claude Code session in golem's repo. Once a big
-change to golem has made most of them out of date, the Architect clears them all, triage too, after an
-are-you-sure. Signed in only: they quote runs and errors.
+(/reports/proposals/<id>), to paste into a Claude Code session in golem's repo. Starting it all
+over, after a big change to golem, is `just reset-reports` on the box (resetreports.py), never a
+page. Signed in only: they quote runs and errors.
 """
 
 from __future__ import annotations
@@ -65,24 +65,15 @@ def page(rows: list[Report], state: str, source: str, now: datetime, t: Triage, 
     )
 
 
-CLEAR = (
-    "Clear every report about golem and all its triage? This deletes every report, new or old, golem's "
-    "proposals for itself (waiting or decided, so triage forgets why you turned any down) and its triage "
-    "jobs. It can't be undone."
-)
-
-
 def triage_card(t: Triage, now: datetime) -> str:
-    """Triage's settings, as setting rows (docs/ux decision U42): on or off, the mode it runs in,
-    and clearing it all; then its latest jobs."""
+    """Triage's settings, as setting rows (docs/ux decision U42): on or off, and the mode it runs
+    in; then its latest jobs. Starting over is `just reset-reports` on the box (resetreports.py)."""
     toggle = action_form("triage", "On" if t.on else "Off", value="off" if t.on else "on", back="/reports")
     names = dict(t.modes)
     rows = setting_row("Triage", toggle, "golem's own look at the new reports: what in golem causes them, and what to change.")
     if names:
         rows += setting_row("Mode", select_form("triage-mode", t.mode if t.mode in names else "", tuple(names), "golem's default mode", names,
                                                 action="triage-mode", back="/reports"))  # fmt: skip
-    rows += setting_row("Clear", action_form("reports-clear", "Clear all reports and triage", back="/reports", confirm=CLEAR, danger=True),
-                        "Once they're out of date.")  # fmt: skip
     how = (
         f"<p>When golem has nothing else to do, at most every {_hours(triage.MIN_GAP)} hours, once {triage.BATCH} reports are "
         f"new, the oldest has waited {_hours(triage.WAIT)} hours or one you asked for has waited "
@@ -90,6 +81,8 @@ def triage_card(t: Triage, now: datetime) -> str:
         f"It reads yours first. Its fixes join a backlog, the worst first; you see the top {triage.SHOWN_FIXES}, and the "
         f"rest come up as you decide. It adds new reports to a fix already waiting rather than proposing it again, and "
         f"re-rates it when the evidence says so. Past {triage.BACKLOG} waiting, the lowest are set aside.</p>"
+        "<p>After a big change to golem, start reports and triage over from the box: <code>just reset-reports</code> "
+        "(over ssh) says what it would delete and asks first.</p>"
     )
     jobs = "".join(
         (f"<li><a href='/steps/{step}'>job #{j.id}</a>" if step else f"<li>job #{j.id}")

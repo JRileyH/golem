@@ -244,10 +244,13 @@ phone.
   loop guard, runs out of turns). On the sheet of a step that was stopped or
   failed (one that hung, say), **Create a report** has a small agent write one
   from the step's logs, with what you saw; triage reads yours first, and
-  sooner. **Reports** (from Settings, signed in) lists them. Turn **Triage** on there and golem, when it's idle, reads them with its
+  sooner. **Reports** (in the main nav, signed in) lists them. Turn **Triage** on there and golem, when it's idle, reads them with its
   own source and the jobs' logs and proposes fixes to itself, on Now and
   Reports: take one for a prompt to paste into a Claude Code session in golem's
-  repo, or turn it down saying why. Golem never changes itself.
+  repo (its commit's `Golem-Fix: F12` trailer closes it), turn it down, or
+  dismiss it. Golem never changes itself. After a big change to golem, start
+  reports and triage over with `just reset-reports` on the box ("Starting
+  over" in `docs/runbook.md`).
 
 ## Local mode
 

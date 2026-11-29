@@ -25,7 +25,7 @@ stacks of cards, with one control or a few per card.
 | **Action button** | A verb: `Pause project`, `Resume all`, `Check now`, `Sign out` | everywhere |
 | **Select row** | `Label [value ▾]`; it submits when changed | Project settings, golem Settings, Reports, Request box |
 | **Checkbox row** | ☑ name + focus line; it submits when changed | Project settings → Proposals |
-| **Danger button** | Red text; most ask "are you sure?" | Stop job, Delete for good, Clear all reports |
+| **Danger button** | Red text; most ask "are you sure?" | Stop job, Delete for good |
 
 Code: `pages.action_form`, `pages.select_form`, `conversation._hidden`, `section.card`.
 
@@ -249,7 +249,7 @@ Every `/act` post. Each control names its `action`, and each action is handled i
 | `staged-promote`, `staged-drop` | Staged Ask card; Staged tab; Widget: Staged tab |
 | `rename`, `project-slug`, `project-delete` | Project settings: Name and address, Delete |
 | `upgrade`, `check-version`, `auto-upgrade` | golem Settings: golem (version) |
-| `triage`, `triage-mode`, `reports-clear` | Reports: Triage |
+| `triage`, `triage-mode` | Reports: Triage |
 
 ## Built in the rebuild (2026-11-29)
 
