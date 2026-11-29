@@ -15,12 +15,19 @@ it down, saying why.
 
 # The new reports
 
-$count report(s), those the Architect asked for first, then the rest, each oldest first:
+$count report(s), those the Architect asked for first, then those that came back after a
+fix, then the rest, each oldest first:
 each one's id, who filed it (a worker, golem's own incident, or the Architect asked), its
 kind and impact, how many times it's happened, where (project, step, job), and its
 summary. Their whole detail is in `$reports_file` (JSON).
 
 $reports
+
+A report that says "Back:" has happened again and again since an earlier triage passed on
+it or the Architect turned down its fix; it says which and why. Look at it afresh: the first
+look may have been wrong, or the fix worded so it didn't land. If you propose it again, lead
+with the new evidence: how often it's happened since and in which jobs, with the lines of
+reports that show it.
 
 # What you can read
 

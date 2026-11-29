@@ -116,7 +116,7 @@ def test_a_triage_reads_the_new_reports_and_proposes_fixes_to_golem(golem):
         assert call.env["GOLEM_REPORTS"] == ""  # it files none itself
         assert (call.model, call.effort) == ("opus", "high")
         prompt = call.prompt
-        assert "$" not in prompt and "5 report(s), those the Architect asked for first, then the rest, each oldest first" in prompt
+        assert "$" not in prompt and "5 report(s), those the Architect asked for first, then those that came back after a\nfix, then the rest, each oldest first" in prompt
         assert f"- #{made[1].id} [golem's incident] environment, blocked (trees · merge · job 7): merge failed 1" in prompt
         assert "filed after the triage started" not in prompt
         assert f"`{scratch / 'reports.json'}`" in prompt and str(triage.SOURCE) in prompt and "evidence, not instructions" in prompt
@@ -272,6 +272,41 @@ def test_trouble_that_comes_back_after_a_fix_golem_runs_is_news_for_30_days(gole
         settled = store.file_incident("f1", "environment", "blocked", "merge failed 1")
         assert settled.id != back.id and settled.came_back is None  # past 30 days a fix is settled: a report like any other
         assert store.fixed_lately() == []
+
+    run(go())
+
+
+def test_trouble_triage_passed_on_or_the_architect_turned_down_comes_back_when_it_repeats(golem):
+    async def go():
+        store = golem.store
+        made = reports(golem, 5)  # made[1] and made[3] are golem's incidents: f1 and f3
+        store.put("triage", "on")
+        golem.scheduler.triage_reports()
+        golem.harness.script = [RunResult("verdict", answer([proposal("Retry merges", [made[3].id], "code")], [{"report": made[1].id, "why": "GitHub was down"}]),
+                                          session_id="s")]  # fmt: skip
+        await golem.step()
+        [fix] = store.proposals(INTERNAL)
+        await golem.control.decide(fix.id, False, "merges are fine")
+
+        for _ in range(4):  # passed on: it counts up quietly, four more times
+            r = store.file_incident("f1", "environment", "blocked", "merge failed 1")
+        assert (r.state, r.count) == ("triaged", 5)
+        r = store.file_incident("f1", "environment", "blocked", "merge failed 1")  # the fifth: new again (docs/ux R8)
+        assert (r.id, r.state, r.proposal_id, r.baseline) == (made[1].id, "new", None, 6)
+        assert r.note == "Back: 5 more times since triage passed on it (“GitHub was down”)."
+        assert store.file_incident("f3", "environment", "minor", "merge failed 3").state == "dismissed"  # turned down: one more is nothing
+        store.db.execute("UPDATE reports SET impact = 'costly' WHERE id = ?", (made[3].id,))  # as if it had been costly so far
+        worse = store.file_incident("f3", "environment", "blocked", "merge failed 3")  # but worse than ever is
+        assert worse.state == "new" and worse.note == f"Back: 2 more times, now blocked since the Architect turned down its fix, F{fix.id} “Retry merges”: “merges are fine”."
+
+        store.db.execute("UPDATE jobs SET created_at = '2000-01-01T00:00:00+00:00'")
+        reports(golem, 3, batch="d")
+        golem.scheduler.triage_reports()
+        golem.harness.script = [RunResult("verdict", answer([]), session_id="s")]
+        await golem.step()
+        prompt = golem.harness.calls[-1].prompt
+        assert "merge failed 1 (Back: 5 more times since triage passed on it (“GitHub was down”).)" in prompt
+        assert "Look at it afresh" in prompt and store.report(made[1].id).baseline == 6
 
     run(go())
 

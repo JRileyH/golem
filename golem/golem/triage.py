@@ -202,7 +202,8 @@ def line(r: Report) -> str:
     times = f", {r.count} times" if r.count > 1 else ""
     where = " · ".join(x for x in (r.slug, r.label, f"job {r.job_id}" if r.job_id else "") if x)
     back = f" [came back after F{r.came_back}]" if r.came_back else ""
-    return f"- #{r.id} [{who}]{back} {r.kind}, {r.impact}{times}{f' ({where})' if where else ''}: {r.summary}"
+    before = f" ({r.note})" if r.note.startswith("Back: ") else ""  # passed on or turned down before, and back (docs/ux R8)
+    return f"- #{r.id} [{who}]{back} {r.kind}, {r.impact}{times}{f' ({where})' if where else ''}: {r.summary}{before}"
 
 
 def fixed_line(p: Proposal, now: datetime) -> str:

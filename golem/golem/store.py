@@ -12,7 +12,7 @@ from dataclasses import asdict, dataclass, field, fields
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from .reports import WATCH_DAYS, worst
+from .reports import BACK_AFTER, WATCH_DAYS, worst
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS kv (
@@ -244,7 +244,8 @@ CREATE TABLE IF NOT EXISTS reports (
     proposal_id INTEGER,               -- the proposal for golem that cites it
     triage_job INTEGER,                -- the triage job that read it
     note TEXT NOT NULL DEFAULT '',     -- triage's word on it, for one it didn't make a proposal of
-    came_back INTEGER                  -- the fix to golem it came back after, within reports.WATCH_DAYS of golem running it
+    came_back INTEGER,                 -- the fix to golem it came back after, within reports.WATCH_DAYS of golem running it
+    baseline INTEGER NOT NULL DEFAULT 0 -- its count when it was last triaged or decided: to tell it's back (reports.BACK_AFTER)
 );
 CREATE INDEX IF NOT EXISTS reports_by_state ON reports (state, id);
 CREATE INDEX IF NOT EXISTS reports_by_fingerprint ON reports (fingerprint);
@@ -305,7 +306,7 @@ MIGRATIONS = {
         "item": "TEXT NOT NULL DEFAULT '{}'",  # unused (checklist mode, gone): kept with the jobs that had them
     },
     "messages": {"job_id": "INTEGER", "step_id": "INTEGER"},
-    "reports": {"came_back": "INTEGER"},
+    "reports": {"came_back": "INTEGER", "baseline": "INTEGER NOT NULL DEFAULT 0"},
     "notes": {"step_id": "INTEGER", "node_id": "TEXT NOT NULL DEFAULT ''"},  # a note for one step (or block) rather than the next
 }
 # Columns golem no longer uses, dropped from older databases on open.
@@ -440,6 +441,7 @@ class Report:
     triage_job: int | None
     note: str
     came_back: int | None = None  # the fix to golem it came back after (reports.WATCH_DAYS)
+    baseline: int = 0  # its count when it was last triaged or decided (reports.BACK_AFTER)
 
 
 # Where a report came from: what golem knows about a run or step, filled in by golem, never the worker.
@@ -615,6 +617,10 @@ class Store:
         for table, columns in DROPPED.items():
             for column in self._columns(table) & set(columns):
                 self.db.execute(f"ALTER TABLE {table} DROP COLUMN {column}")
+        if self.get("report_baselines") is None:
+            # Reports read before baselines (docs/ux R8) start from their count, so none comes back at once.
+            self.db.execute("UPDATE reports SET baseline = count WHERE state != 'new'")
+            self.put("report_baselines", "1")
         if self.get("job_starts") is None:
             # Jobs said what they were only by their kind and playbook.
             self.db.execute(
@@ -1311,7 +1317,9 @@ class Store:
                 "UPDATE reports SET note = ? WHERE id = ? AND id <= ? AND state = 'new' AND proposal_id IS NULL",
                 [(why, i, upto) for i, why in notes.items()],
             )
-            self.db.execute("UPDATE reports SET state = 'triaged', triage_job = ? WHERE state = 'new' AND id <= ?", (job_id, upto))
+            self.db.execute(
+                "UPDATE reports SET state = 'triaged', triage_job = ?, baseline = count WHERE state = 'new' AND id <= ?", (job_id, upto)
+            )
         return self.job_proposals(job_id)
 
     # --- reports about golem itself (reports.py) ---------------------------------
@@ -1352,10 +1360,30 @@ class Store:
                 latest = {k: place.get(k) for k in REPORT_PLACE if k in place}
                 fields = {"count": row["count"] + 1, "last_seen": now(), "impact": worst(row["impact"], impact),
                           "summary": summary, "detail": detail, **latest}  # fmt: skip
+                fields |= self._back(row, fields["count"], fields["impact"])
                 self.db.execute(
                     f"UPDATE reports SET {', '.join(f'{k} = ?' for k in fields)} WHERE id = ?", (*fields.values(), found)
                 )
         return self.report(found)
+
+    def _back(self, row: sqlite3.Row, count: int, impact: str) -> dict:
+        """An incident triage passed on, or whose fix the Architect turned down, new again once it's
+        happened BACK_AFTER more times since, or got worse, with what was said of it before, for
+        triage to look again with the new evidence (docs/ux R8). {} if it isn't back."""
+        passed = row["state"] == "triaged" and row["proposal_id"] is None
+        if not (passed or row["state"] == "dismissed"):
+            return {}
+        more, worse = count - row["baseline"], impact != row["impact"]
+        if more < BACK_AFTER and not worse:
+            return {}
+        since = f"{more} more time{'s' if more != 1 else ''}" + (f", now {impact}" if worse else "")
+        fix = self.db.execute("SELECT * FROM proposals WHERE id = ?", (row["proposal_id"],)).fetchone() if row["proposal_id"] else None
+        if fix is not None and fix["state"] == "rejected":
+            why = f": “{fix['reason']}”" if fix["reason"] else ""
+            note = f"Back: {since} since the Architect turned down its fix, F{fix['id']} “{fix['title']}”{why}."
+        else:
+            note = f"Back: {since} since triage passed on it" + (f" (“{row['note']}”)." if row["note"] else ".")
+        return {"state": "new", "proposal_id": None, "triage_job": None, "note": note, "baseline": count}
 
     def report(self, report_id: int) -> Report | None:
         row = self.db.execute("SELECT * FROM reports WHERE id = ?", (report_id,)).fetchone()
@@ -1381,7 +1409,7 @@ class Store:
     def decide_reports(self, proposal_id: int, state: str) -> None:
         """The reports a proposal for golem cites, accepted with it or dismissed."""
         assert state in ("accepted", "dismissed"), state
-        self.db.execute("UPDATE reports SET state = ? WHERE proposal_id = ?", (state, proposal_id))
+        self.db.execute("UPDATE reports SET state = ?, baseline = count WHERE proposal_id = ?", (state, proposal_id))
 
     def fixed_lately(self) -> list[Proposal]:
         """golem's fixes to itself it's run for no more than reports.WATCH_DAYS, the latest first: those
@@ -1424,7 +1452,7 @@ class Store:
         its reports triaged with `note` and no fix, so they come back only if the trouble repeats."""
         with self.db:
             self.db.execute("BEGIN")
-            self.db.execute("UPDATE reports SET proposal_id = NULL, note = ? WHERE proposal_id = ?", (note, proposal_id))
+            self.db.execute("UPDATE reports SET proposal_id = NULL, note = ?, baseline = count WHERE proposal_id = ?", (note, proposal_id))
             self.db.execute(
                 "UPDATE proposals SET state = 'dismissed', reason = 'Set aside: the backlog was full', decided_at = ? WHERE id = ?",
                 (now(), proposal_id),

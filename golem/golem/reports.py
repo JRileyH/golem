@@ -42,6 +42,7 @@ WHO = {"agent": "a worker", "golem": "golem's incident", "architect": "the Archi
 BY = {"agent": "Worker", "golem": "Incident", "architect": "Your report"}  # who, to start its line for the Architect (`headline`)
 STATES = ("new", "triaged", "accepted", "dismissed")
 WATCH_DAYS = 30  # how long after golem runs a fix the same incident again is "came back after" it; then it's settled
+BACK_AFTER = 5  # more times an incident triage passed on (or whose fix was turned down) happens before it's new again
 MAX_PER_RUN = 2  # a worker's reports kept from one run: more is a sign it's reporting the wrong things
 SUMMARY_CHARS = 200
 DETAIL_CHARS = 4000  # of a worker's detail
