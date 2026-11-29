@@ -1,0 +1,64 @@
+# Findings (2026-11-28)
+
+The audit of the app as it is. Each finding is backed by code (file:line) or a screenshot of the
+local demo. The decision pass (`decisions.md`) turns these into proposals.
+
+## Buried: important things with no nav entry
+
+| Thing | Only way in today |
+| --- | --- |
+| **Insights** | golem Settings → links card (home.py:45) |
+| **Reports** (and golem's fixes to itself) | golem Settings → links card; Now only while fixes wait |
+| **Trials** (the list) | a footnote at the end of golem Settings → Modes, "Trials ›" (home.py:82) |
+| **A project's trials** | nowhere: arms are Job rows; the list has no project filter |
+| **A project's staged changes** | only the Widget's Staged tab, on the live site |
+| **The Fix page** | right after a 👍, or Reports → What you decided |
+
+## Duplicated
+
+| Thing | Places |
+| --- | --- |
+| Job controls (Run next, Run last, Stop job) | Job pane head (projectpage.py:176); Project settings → This job (conversation.py, pages.job_controls); Sheet → Run <project> next |
+| Job lists | Jobs pane; All jobs; Project settings → Jobs (n), whose count is taken from the latest 500 jobs across projects (web.py:242) |
+| "Widget: on/off" | golem Settings (a cookie on this device, home.py:53) vs Project settings (whether lint requires it, conversation.py:191): same label, different meaning |
+| Proposal cards | project proposals (Build it / Not this / Dismiss) vs golem's fixes (Take it / Not this): two components for one idea |
+| Workflow and mode words | Now writes the mode's raw key, "claude-power" (now.py:63); Job rows write its name and hide the default (projectpage.py:145) |
+| Badges | `pages.badge` vs `jobhistory.badge` |
+
+## Mixed-up pages
+
+- **golem Settings** mixes this device (Signed in, Notifications, golem on your apps), golem's running (All work, Parallel workers, version), defaults (Modes, Tags), and links to four pages that aren't settings.
+- **Project settings** is ten cards. Two of them aren't settings (This job, Jobs (n)). Proposals is half settings and half a record of decisions. Pause sits inside "How golem works on it".
+- **Now**'s empty state comes after Recently done.
+
+## Dead ends and redirects
+
+- The **Public gallery** has no way back into golem, and its two links are marked ↗ but open in the same tab (home.py:47, now.py:159).
+- `/jobs/<id>` is a redirect still linked from the Widget (widget.py:101, 166) and Project settings → Proposals (conversation.py:95).
+- The Banner says "(Settings)" without linking there (pages.py:139).
+- The Sidebar lights up two items on New project (Projects and + New project).
+
+## Bugs
+
+| Bug | Status | Where |
+| --- | --- | --- |
+| **The live refresh wipes typed text.** A page without regions (Now, New project, golem Settings, Reports, Insights, Projects) replaces all of Main when anything changes, unless a field has focus *at that moment*. Type into New project → What it's for, tap the page title, and change anything from another device: the text is gone | **Confirmed** in the local demo (Playwright, 2026-11-28) | pages.py `refresh` (`!typing(main)`) |
+| Script hooks bound once at load stop working after that refresh: Notifications buttons and status, New project's address fill, Cmd+Enter and auto-grow on reply boxes | From reading the code, not tested | pages.py SCRIPT, pwa.CLIENT |
+| **Every Sheet control lands on Now.** Skip, Undo skip, model/effort, Add context, Run next and Create a report post `back=/#/steps/N`, which is Now, even from a Project page | From the code | pages.py:474 |
+| A Pick in the Sheet returns to the Project page's Jobs pane, not the job, so on a phone the job is gone | From the code | pages.py:455 |
+| The Ship select shows where it's ignored: questions, trials, projects that can't stage | From the code | projectpage.ask_form; bot.py:191 |
+| "Looks good, carry on" doesn't check whether the check-in can be skipped | From the code | pages.py:339 |
+
+## Wording left from older designs
+
+- ", from the status page" ends notices in job Activity ("Skipped review, from the status page."; control.py:42, 124, 139, 185, 282; engine.py:366). "Status page" is the web app's old name.
+- "Sign in from the status page." (the cross-site sign-in refusal, web.py).
+- golem's own 👍/👎 on its fixes is written to golem's news on Now (control.py, `chat.heard(STATUS…)`).
+- The Widget's explanations, on golem Settings and Project settings, mention only trials, not Ask and Staged.
+- Internal names that no longer match: `main id=lanes`, `?part=lanes`, `conversation.py` (it now holds Project settings).
+
+## Removed already (Phase 0, 2026-11-28)
+
+- **History**: a project's old conversation, every job's Activity again. The notes that belong to no job (pause/resume, 👍/👎, proposal kinds) aren't written any more (4238d28).
+- **Set up previews**: a one-time fix for apps made before staged changes (74d68f5).
+- **Chat leftovers**: `/inbox`, `/say`, the composer slot and its scroll-to-latest button, five unused functions, unused icons and CSS (77c7637).

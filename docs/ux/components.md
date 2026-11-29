@@ -1,0 +1,240 @@
+# Components
+
+These are the pieces pages are built from. Each one has a name, a wireframe, where it's used and
+the code that draws it. Frame parts (Top bar, Tab bar, Sidebar, Banner, Toast) are in
+[README.md](README.md#the-frame).
+
+## Card and setting rows
+
+A **Card** is a box with an h2 and usually a grey explanation (`p.sub`). Settings pages are
+stacks of cards, with one control or a few per card.
+
+```
+┌─ Card ─────────────────────────────────────┐
+│ Heading                                    │
+│ What it is and why, in a sentence or four. │
+│ [Widget: on]                               │  ← On/off button
+│ At once [ 1 ▾]                             │  ← Select row (submits on change)
+│ ☑ Features  what it looks for              │  ← Checkbox row (submits on change)
+└────────────────────────────────────────────┘
+```
+
+| Control | Looks like | Where |
+| --- | --- | --- |
+| **On/off button** | A button whose label is its state: `Widget: on`, `YOLO: off`, `Triage: on`, `Upgrade automatically: off`. Pressing it flips the state | Project settings, golem Settings, Reports |
+| **Action button** | A verb: `Pause project`, `Resume all`, `Check now`, `Sign out` | everywhere |
+| **Select row** | `Label [value ▾]`; it submits when changed | Project settings, golem Settings, Reports, Request box |
+| **Checkbox row** | ☑ name + focus line; it submits when changed | Project settings → Proposals |
+| **Danger button** | Red text; most ask "are you sure?" | Stop job, Delete for good, Clear all reports |
+
+Code: `pages.action_form`, `pages.select_form`, `conversation._hidden`, `section.card`.
+
+## Ask card
+
+The Ask card means golem is waiting on the Architect. It shows inside a Job card on Now and in
+the Job pane's head card. Today it has five variants, picked by the waiting step's kind.
+Code: `pages.ask_card`.
+
+```
+Check-in (step "checkin")              Choose (step "choose": options or design)
+┌────────────────────────────────┐     ┌──────────────────────────────────────┐
+│ The quiz works: ten trees…     │     │ Three styles for the map pins.       │
+│ [Try it ↗] [Looks good, carry on]    │ ┌──────────┐ ┌──────────┐ ┌────────┐ │
+│ Or say what to change.         │     │ │ picture  │ │ picture  │ │ …      │ │
+│ [Looks good, or what to…][Send]│     │ │ A  Title │ │ B  Title │ │        │ │
+└────────────────────────────────┘     │ │ words    │ │ words    │ │        │ │
+                                       │ │ [Pick A] │ │ [Pick B] │ │        │ │
+Staged change (step "promote")         │ └──────────┘ └──────────┘ └────────┘ │
+┌────────────────────────────────┐     │ [Let it pick]  (or [Go with your pick])
+│ Staged: only you see it…       │     │ Or pick with what you'd change…      │
+│ [See it ↗] [Promote to live]   │     │ [B, but bigger… or: other opt][Send] │
+│ [Drop it]                      │     └──────────────────────────────────────┘
+│ (no reply box)                 │      Design rounds add: Open the doc ↗,
+└────────────────────────────────┘      "My pick:", "Also to decide:"
+
+Trial arm (step "pick")                Question / hint (anything else)
+┌────────────────────────────────┐     ┌──────────────────────────────────────┐
+│ Trial 3, arm A is done: compare│     │ Which photos: real or drawn?         │
+│ it with the other arm…         │     │ (the error, muted, if any)           │
+│ [Compare them]  → Trial page   │     │ [Your answer or a hint…]      [Send] │
+│ (no reply box)                 │     └──────────────────────────────────────┘
+└────────────────────────────────┘
+```
+
+| Button | Action | Notes |
+| --- | --- | --- |
+| Looks good, carry on / Let it pick / Go with your pick | `skip` | doesn't check whether the step can be skipped (findings) |
+| Send (reply box) | `note` | Toast "Sent. Picking the job back up." |
+| Pick A | `note` value=A | same as replying "A" |
+| Promote to live / Drop it | `staged-promote` / `staged-drop` | the Widget's Staged tab has the same two |
+| Compare them | link to `/trials/<id>` | the pick happens on the Trial page or in the Widget |
+
+## Job card (Now)
+
+```
+┌──────────────────────────────────────────────┐
+│ ▬ Tree Cards  Tree Flashcard Game [Needs you]│  project → Project page · title → the job
+│ Web app, claude-power · job #1 · Waiting for │  workflow, mode · job # · where it is
+│ you to try it.                               │
+│ ✓set up ─ ✓spec ─ ✓Ship ─ ?your check-in ─ … │  Route strip (+N more → the job)
+│ ┌ Ask card ────────────────────────────────┐ │  only under "Needs you"
+│ └──────────────────────────────────────────┘ │
+│ ▸ latest worker note                         │  only under "Running"
+└──────────────────────────────────────────────┘
+```
+
+Code: `now._card`. **Compact row** (`now._row`) is the one-line version on Now's "Up next" and
+"Recently done": project, title, workflow, where it is or when it ended, then small Chips.
+
+## Job row (Jobs pane)
+
+```
+┌───────────────────────────────────────┐
+│ Tree Flashcard Game        [Needs you]│  title → the job · Badge
+│ Web app · #1 · Waiting for you to try │  workflow[, mode][ · trial N, arm A ↗] · #id · headline
+│ ✓set up ─ ✓spec ─ ?check-in ─ … +6 more│ Route strip (small, 3 ahead)
+└───────────────────────────────────────┘
+```
+
+Code: `projectpage.jobs_part`. The **All jobs** row (`jobhistory.results`) is plainer: title,
+Badge, "workflow · #id · date", and an excerpt when the search matched the request.
+
+## Project card (Projects)
+
+```
+┌────────────────────────────────────────┐
+│ [screenshot, if it has one]            │
+│ ▬ Tree Cards                [Needs you]│
+│ A flashcard game for northeastern US…  │  summary
+│ [Game] tree-cards.<domain> ↗           │  tag · site
+│ Tree Flashcard Game Web app, claude-power · Waiting… │  latest job
+│ ✓set up ─ ✓spec ─ … ?your check-in     │
+└────────────────────────────────────────┘
+```
+
+Code: `now.projects`.
+
+## Route strip and Chip
+
+```
+✓ set up ─ ✓ spec ─ ✓ Ship ─ ▶ mvp ─ Ship ─ your check-in ─ design ─ +7 more
+```
+
+Each Chip is a block: ✓ done, ▶ now, ? waiting on you, ✗ failed, ■ stopped, ↷/– skipped,
+• next. A loop shows ×N. A container block (Ship) fills in as its inner steps go. Tapping a
+Chip opens the **Sheet** (`data-sheet`); "+N more" goes to the job. Code: `pages.route_strip`,
+`route.py`.
+
+## Steps list (Job pane)
+
+```
+┌─ Steps ──────────────────────────────────────────┐
+│ ✓ spec  4m                                       │  mark · label · ×N · optional · time
+│   MVP: pick the tree from four photos.           │  summary (or the error's first line)
+│   tests 3m (2 runs) · waiting 1m · work 2m       │  Glance lines (agent steps)
+│   ⚠ ran out of turns                             │
+│ ✓ Ship  24m                                      │
+│   [✓lint][✓push][✓PR][✓CI][✓merge][✓deploy]      │  a container's inner steps
+│ ? your check-in  your turn               [Skip]  │
+│   design  optional                       [Skip]  │
+└──────────────────────────────────────────────────┘
+```
+
+Code: `pages.route_list`, `pages.glance_html`, `glance.py`.
+
+## Sheet
+
+A dialog over the page (a bottom sheet on a phone) showing one step. It opens from any Chip or
+Steps list row, and its address is `#/steps/N` on the current page. The same content is the
+**Step page** at `/steps/<id>`. Drawn in full in [pages/step-sheet.md](pages/step-sheet.md).
+Code: `pages.sheet`, `pages.sheet_controls`.
+
+## Request box (Jobs pane)
+
+```
+┌─ Ask for… ─────────────────────────────────────┐
+│ [A change, or a question about it…           ] │
+│ Workflow [Auto ▾]   Mode [Auto ▾]              │
+│ Compare with [Nothing ▾]                       │  → a trial when set
+│ Ship [Staged ▾]                        [Ask]   │  → Staged / YOLO: straight to live
+└────────────────────────────────────────────────┘
+```
+
+Posts to `/p/<slug>/ask`. Signed in only. Code: `projectpage.ask_form`.
+
+## Proposal card
+
+```
+┌─ golem proposes ─────────────────────────────────┐
+│ A thumbs up builds it. Saying why… steers…       │
+│ ┌──────────────────────────────────────────────┐ │
+│ │ Remember each recipe's units                 │ │  title
+│ │ [features] [small]                           │ │  lens, size
+│ │ what it gets you · changes · Seen · Trade-off│ │
+│ │ ▸ How it'd be built                          │ │
+│ │ [Why? (optional)                           ] │ │
+│ │ [👍 Build it] [👎 Not this] [Dismiss]        │ │  → proposal accept|reject|dismiss
+│ └──────────────────────────────────────────────┘ │
+└──────────────────────────────────────────────────┘
+```
+
+On the Jobs pane (folded: "golem proposes N") and on Now (folded per project). golem's
+proposals for itself use a variant on Reports and Now: 👍 Take it / 👎 Not this, with "Why?"
+needed to turn one down. Code: `conversation.proposals_card`, `reportspage.proposals_card`.
+
+## Badge
+
+| Words | Meaning |
+| --- | --- |
+| Working, Retrying | under way |
+| Needs you | waiting on the Architect |
+| Queued, Paused | not running yet |
+| Live, Done | finished well (Live = shipped) |
+| Dropped, Not picked | a staged change dropped; a trial arm passed over |
+| Stopped, Failed, Idle | finished otherwise |
+
+Code: `pages.badge`, and `jobhistory.badge` for All jobs (they differ).
+
+## Working box (Job pane)
+
+While a job runs: the worker's latest sentence, up to 4 `▸` progress notes, and a fold
+"Live" with the live tail. On a retry: "Trying again: …". Code: `pages.working`, `live.py`.
+
+## Activity
+
+A job's messages, oldest first, golem's on the left and the Architect's on the right, with day
+separators. Messages that wanted attention have a coloured border. Code:
+`conversation.thread`.
+
+## Facts list
+
+`Label value` pairs (Sheet: Starts, Usually takes, Took, Runs on, Usage; Trial page: Where,
+Ready in, Cost, Tokens, PR, CI, Preview). Code: `pages.sheet`, `trialspage._arm`.
+
+## Actions
+
+Every `/act` post. Each control names its `action`, and each action is handled in `web.act` /
+`control.py`.
+
+| Action | Posted by |
+| --- | --- |
+| `skip`, `restore` | Ask card (Looks good / Let it pick / Go with your pick); Steps list and Sheet: Skip, Undo skip |
+| `note` | Ask card reply and Pick X; Job pane: Add a note; Sheet: Context for this step only |
+| `move` | Job pane: Run next / Run last; Project settings: This job; Sheet: Run <project> next |
+| `kill` | Job pane: Stop job; Project settings: This job → Stop job |
+| `pause`, `resume` | Project settings: Pause project / Resume project |
+| `pause-all`, `resume-all` | golem Settings: All work |
+| `workers` | golem Settings: Parallel workers |
+| `widget` | golem Settings: golem on your apps (a cookie on this device) |
+| `setting` | Project settings: default mode, changes at once, YOLO, widget, tag, proposals (how often, at most, mode) |
+| `proposal-kind` | Project settings: Proposals checkboxes |
+| `proposal` | Proposal cards (Jobs pane, Now, Reports) |
+| `step-setting` | Sheet: This step only: model, effort |
+| `report-step` | Sheet: Create a report |
+| `default-mode` | golem Settings: Modes → Requests run in |
+| `tag-add`, `tag-rename`, `tag-color`, `tag-delete` | golem Settings: Tags |
+| `trial-pick` | Trial page: Pick one; Widget: Trials tab |
+| `staged-promote`, `staged-drop` | Staged Ask card; Widget: Staged tab |
+| `rename`, `project-slug`, `project-delete` | Project settings: Name and address, Delete |
+| `upgrade`, `check-version`, `auto-upgrade` | golem Settings: golem (version) |
+| `triage`, `triage-mode`, `reports-clear` | Reports: Triage |

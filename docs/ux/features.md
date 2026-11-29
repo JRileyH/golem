@@ -1,0 +1,100 @@
+# Features
+
+Every feature the web app has, as a flat list, with **every** place it shows up today. This is the
+app with pages and nav taken away: the list the decision pass sorts back into places. A feature
+spread over many places, or hidden in one odd place, is a candidate for a move.
+
+Place names are from the [vocabulary](README.md#vocabulary).
+
+## Asking and starting work
+
+| # | Feature | Where it shows up |
+| --- | --- | --- |
+| F1 | **Ask for a change or a question** | Request box (Jobs pane); Widget → Ask tab (with pointing at the page) |
+| F2 | **Start a project** | New project page; + New project (Top bar / Sidebar); empty states on Now and Projects |
+| F3 | **Adopt a repo** | New project page → fold "Adopt a repo golem didn't make" |
+| F4 | **Pick a workflow** | Request box → Workflow; New project → Workflow; All jobs → Workflow filter |
+
+## Following work
+
+| # | Feature | Where it shows up |
+| --- | --- | --- |
+| F5 | **Jobs across projects** | Now (Needs you, Running, Up next, Recently done); each Project card's latest job |
+| F6 | **A project's jobs** | Jobs pane (12 + unfinished); All jobs (search); Project settings → Jobs (n) |
+| F7 | **One job** | Job pane: head (Badge, costs, Answer, Working box, Ask card), Steps, Activity, The request and its runs |
+| F8 | **One step** | Sheet (from any Chip); Step page; Steps list row |
+| F9 | **Live tail** | Job pane → Working box → Live; Sheet → Live; Now → Running "▸ note" |
+| F10 | **Run glance** (where a run's time went, warnings) | Steps list; Sheet |
+| F11 | **Cost of a job** | Job pane head "Cost so far"; Trial page arm Facts; Sheet → Usage; Insights (in total) |
+| F12 | **Live refresh** | every page (`/events`) |
+
+## Answering golem
+
+| # | Feature | Where it shows up |
+| --- | --- | --- |
+| F13 | **Check-ins** (try the site, say how it is) | Check-in Ask card on Now and the Job pane |
+| F14 | **Options and design picks** | Choose Ask card on Now and the Job pane; Sheet → options with Pick X |
+| F15 | **Questions and hints** | Question Ask card on Now and the Job pane |
+| F16 | **Notes for a job** | Job pane → Add a note; Ask card reply; Sheet → Context for this step only |
+
+## Steering work
+
+| # | Feature | Where it shows up |
+| --- | --- | --- |
+| F17 | **Run next / last, stop** | Job pane head; Project settings → This job; Sheet → Run <project> next |
+| F18 | **Skip / undo skip** | Ask card (Looks good, Let it pick); Steps list; Sheet |
+| F19 | **A step's model and effort** | Sheet → This step only |
+| F20 | **Pause** | one project: Project settings → How golem works on it; all work: golem Settings → All work; the Banner says so on every page |
+| F21 | **How much at once** | golem Settings → Parallel workers (across projects); Project settings → Changes at once (one project) |
+| F22 | **Modes** | golem Settings → Modes (list, Requests run in); New project → Mode; Request box → Mode; Project settings → Default mode and Proposals → Mode; Reports → Triage → Mode; Request box → Compare with (trials) |
+
+## Shipping
+
+| # | Feature | Where it shows up |
+| --- | --- | --- |
+| F23 | **Staged changes** (preview, promote, drop) | Request box → Ship; Project settings → Staged changes (YOLO); Staged Ask card on Now and the Job pane; Widget → Staged tab (**the only list**); `/staged/<id>/view` |
+| F24 | **Trials** (one change two ways, pick an arm) | Request box → Compare with; Job rows "trial N, arm A"; Trial arm Ask card on Now and the Job pane; Trials (under Settings → Modes footnote); Trial page; Widget → Trials tab; All jobs "Not picked" |
+| F25 | **golem's widget** | every project site; golem Settings → golem on your apps (this device); Project settings → golem's widget (lint) |
+| F26 | **Lint** (golem's rules checked before every push) | Project settings → golem's widget; the `lint` step in Steps and its Sheet; a report when it can't see pages |
+
+## Ideas golem brings
+
+| # | Feature | Where it shows up |
+| --- | --- | --- |
+| F27 | **Project proposals** | Jobs pane → "golem proposes N"; Now → Needs you, folded per project; Project settings → Proposals (how often, at most, mode, kinds, What you said lately) |
+| F28 | **Reports about golem** | Reports; Sheet → Create a report |
+| F29 | **golem's fixes to itself** | Reports → golem proposes fixes to itself; Now → Needs you (folded, while some wait); Fix page; Reports → What you decided |
+| F30 | **Triage** (reports → fixes) | Reports → Triage |
+
+## Understanding golem
+
+| # | Feature | Where it shows up |
+| --- | --- | --- |
+| F31 | **Insights** (time and usage) | Insights, linked only from golem Settings |
+| F32 | **golem's news** | Now (conditions + latest 5) |
+| F33 | **Version and upgrades** | golem Settings → golem; the Dot on Settings; Now's news "Upgrading golem…" |
+
+## Projects themselves
+
+| # | Feature | Where it shows up |
+| --- | --- | --- |
+| F34 | **Project list** | Projects (cards); Sidebar → Project list (desktop) |
+| F35 | **Tags** | golem Settings → Tags (manage); Project settings → Tag; New project → Tag; Project cards; Public gallery filters |
+| F36 | **Rename, move, delete** | Project settings → Name and address, Delete |
+| F37 | **Public gallery** | `/projects`, `projects.<domain>`; linked from golem Settings and the Projects page footer |
+
+## This device
+
+| # | Feature | Where it shows up |
+| --- | --- | --- |
+| F38 | **Sign in / out** | sign-in card (Now, golem Settings, Reports, Fix page); golem Settings → Signed in |
+| F39 | **Notifications** | golem Settings → Notifications; each notification opens its job (and step) |
+| F40 | **Installable app** | manifest, icons, service worker (no UI of its own) |
+
+## Gone (2026-11-28, Phase 0)
+
+| Feature | Why |
+| --- | --- |
+| History (a project's old conversation) | every job's Activity again, plus notes tied to no job |
+| Set up previews | a one-time fix for apps made before staged changes |
+| `/inbox`, `/say`, the composer | from when golem was a chat app |

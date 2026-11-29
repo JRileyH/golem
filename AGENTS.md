@@ -32,7 +32,7 @@ its first lines (`step.md` for every agent block); keep those in step with this.
 | `traefik/` | Traefik static config: `server.yml`, and `http.yml` for `compose.http.yml` |
 | `workflows/`, `skills/`, `prompts/` | Process files baked read-only into the golem image: golem's workflows (read from these files: change one here, with its tests), the skills workers read, and the prompts golem fills in |
 | `bin/bootstrap.sh` | First-time setup on a fresh box |
-| `docs/` | Runbooks |
+| `docs/` | Runbooks, and `docs/ux/`: the web app's UX book (every page, part and feature by name, and the site map) |
 
 ## Rules
 
