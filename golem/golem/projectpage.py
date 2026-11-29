@@ -151,7 +151,7 @@ def workflow_words(job: Job, project: Project | None, flows: dict[str, str]) -> 
     named = found.name if found else mode  # a mode golem no longer has (cl-trees' "checklist") by its key
     words = escape(flows.get(key) or plan.what(job).capitalize())
     if job.trial:
-        return f"{words}, {escape(named)} · <a href='/trials/{job.trial}'>{escape(trials.label(job))}</a>"
+        return f"{words}, {escape(named)} · <a href='{trials.address(job.slug, job.trial)}'>{escape(trials.label(job))}</a>"
     return words + (f", {escape(named)}" if mode and mode != modes.DEFAULT else "")
 
 

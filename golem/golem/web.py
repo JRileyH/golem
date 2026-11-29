@@ -281,7 +281,11 @@ def create_app(
 
     def tabs(project: Project, here: str, signed: bool) -> str:
         """A project's tabs (pages.project_tabs), each with how many wait on the Architect in it."""
-        counts = {"staged": stagedpage.ready(staged_items(project)), "proposals": len(store.proposals(project.slug, ("open",)))} if signed else {}
+        counts = {}
+        if signed:
+            trial = trials.open_trial(store, project.slug)
+            waiting = trial is not None and trial_rows([trial])[0][3] == "ready"
+            counts = {"staged": stagedpage.ready(staged_items(project)), "trials": int(waiting), "proposals": len(store.proposals(project.slug, ("open",)))}
         return pages.project_tabs(project, colors().get(project.slug, 1), here, signed, counts)
 
     def staged_items(project: Project) -> list[staged.Item]:
@@ -399,7 +403,8 @@ def create_app(
         days = int(raw) if raw.isdigit() and 0 < int(raw) <= 3650 else None
         since = (datetime.now(UTC) - timedelta(days=days)).isoformat(timespec="seconds") if days else ""
         report = insights.report(store, since)
-        body = pages.insights(report, insights.findings(report), days)
+        tried = [r for r in trial_rows(store.trials(limit=200)) if r[0].created_at >= since and visible_project(r[0].slug)]
+        body = pages.insights(report, insights.findings(report), days) + trialspage.across(tried)
         return respond(request, "Insights", body, signed, here="insights")
 
     async def reports_page(request: Request) -> Response:
@@ -416,27 +421,48 @@ def create_app(
             body = reportspage.page(rows, state, source, datetime.now(UTC), triage_info())
         return respond(request, "Reports", body, signed, here="reports")
 
-    async def trials_page(request: Request) -> Response:
-        """Every trial (trialspage.py)."""
-        signed = signed_in(request)
+    def trial_rows(trials_: list) -> list[tuple]:
+        """Each trial with its project, its arms and where it stands (trials.state)."""
         rows = []
-        for trial in store.trials(limit=200):
+        for trial in trials_:
             arms = store.arms(trial.id)
             rows.append((trial, store.project(trial.slug), arms, trials.state(trial, arms, {j.id: store.steps(j.id) for j in arms})))
-        return respond(request, "Trials", trialspage.index(rows, signed), signed, here="trials", up=("/settings", "Settings"))
+        return rows
+
+    async def trials_page(request: Request) -> Response:
+        """Where the list of every trial was: it's Insights' now (trialspage.across)."""
+        return RedirectResponse("/insights#trials", 303)
 
     async def trial_page(request: Request) -> Response:
-        """A trial's arms side by side, and the Architect's pick (trialspage.py)."""
+        """A trial's old address: it lives under its project now."""
         trial = store.trial(request.path_params["trial_id"])
-        if trial is None:
+        if trial is None or visible_project(trial.slug) is None:
+            return HTMLResponse("No such trial.", 404)
+        return RedirectResponse(trials.address(trial.slug, trial.id), 303)
+
+    async def project_trials(request: Request) -> Response:
+        """A project's Trials tab (trialspage.py)."""
+        project = visible_project(request.path_params["slug"])
+        if project is None:
+            return HTMLResponse("No such project.", 404)
+        signed = signed_in(request)
+        rows = [(trial, arms, status) for trial, _, arms, status in trial_rows(store.trials(project.slug, limit=200))]
+        return respond(request, f"{project.name}: trials", trialspage.index(project, rows), signed, here=project.slug,
+                       up=(f"/p/{project.slug}", project.name), subnav=tabs(project, "trials", signed))  # fmt: skip
+
+    async def project_trial(request: Request) -> Response:
+        """A trial's arms side by side, and the Architect's pick (trialspage.py), under its project."""
+        project = visible_project(request.path_params["slug"])
+        trial = store.trial(request.path_params["trial_id"])
+        if project is None or trial is None or trial.slug != project.slug:
             return HTMLResponse("No such trial.", 404)
         signed, now = signed_in(request), datetime.now(UTC)
         arms = store.arms(trial.id)
         steps = {j.id: store.steps(j.id) for j in arms}
         sides = [trials.side(j, steps[j.id], store.runs(j.id), now) for j in arms]
-        part = trialspage.page(trial, store.project(trial.slug), sides, trials.state(trial, arms, steps), signed, now)
-        return respond(request, f"Trial {trial.id}", pages.region("trial", part), signed, here="trials", up=("/trials", "Trials"),
-                       parts={"trial": part})  # fmt: skip
+        part = trialspage.page(trial, sides, trials.state(trial, arms, steps), signed, now)
+        return respond(request, f"Trial {trial.id}", pages.region("trial", part), signed, here=project.slug,
+                       up=(f"/p/{project.slug}/trials", "Trials"), subnav=tabs(project, "trials", signed), parts={"trial": part})  # fmt: skip
 
     async def staged_view(request: Request) -> Response:
         """See a staged change's preview (or with ?live, the live site again): the cookie that says
@@ -474,7 +500,7 @@ def create_app(
         if trial is None:
             return HTMLResponse("No such trial.", 404)
         if not signed_in(request):
-            return _back({"back": f"/trials/{trial.id}"}, "Sign in (Settings) to download a trial.")
+            return _back({"back": trials.address(trial.slug, trial.id)}, "Sign in (Settings) to download a trial.")
         headers = {"Content-Disposition": f"attachment; filename=trial-{trial.id}.csv", "Cache-Control": "no-store"}
         return Response(trials.csv(store, settings, trial), media_type="text/csv; charset=utf-8", headers=headers)
 
@@ -632,7 +658,7 @@ def create_app(
         job = await bot.ask(project, text, workflow=form.get("workflow", ""), mode=None if mode == "auto" else mode, compare=compare, release=release)
         if job.trial:
             arms = store.arms(job.trial)
-            return _back({"back": f"/trials/{job.trial}"}, f"Started trial {job.trial}: jobs {' and '.join(f'#{j.id}' for j in arms)}.")
+            return _back({"back": trials.address(project.slug, job.trial)}, f"Started trial {job.trial}: jobs {' and '.join(f'#{j.id}' for j in arms)}.")
         unasked = " It's a question, so there's nothing to compare." if compare else ""
         return _back({"back": projectpage.href(job)}, f"Started job #{job.id}: {plan.title(job)}.{unasked}")
 
@@ -1020,6 +1046,8 @@ def create_app(
             Route("/p/{slug}", project_page),
             Route("/p/{slug}/settings", project_settings),
             Route("/p/{slug}/staged", project_staged),
+            Route("/p/{slug}/trials", project_trials),
+            Route("/p/{slug}/trials/{trial_id:int}", project_trial),
             Route("/p/{slug}/proposals", project_proposals),
             Route("/p/{slug}/jobs", project_jobs_page),
             Route("/p/{slug}/jobs/{job_id:int}", project_job_page),

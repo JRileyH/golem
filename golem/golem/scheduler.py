@@ -1630,7 +1630,7 @@ class Scheduler:
             return Outcome("done", "Shipped: you picked it." if shipped else "You picked it: shipping it.", port="end" if shipped else "ship")
         if trial.pick:
             return Outcome("done", f"Not shipped: {self.unpicked(trial)}.", port="end")
-        page = f"{self.settings.url('golem')}/trials/{trial.id}"
+        page = self.settings.url("golem") + trials.address(trial.slug, trial.id)
         if step.state != "waiting":  # here for the first time: the Architect's told, once both arms are
             others = [j for j in self.store.arms(trial.id) if j.id != job.id]
             pending = [j for j in others if j.state in ACTIVE and not trials.at_pick(j, self.store.steps(j.id))]

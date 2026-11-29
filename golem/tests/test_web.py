@@ -1086,7 +1086,7 @@ def test_every_page_is_a_click_from_anywhere(golem, page):
         assert "href='/p/birds/settings'" in html and "href='/settings'" in html, path  # another project's settings, golem's
         assert "class=count aria-label='1 needs you'>1</b>" in html, path  # trees is waiting on the Architect
     html = page.get("/p/trees/settings").text  # a project's own tabs: its jobs, all of them, its proposals and settings
-    assert ("<a href='/p/trees'>Jobs</a><a href='/p/trees/jobs'>All jobs</a><a href='/p/trees/staged'>Staged</a>"
+    assert ("<a href='/p/trees'>Jobs</a><a href='/p/trees/jobs'>All jobs</a><a href='/p/trees/staged'>Staged</a><a href='/p/trees/trials'>Trials</a>"
             "<a href='/p/trees/proposals'>Proposals</a><a href='/p/trees/settings' class=on aria-current=page>Settings</a></nav>") in html  # fmt: skip
     assert "<li class='c1 on'><a href='/p/trees'>" in html  # lit up in the sidebar
     assert "href=/new" in html and "href='/workflows'" not in html  # a new project, for the Architect; no Workflows tab

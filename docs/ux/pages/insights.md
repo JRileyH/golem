@@ -46,7 +46,7 @@ as it is, plus the list of trials across projects (U9).
 
 What changes:
 - Built (2026-11-29): in the Main nav (U2, U3); no longer linked from golem Settings (U4).
-- 8. **Trials: which mode won**: every trial across projects, in the window, each → its Trial page under its project. A line counts which mode was picked. `/trials` redirects here.
+- 8. **Trials: which mode won**: built (2026-11-29).
 
 ## Elements
 
@@ -57,6 +57,7 @@ What changes:
 5. **Where the usage goes**: bars.
 6. **Not counted**: time spent waiting on the Architect isn't counted.
 7. **Slowest steps** and **Most usage** (each row → its Step page, as a page, not the Sheet); **By project** and **By model and effort** (bars).
+8. **Trials: which mode won** (`id=trials`): every trial started in the window, across projects, each → its Trial page under its project, and a line counting which mode was picked ("Picked: Claude power: 3 · neither: 1"). `/trials` redirects here.
 
 ## How you get here
 

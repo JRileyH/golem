@@ -34,7 +34,7 @@ ICONS = {"done": "✓", "skipped": "–", "running": "▶", "waiting": "?", "fai
 TABS = (("now", "/", "Now"), ("projects", "/p", "Projects"), ("reports", "/reports", "Reports"), ("insights", "/insights", "Insights"),
         ("settings", "/settings", "Settings"))  # fmt: skip
 # Which section a page is under: any other (a project's, a job's, a new project) is under Projects.
-TAB_OF = {"now": "now", "settings": "settings", "insights": "insights", "reports": "reports", "trials": "settings"}
+TAB_OF = {"now": "now", "settings": "settings", "insights": "insights", "reports": "reports"}
 # Marks what changes with nothing written (a running step's tail and time so far): no change is
 # announced for it (events.py), so a page showing it refreshes on its timer every 10 seconds.
 LIVE = " data-live"
@@ -124,7 +124,7 @@ def page(title: str, body: str, signed_in: bool, paused: bool, flash: str = "", 
          up: tuple[str, str] | None = None, subnav: str = "", nav: list[NavProject] = (), behind: bool = False,
          version: str = "", fixes: int = 0, name: str = "") -> str:  # fmt: skip
     """The page around `body` (the part the script refreshes). `here` is where it is: "now",
-    "projects", "reports", "insights", "settings", "trials", "new" or a project's slug; the tab bar
+    "projects", "reports", "insights", "settings", "new" or a project's slug; the tab bar
     and sidebar light it up. A page below the top level also has a Back link: `up` is the page above
     (where, and its name), which the page's script swaps for the page the Architect came from, when
     there is one (BACK). `subnav` is a row of tabs under the header (a project's: project_tabs).
@@ -204,12 +204,12 @@ def sidebar(nav: list[NavProject], here: str, signed_in: bool, marks: dict[str, 
 
 def project_tabs(project: Project, color: int, here: str, signed_in: bool, counts: dict[str, int] | None = None) -> str:
     """A project's own row of tabs, on each of its pages (docs/ux decision U6): its jobs (the latest,
-    then all of them to search), its staged changes, its proposals, and its settings (signed in).
-    `here`: "jobs", "all", "staged", "proposals" or "settings"; `counts`: how many wait on the
-    Architect in a tab, by tab."""
+    then all of them to search), its staged changes, its trials, its proposals, and its settings
+    (signed in). `here`: "jobs", "all", "staged", "trials", "proposals" or "settings"; `counts`: how
+    many wait on the Architect in a tab, by tab."""
     slug, counts = project.slug, counts or {}
     tabs = [("jobs", f"/p/{slug}", "Jobs"), ("all", f"/p/{slug}/jobs", "All jobs"), ("staged", f"/p/{slug}/staged", "Staged"),
-            ("proposals", f"/p/{slug}/proposals", "Proposals")]  # fmt: skip
+            ("trials", f"/p/{slug}/trials", "Trials"), ("proposals", f"/p/{slug}/proposals", "Proposals")]  # fmt: skip
     if signed_in:
         tabs.append(("settings", f"/p/{slug}/settings", "Settings"))
     return f"<nav class='subnav c{color}' aria-label='{escape(project.name)}'>" + "".join(
@@ -364,7 +364,7 @@ def ask_card(lane: LaneData, signed_in: bool, back: str) -> str:
         return f"<section class='ask c{lane.color}'>{body}</section>"
     elif step.kind == "pick":  # a trial's arm: picked on the Trials page, side by side with the other
         body = (f"<p>{escape(trials.label(job, first=True))} is done: compare it with the other arm and pick one to ship.</p>"
-                f"<div class=row-form><a class=button href='/trials/{job.trial}'>Compare them</a></div>")  # fmt: skip
+                f"<div class=row-form><a class=button href='{trials.address(job.slug, job.trial)}'>Compare them</a></div>")  # fmt: skip
         return f"<section class='ask c{lane.color}'>{body}</section>"
     elif step.kind == "choose":
         made, shown = options.shown(lane.steps, step)

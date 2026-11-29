@@ -18,10 +18,12 @@ golem.<domain>
 │
 ├── Projects  /p                                  [Projects]  pages/projects.md
 │     ├── Project page  /p/<slug>                 [Projects]  pages/project.md
-│     │     │   Project tabs: Jobs · All jobs · Staged · Proposals · Settings
+│     │     │   Project tabs: Jobs · All jobs · Staged · Trials · Proposals · Settings
 │     │     ├── (Jobs tab)  /p/<slug>  and  /p/<slug>/jobs/<id> (a job open in the Job pane)
 │     │     ├── All jobs  /p/<slug>/jobs          [Projects]  pages/all-jobs.md
 │     │     ├── Staged  /p/<slug>/staged          [Projects]  pages/staged.md
+│     │     ├── Trials  /p/<slug>/trials          [Projects]  pages/trials.md
+│     │     │     └── Trial page  /p/<slug>/trials/<id>       pages/trials.md
 │     │     ├── Proposals  /p/<slug>/proposals    [Projects]  pages/proposals.md
 │     │     └── Project settings  /p/<slug>/settings  [Projects]  pages/project-settings.md
 │     ├── Step page  /steps/<id>, /jobs/<id>/planned/<n>   (the Sheet as a page) pages/step-sheet.md
@@ -32,11 +34,9 @@ golem.<domain>
 ├── Reports  /reports                             [Reports]   pages/reports.md
 │     └── Fix page  /reports/proposals/<id>       [Reports]   pages/reports.md
 │
-├── Insights  /insights                           [Insights]  pages/insights.md
+├── Insights  /insights                           [Insights]  pages/insights.md  (with every trial)
 │
 └── Settings  /settings                           [Settings]  pages/golem-settings.md
-      └── Trials  /trials   (linked only from a footnote in the Modes card)  pages/trials.md
-            └── Trial page  /trials/<id>          [Settings]  pages/trials.md
 
 On each project's live site (<slug>.<domain>):
 └── Widget  /widget/<site>, framed by /widget.js                           pages/widget.md
@@ -60,15 +60,15 @@ where the Back link goes when there's nowhere to go back to.
 | `/p/{slug}/jobs/{job_id:int}` | **Project page** with that job in the Job pane | Projects | ‹ Project | no | Job rows, Now's job cards, "+N more" chip, All jobs, Trial page arms, Reports, notifications (with `#/steps/N` to open the Sheet) |
 | `/p/{slug}/jobs` | **All jobs** | Projects | ‹ Project | no | the All jobs tab; "Search all N jobs ›" |
 | `/p/{slug}/staged` | **Staged** (a project tab) | Projects | ‹ Project | no (controls signed in) | the Staged project tab, with a count of changes ready to look at |
+| `/p/{slug}/trials` | **Trials** (a project tab) | Projects | ‹ Project | no | the Trials project tab, counted while a trial waits on a pick; the Widget's empty Trials tab |
+| `/p/{slug}/trials/{trial_id:int}` | **Trial page** | Projects | ‹ Trials | no (Pick needs it) | the Trials tab; Insights → Trials; the Compare them Ask card; "trial N, arm A" on Job rows; the Widget; after starting a trial; notifications |
 | `/p/{slug}/proposals` | **Proposals** (a project tab) | Projects | ‹ Project | yes (sign-in card) | the Proposals project tab; "golem proposes N ›" on the Jobs pane; the project's name on its proposals on Now; notifications about proposals |
 | `/p/{slug}/settings` | **Project settings** | Projects | ‹ Project | yes (redirect) | the Settings project tab; the Project gear |
 | `/new` | **New project** | Projects | ‹ Projects | yes (redirect to Settings) | + New project; empty states on Now and Projects |
-| `/settings` | **golem Settings** | Settings | none | no (cards hidden) | Main nav; ‹ from Trials; the Banner |
+| `/settings` | **golem Settings** | Settings | none | no (cards hidden) | Main nav; the Banner |
 | `/insights` | **Insights** | Insights | none | no | Main nav |
 | `/reports` | **Reports** | Reports | none | yes (sign-in card) | Main nav (with a Count while golem's fixes to itself wait); Now (while they wait); a Sheet's "report #N"; golem's own jobs |
 | `/reports/proposals/{proposal_id:int}` | **Fix page** | Reports | ‹ Reports | yes | after 👍 Take it; "What you decided" on Reports |
-| `/trials` | **Trials** | Settings | ‹ Settings | no | **only** "Trials ›" in golem Settings → Modes, and the Widget's empty Trials tab |
-| `/trials/{trial_id:int}` | **Trial page** | Settings | ‹ Trials | no (Pick needs it) | Trials; the Compare them Ask card; "trial N, arm A" on Job rows; the Widget; after starting a trial; notifications |
 | `/steps/{step_id:int}` | **Step page** (the Sheet as a page) | the job's project | ‹ Job #N | no | every Chip (opens as the Sheet; the page itself only on cmd-click or a direct visit); Insights' lists; Reports' Triage |
 | `/jobs/{job_id:int}/planned/{position:int}` | **Step page** for a step not started yet | the job's project | ‹ Job #N | no | Chips of a job that hasn't started |
 | `/projects` | **Public gallery** | none (no frame) | none | no | the Projects page's footer (a new tab) |
@@ -79,6 +79,8 @@ where the Back link goes when there's nowhere to go back to.
 | Route | Goes to | Linked from |
 | --- | --- | --- |
 | `/jobs/{job_id:int}` | `/p/<slug>/jobs/<id>`, or `/reports` for golem's own jobs | the Widget's "Open ↗" and "#N ↗" |
+| `/trials` | Insights → Trials: which mode won | old links |
+| `/trials/{trial_id:int}` | the Trial page under its project | old links |
 | `/trials/{trial_id:int}/view/{which}` | the project's live site, with a cookie set to show arm A, arm B or live | Trial page: "View A ↗", "The live site ↗" |
 | `/staged/{job_id:int}/view` | the project's live site, with a cookie set to show the staged change | the Staged Ask card's "See it ↗"; the Staged tab |
 
@@ -108,16 +110,16 @@ where the Back link goes when there's nowhere to go back to.
 
 ## What the map shows
 
-- **Five sections.** Reports and Insights have their own Main nav items (2026-11-29). Trials still hang off golem Settings, behind a footnote in the Modes card, until they move under each project.
-- **One way in:** Trials (one footnote), All jobs (one tab plus one link), Fix page (after a 👍, or deep in Reports).
-- **Nothing per project for trials.** A project's trials are only rows in its job list.
+- **Five sections.** Reports and Insights have their own Main nav items (2026-11-29).
+- **A project's own things are its tabs:** its staged changes, trials and proposals (2026-11-29).
+- **One way in:** All jobs (one tab plus one link), Fix page (after a 👍, or deep in Reports).
 - **Links that hit a redirect:** `/jobs/<id>` (from the Widget).
 
 ## Target
 
 What the decisions (U1–U43) add up to. Once an area is rebuilt, its part of this section becomes
 the map above. **Built so far:** the frame, with the five-section Main nav and the Back link
-(2026-11-29); the Proposals and Staged tabs.
+(2026-11-29); the Proposals, Staged and Trials tabs, and Insights' trials.
 
 ### The frame
 

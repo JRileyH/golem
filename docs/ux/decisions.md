@@ -72,6 +72,7 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 - **Proposal:** a **Trials** tab listing that project's trials. A trial's page moves to `/p/<slug>/trials/<id>` and becomes the tab's detail, with the old address redirecting. The list across projects becomes a section of Insights ("Trials: which mode won").
 - **Why:** you couldn't find a project's trials from the project. Comparing modes across projects is an insight, not a place to work.
 - **Call:** Yes.
+- **Built:** 2026-11-29.
 
 ### U10. Proposals: a project tab with its proposals, decisions and settings
 - **Now:** a fold on the Jobs pane; a Project settings card that mixes settings with "What you said lately"; and Now.
@@ -150,6 +151,7 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 - **Now:** the Modes card ends with "Trials ›".
 - **Proposal:** keep Modes in Defaults and remove the footnote (Trials are a project tab, U9).
 - **Call:** Yes. Trials have little to do with modes as far as finding them goes, so they shouldn't sit together.
+- **Built:** 2026-11-29.
 
 ## G. Project settings
 

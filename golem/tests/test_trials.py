@@ -70,7 +70,7 @@ def test_a_trial_runs_one_change_two_ways_and_ships_the_arm_the_architect_picks(
                         "deploy": "No preview: this project's CI doesn't keep PR images yet (skills/new-repo.md)."}  # fmt: skip
         assert "as trial 1, arm A, in Claude power" in golem.workspace.bodies[0] and f"Closes #{trial.issue}" in golem.workspace.bodies[0]
         assert {r["model"] for r in golem.store.runs(b.id)} == {"opencode/fake-free"}  # B on OpenCode's free model
-        assert golem.chat.texts("trees")[-1].endswith("Trial 1 is ready: compare its arms and pick one to ship.\nhttps://golem.unlaunched.dev/trials/1")
+        assert golem.chat.texts("trees")[-1].endswith("Trial 1 is ready: compare its arms and pick one to ship.\nhttps://golem.unlaunched.dev/p/trees/trials/1")
         assert golem.store.change_jobs("trees") == [] and [j.id for j in golem.store.change_jobs("trees", arms=True)] == [a.id, b.id]
         assert trials.state(trial, [a, b], {j.id: golem.store.steps(j.id) for j in (a, b)}) == "ready"
 
@@ -183,27 +183,36 @@ def test_a_trial_starts_from_the_request_box_and_is_picked_on_its_page(golem, ap
     r = app.post("/p/trees/ask", data={"text": REQUEST, "mode": "auto", "compare": "opencode-free"}, follow_redirects=False)
     [trial] = golem.store.trials()
     a, b = golem.store.arms(trial.id)
-    assert r.headers["location"] == f"/trials/{trial.id}?msg=" + quote(f"Started trial {trial.id}: jobs #{a.id} and #{b.id}.")
+    assert r.headers["location"] == f"/p/trees/trials/{trial.id}?msg=" + quote(f"Started trial {trial.id}: jobs #{a.id} and #{b.id}.")
     again = app.post("/p/trees/ask", data={"text": "x", "compare": "opencode-free"}, follow_redirects=False).headers["location"]
     assert "waiting%20for%20your%20pick" in again and len(golem.store.trials()) == 1  # one at a time on a project
     assert "no%20mode" in app.post("/p/trees/ask", data={"text": "x", "compare": "nope"}, follow_redirects=False).headers["location"]
 
-    html = app.get(f"/trials/{trial.id}").text
+    html = app.get(f"/p/trees/trials/{trial.id}").text  # its page, under its project, on its Trials tab
     assert "A · Claude power" in html and "B · OpenCode free" in html and "under way" in html and REQUEST in html
     assert "Pick one" in html and "class=primary disabled>Pick A</button>" in html and f"/trials/{trial.id}/csv" in html
-    assert "Trial 1: Quiz Mode" in app.get("/trials").text and "A: Claude power vs B: OpenCode free" in app.get("/trials").text
-    assert f"<a href='/trials/{trial.id}'>trial 1, arm B</a>" in app.get(f"/p/trees/jobs/{b.id}").text
-    assert "href=/trials>Trials ›</a>" in app.get("/settings").text
+    assert "<a href='/p/trees/trials' class=on aria-current=page>Trials</a>" in html and "<a href='/p/trees/trials' class=up>‹ Trials</a>" in html
+    old = app.get(f"/trials/{trial.id}", follow_redirects=False)  # its old address
+    assert old.status_code == 303 and old.headers["location"] == f"/p/trees/trials/{trial.id}"
+    tab = app.get("/p/trees/trials").text
+    assert f"<a href='/p/trees/trials/{trial.id}'><b>Trial 1: Quiz Mode</b></a>" in tab and "A: Claude power vs B: OpenCode free" in tab
+    assert app.get("/trials", follow_redirects=False).headers["location"] == "/insights#trials"  # across projects, an insight
+    insights = app.get("/insights").text
+    assert "<h2>Trials: which mode won</h2><p class=sub>None picked yet.</p>" in insights and "Trees · A: Claude power vs B: OpenCode free" in insights
+    assert f"<a href='/p/trees/trials/{trial.id}'>trial 1, arm B</a>" in app.get(f"/p/trees/jobs/{b.id}").text
+    assert "/trials" not in app.get("/settings").text.split("<main")[1]  # no footnote in Settings → Modes
 
     asyncio.run(golem.finish())
-    html = app.get(f"/trials/{trial.id}").text
+    html = app.get(f"/p/trees/trials/{trial.id}").text
     assert "ready" in html and "class=primary>Pick A</button>" in html and "class=primary>Pick B</button>" in html
+    assert "Trials <b class=tab-count aria-label='1 waiting'>1</b>" in html  # its pick waits on the Architect
     assert "Compare them" in app.get(f"/p/trees/jobs/{a.id}").text  # what the arm's pane waits for
     location = app.post("/act", data={"action": "trial-pick", "trial": trial.id, "value": "b", "note": "Free did fine",
-                                      "back": f"/trials/{trial.id}"}, follow_redirects=False).headers["location"]  # fmt: skip
+                                      "back": f"/p/trees/trials/{trial.id}"}, follow_redirects=False).headers["location"]  # fmt: skip
     assert "you%20picked%20arm%20B" in location
-    html = app.get(f"/trials/{trial.id}").text
-    assert "You picked arm B on" in html and "Free did fine" in html and "Pick one" not in html
+    html = app.get(f"/p/trees/trials/{trial.id}").text
+    assert "You picked arm B on" in html and "Free did fine" in html and "Pick one" not in html and "class=tab-count" not in html
+    assert "<p class=sub>Picked: OpenCode free: 1</p>" in app.get("/insights").text
     asyncio.run(golem.finish())
     assert "<span class='badge aside'>Not picked</span>" in app.get(f"/p/trees/jobs/{a.id}").text  # A never shipped
     assert "<span class='badge finished'>Live</span>" in app.get(f"/p/trees/jobs/{b.id}").text
@@ -214,7 +223,7 @@ def test_a_trial_starts_from_the_request_box_and_is_picked_on_its_page(golem, ap
     assert csv.headers["content-type"].startswith("text/csv") and "\njob,A,trees,1," in csv.text and "\njob,B,trees,1," in csv.text
     app.cookies.clear()
     assert "Sign%20in" in app.get(f"/trials/{trial.id}/csv", follow_redirects=False).headers["location"]
-    assert "Pick one" not in app.get(f"/trials/{trial.id}").text
+    assert "Pick one" not in app.get(f"/p/trees/trials/{trial.id}").text
 
 
 def test_a_trials_arm_shows_where_it_is_on_its_job_page(golem):

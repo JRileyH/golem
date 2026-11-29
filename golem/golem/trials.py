@@ -125,6 +125,11 @@ def state(trial: Trial, arms: list[Job], steps: dict[int, list[Step]]) -> str:
     return "ready" if all(at_pick(j, steps[j.id]) for j in going) else "under way"
 
 
+def address(slug: str, trial_id: int) -> str:
+    """Where a trial's page is: under its project, on its Trials tab (docs/ux decision U9)."""
+    return f"/p/{slug}/trials/{trial_id}"
+
+
 def open_trial(store: Store, slug: str) -> Trial | None:
     """The project's trial still waiting for the Architect's pick, if any: one at a time on a project."""
     for trial in store.trials(slug, limit=20):

@@ -61,7 +61,7 @@ The panel stays as it is. What changes is where it sends the Architect, and when
 
 What changes:
 - **Open ↗** and **#N ↗** go straight to the Job pane's address, not the `/jobs/<id>` redirect (U16).
-- The Staged tab links to the project's **Staged** tab ("On golem ↗"), and the Trials tab to the project's **Trials** tab (U8, U9).
+- The Staged tab links to the project's **Staged** tab ("On golem ↗") (U8). (The Trials tab's links went to the project's Trials tab and Trial page on 2026-11-29, U9.)
 - **When it shows**: wherever the Architect is signed in. golem Settings' device switch goes (U21). The project's switch is relabelled "Lint: widget on every page" (U24).
 - Project settings explains what each widget tab does (U34).
 
@@ -71,7 +71,7 @@ What changes:
 2. **Widget tabs**: Ask · Staged (count) · Trials (count). It opens on the first tab with something waiting, else the last one used.
 3. **Ask** → `POST /widget/<site>/ask`: the text box, **Point at something** (up to 5 picks), **Ask golem**, the list of what was picked, "On this page.", and how it ships (staged or YOLO). Success: a Toast with **Open ↗** → `/jobs/<id>` (a redirect).
 4. **Staged**: view buttons (Live + each change) set the preview cookie and reload. One row per change with **#id ↗** → `/jobs/<id>` (a redirect), its status, **Promote** and **Drop**. Empty: "Nothing staged on <name>."
-5. **Trials**: the open trial (↗ Trial page), view buttons Live / A / B, arm rows, and the pick form. Empty: "No trial waiting on <name>. Trials ↗".
+5. **Trials**: the open trial (↗ its Trial page, under the project), view buttons Live / A / B, arm rows, and the pick form. Empty: "No trial waiting on <name>. Trials ↗" (→ the project's Trials tab).
 
 ## How you get here
 

@@ -177,7 +177,7 @@ def _trials(project: Project, trial: Trial | None, sides: list[Side], viewing: s
     """The project's trial waiting on the Architect: which arm the site shows, each arm in a line,
     and the pick. Nothing waiting: says so."""
     if trial is None:
-        return f"<p class=empty>No trial waiting on {escape(project.name)}. <a href=/trials target=_blank rel=noopener>Trials ↗</a></p>"
+        return f"<p class=empty>No trial waiting on {escape(project.name)}. <a href='/p/{escape(project.slug)}/trials' target=_blank rel=noopener>Trials ↗</a></p>"
     views = [("", "Live")] + [(trials.variant(s.job), f"{trials.arm_name(s.job)} · {s.mode}") for s in sides]
     buttons = "".join(
         f"<button class='view{' on' if key == viewing else ''}' data-view='{escape(key)}'"
@@ -197,7 +197,7 @@ def _trials(project: Project, trial: Trial | None, sides: list[Side], viewing: s
         f"<div class=row>{choices}<button name=value value=neither>Neither</button></div></form>"
     )
     return (
-        f"<h1>Trial {trial.id}: {escape(trials.title(trial))} <a href='/trials/{trial.id}' target=_blank rel=noopener title='Open in golem'>↗</a></h1>"
+        f"<h1>Trial {trial.id}: {escape(trials.title(trial))} <a href='{trials.address(trial.slug, trial.id)}' target=_blank rel=noopener title='Open in golem'>↗</a></h1>"
         f"<div class=views role=group aria-label='What this site shows you'>{buttons}</div><ul class=arms>{rows}</ul>{pick}"
     )
 
