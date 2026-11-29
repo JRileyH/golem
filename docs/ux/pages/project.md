@@ -38,6 +38,67 @@ Desktop (56rem and wider): two panes.
 Phone (under 56rem): one pane at a time. `/p/<slug>` shows the Jobs pane; tapping a Job row
 goes to `/p/<slug>/jobs/<id>`, which shows the Job pane with ‹ <Project> back.
 
+## Target
+
+The Jobs tab stays the project's home and its overview (U36, pending). It gains the search from
+All jobs, and loses the proposals fold and the job controls that were elsewhere.
+
+Desktop:
+
+```
+┌─ Top bar: ‹ Now                 Tree Cards ────────────────────────────────────────────┐
+├─ Project tabs:  [Jobs]   Staged ①   Trials   Proposals ②   Settings ───────────────────┤
+│ ┌ Jobs pane ─────────────────────────┐ ┌ Job pane ───────────────────────────────────┐ │
+│ │ A flashcard game for northeastern… │ │ ┌ Head card ──────────────────────────────┐ │ │ 7
+│ │ Site ↗  Repo ↗                     │1│ │ Tree Flashcard Game          [Needs you]│ │ │
+│ │ ┌ Request box ───────────────────┐ │ │ │ Web app · job #1 · Waiting for you…     │ │ │
+│ │ │ [A change, or a question…     ]│ │2│ │ Cost so far: $1.20 at API prices · …    │ │ │
+│ │ │ ▸ Options: Question, YOLO [Ask]│ │ │ │ ┌ Ask card ───────────────────────────┐ │ │ │
+│ │ └────────────────────────────────┘ │ │ │ │ [Approve] [Or say what to change…]  │ │ │ │
+│ │ golem proposes 2 ›                 │3│ │ └─────────────────────────────────────┘ │ │ │
+│ │ [Search jobs: words or #     ] [⌕] │4│ │ ▸ Add a note                            │ │ │
+│ │ ▸ Filters: State · Workflow        │ │ │ [Move to front of queue]                │ │ │
+│ │ ┌ Job row (selected) ────────────┐ │5│ │ [Move to back of queue] [Stop job]      │ │ │
+│ │ ├ Job row ───────────────────────┤ │ │ └─────────────────────────────────────────┘ │ │
+│ │ └ 12 newest + any unfinished ────┘ │ │ ┌ Steps ──────────────────────────────────┐ │ │ 8
+│ │ Older ›                            │6│ │ ? your check-in  your turn              │ │ │    no Skip on it
+│ └────────────────────────────────────┘ │ │ · review         to come         [Skip] │ │ │
+│                                        │ └─────────────────────────────────────────┘ │ │
+│                                        │ ■ Activity                                  │ │ 9
+│                                        │ ▸ The request and its runs                  │ │ 10
+│                                        └─────────────────────────────────────────────┘ │
+└────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+The Request box with Options open: a grid, labels in one column and the selects the same width
+(U11, the Architect's note).
+
+```
+┌ Request box ──────────────────────────────┐
+│ [A change, or a question…                ]│
+│ ▾ Options                                 │
+│   Workflow       [Auto                 ▾] │
+│   Mode           [Auto                 ▾] │
+│   Compare with   [Nothing              ▾] │
+│   Ship           [Staged               ▾] │  hidden where the project can't stage;
+│                                     [Ask] │  set aside while Compare with is set
+└───────────────────────────────────────────┘
+```
+
+Phone: the same panes one at a time, as today. The Job pane's Back link goes where you came
+from, else ‹ Tree Cards (U39, pending).
+
+What changes:
+1. Project head: unchanged.
+2. **Request box**: the text and Ask always shown; Workflow, Mode, Compare with and Ship in an **Options** fold, laid out as a grid. Its summary names any that aren't the default. Ship is hidden where it can't apply (U11).
+3. **Proposals**: a one-line link, "golem proposes N ›", to the Proposals tab (U10).
+4. **Search**: All jobs' words box and its State and Workflow filters (in a fold), at the top of the list. Searching swaps the list in place (U7).
+5. **Jobs**: the list. With a search it shows the matches, 50 at a time; without, the 12 newest plus any older one still under way.
+6. **Pager**: ‹ Newer / Older ›, replacing "Search all N jobs ›".
+7. **Head card**: the job controls are only here (U12), worded **Move to front of queue** / **Move to back of queue** (U38, pending). A check-in's Ask card has **Approve** (U43, pending).
+8. **Steps**: Skip only on optional steps still to come, not on a step waiting on the Architect (U43, pending).
+9–10. Unchanged.
+
 ## Elements
 
 **Jobs pane**

@@ -39,6 +39,50 @@ What it's for: work across every project, what needs the Architect first, and go
 └───────────────────────────────────────────┘
 ```
 
+## Target
+
+```
+┌─ Top bar ───────────────────────────────────────┐
+│                   ☻ Golem                   [+] │
+├─────────────────────────────────────────────────┤
+│ ┌ Sign in ──────────────────────────────────┐   │ 1  signed out only
+│ └───────────────────────────────────────────┘   │
+│ ┌ golem's news ─────────────────────────────┐   │ 2  only while there's some
+│ │ Out of Claude usage: jobs are parked…     │   │
+│ │ ▸ golem's news (latest 5)                 │   │
+│ └───────────────────────────────────────────┘   │
+│ ■ Needs you                                     │ 3
+│ ┌ Job card ─────────────────────────────────┐   │
+│ │ Tree Cards · Quiz mode        [Needs you] │   │
+│ │ Change · Claude power                     │   │    the mode's name, hidden if default
+│ │ ✓─✓─✓─?─·─·                               │   │
+│ │ ┌ Ask card: check-in ───────────────────┐ │   │
+│ │ │ The quiz works: ten trees…            │ │   │
+│ │ │ [Try it ↗]  [Approve]                 │ │   │    Approve isn't a skip
+│ │ │ [Or say what to change…       ] [Send]│ │   │
+│ │ └───────────────────────────────────────┘ │   │
+│ └───────────────────────────────────────────┘   │
+│ ┌ ▸ Recipe Scaler · golem proposes 2: … ────┐   │    Proposal cards (one component)
+│ └───────────────────────────────────────────┘   │
+│ ┌ ▸ golem · proposes 1 fix to itself ───────┐   │    → Reports
+│ └───────────────────────────────────────────┘   │
+│ ■ Running                                       │ 4
+│ ■ Up next  (golem's queue, in order)            │ 5
+│ Nothing under way. Start one with + New project │ 6  empty state, before Recently done
+│ ■ Recently done                                 │ 7
+├─────────────────────────────────────────────────┤
+│ ∿Now② ▣Projects ⚑Reports① ◔Insights ⚙Settings   │  Main nav: five sections
+└─────────────────────────────────────────────────┘
+```
+
+What changes:
+- The empty state comes before Recently done (U17).
+- Job cards write the mode's name, hidden when it's the default, the same as Job rows (U18).
+- The Architect's 👍/👎 on golem's fixes isn't written to golem's news (U19).
+- A check-in's Ask card has **Approve** instead of "Looks good, carry on"; an options pick's buttons are answers, not skips (U43, pending).
+- A reply typed into an Ask card survives a refresh (U30).
+- What Now holds, and in what order, is a rule (U37, pending).
+
 ## Elements
 
 1. **Sign-in card**: "Sign in", "To talk to golem, answer it and change things." Password, Sign in, "Keep me signed in on this device". Signed out only. (`pages.signin_card`)

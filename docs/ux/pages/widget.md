@@ -45,6 +45,26 @@ a trial's arms.
 └─────────────────────────────────────────────────┘
 ```
 
+## Target
+
+The panel stays as it is. What changes is where it sends the Architect, and when it shows:
+
+```
+│ │ [Ask]  Staged ①  Trials                     │ │
+│ │ …                                           │ │
+│ │ Ask → Toast: "Asked. Open ↗"                │ │  → /p/<slug>/jobs/<id>
+│ │ Staged: Quiz mode  #14 ↗ …                  │ │  → /p/<slug>/jobs/<id>
+│ │         On golem ↗                          │ │  → the project's Staged tab
+│ │ Trials: Trial 3: Quiz mode ↗                │ │  → /p/<slug>/trials/<id>
+│ │         (none: "No trial waiting. Trials ↗")│ │  → the project's Trials tab
+```
+
+What changes:
+- **Open ↗** and **#N ↗** go straight to the Job pane's address, not the `/jobs/<id>` redirect (U16).
+- The Staged tab links to the project's **Staged** tab ("On golem ↗"), and the Trials tab to the project's **Trials** tab (U8, U9).
+- **When it shows**: wherever the Architect is signed in. golem Settings' device switch goes (U21). The project's switch is relabelled "Lint: widget on every page" (U24).
+- Project settings explains what each widget tab does (U34).
+
 ## Elements
 
 1. **Shell**: grip ⋮⋮, "golem", tuck "–"; when tucked, a side tab. Where it sits and whether it's tucked are kept per browser.

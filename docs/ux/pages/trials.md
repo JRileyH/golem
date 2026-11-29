@@ -47,6 +47,52 @@ Status words: under way / ready (highlighted) / picked A / picked neither / stop
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
+## Target
+
+Trials move under the project (U9). The list across projects becomes a section of Insights.
+
+The Trials tab, `/p/<slug>/trials`, project tab **Trials** (count: a trial waiting on a pick):
+
+```
+┌─ Top bar: ‹ Tree Cards          Tree Cards: trials ──────┐
+├─ Jobs  Staged  [Trials ①]  Proposals  Settings ──────────┤
+│ ┌ Trials ──────────────────────────────────────────────┐ │
+│ │ Trial 3: Quiz mode                       [ready]     │ │ ← one row per trial, newest first
+│ │ A: Claude power vs B: OpenCode free · 3 Nov          │ │
+│ ├──────────────────────────────────────────────────────┤ │
+│ │ Trial 1: Bigger cards                  [picked A]    │ │
+│ │ A: Claude power vs B: OpenCode free · 28 Oct         │ │
+│ └──────────────────────────────────────────────────────┘ │
+│ A trial runs one request two ways, in two modes. Start   │
+│ one from the Request box: Options → Compare with.        │
+└──────────────────────────────────────────────────────────┘
+```
+
+The Trial page, `/p/<slug>/trials/<id>`: the same comparison and pick as today, under the
+project's tabs with **Trials** lit. Back link: where you came from, else ‹ Trials (U39, pending).
+
+```
+┌─ Top bar: ‹ Trials               Trial 3 ───────────────────────────────┐
+├─ Jobs  Staged  [Trials ①]  Proposals  Settings ─────────────────────────┤
+│ ┌ Trial 3: Quiz mode ─────────────────────────────────────────────────┐ │
+│ │ started 3 Nov · ready · The live site ↗ · CSV of every step and run │ │
+│ └─────────────────────────────────────────────────────────────────────┘ │
+│ ┌ A · Claude power ─────────────┐  ┌ B · OpenCode free ───────────────┐ │
+│ │ … Facts, PR ↗, View A ↗ …     │  │ …                                │ │
+│ └───────────────────────────────┘  └──────────────────────────────────┘ │
+│ ┌ Pick one ───────────────────────────────────────────────────────────┐ │
+│ │ [What made the difference…]  [Pick A] [Pick B] [Neither]            │ │
+│ └─────────────────────────────────────────────────────────────────────┘ │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+What changes:
+- **Trials tab**: today's list, narrowed to the project, without the project column.
+- **Trial page**: moves to `/p/<slug>/trials/<id>`. `/trials/<id>` redirects there, and so do the Compare them Ask card, "trial N, arm A" on Job rows, the Widget and notifications.
+- **Across projects**: `/trials` redirects to Insights → **Trials: which mode won** ([insights.md](insights.md#target)).
+- The footnote in golem Settings → Modes goes (U22).
+- `/trials/<id>/view/<which>` and `/trials/<id>/csv` stay where they are: they're files and redirects, not pages.
+
 ## Elements (Trial page)
 
 1. **Header**: project, started, status, **The live site ↗** (while a preview is up), **CSV of every step and run** (signed in), the request.

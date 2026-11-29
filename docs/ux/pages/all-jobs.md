@@ -25,6 +25,12 @@ What it's for: searching and filtering every job a project has had.
 └────────────────────────────────────────────────────┘
 ```
 
+## Target
+
+**Gone** (U7). Its search and filters move to the top of the Jobs pane on the Jobs tab
+([project.md](project.md#target)), and its rows become the Jobs pane's list, with the one Badge
+(U29). `/p/<slug>/jobs` redirects to the Jobs tab, keeping any search.
+
 ## Elements
 
 1. **Search card** (a GET form): the words box, **State** (Any, Under way, Done, Failed, Stopped; it submits on change), **Workflow** (Any + the workflows this project's jobs have run), and **Clear** once the search is narrowed.

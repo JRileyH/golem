@@ -24,6 +24,30 @@ prompts, models and effort can be tuned.
 └────────────────────────────────────────────────────────────┘
 ```
 
+## Target
+
+Insights is a Main nav section of its own (U2): no Back link, **Insights** lit. Its page stays
+as it is, plus the list of trials across projects (U9).
+
+```
+┌─ Top bar:                         Insights ──────────────┐
+│ [7 days] [30 days] [All time]                            │
+│ … tiles, findings, bars, slowest steps … (unchanged)     │
+│ ┌ Trials: which mode won ──────────────────────────────┐ │ 8
+│ │ Claude power won 3 of 4 · OpenCode free won 1        │ │
+│ │ Trial 3: Quiz mode · Tree Cards       [ready]        │ │
+│ │ A: Claude power vs B: OpenCode free · 3 Nov          │ │
+│ │ Trial 2: Units · Recipe Scaler        [picked B]     │ │
+│ └──────────────────────────────────────────────────────┘ │
+├──────────────────────────────────────────────────────────┤
+│ ∿Now② ▣Projects ⚑Reports① ◔Insights ⚙Settings            │
+└──────────────────────────────────────────────────────────┘
+```
+
+What changes:
+- In the Main nav (U2, U3); no longer linked from golem Settings (U4).
+- 8. **Trials: which mode won**: every trial across projects, in the window, each → its Trial page under its project. A line counts which mode was picked. `/trials` redirects here.
+
 ## Elements
 
 1. **Window**: 7 days / 30 days (default) / All time.

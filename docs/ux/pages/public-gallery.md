@@ -26,6 +26,11 @@ What it's for: a showcase of every live project, for anyone.
 └──────────────────────────────────────────────────────────┘
 ```
 
+## Target
+
+The gallery itself stays as it is. It's linked only from the Projects page's footer, which
+opens it in a new tab, so "no way back" doesn't matter (U5). golem Settings' link goes (U4).
+
 ## How you get here
 
 golem Settings → "Public projects page ↗", and the Projects page's footer link. Both are

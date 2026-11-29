@@ -18,9 +18,11 @@ and `brand.py`.
 | [decisions.md](decisions.md) | Where each thing goes: numbered proposals (U1…) and the Architect's call on each |
 | [pages/](pages/) | One file per page: its wireframe, each element in order, and how you get there |
 
-**Status (2026-11-28):** this is the app as it is today. [decisions.md](decisions.md) has a
-proposal for every item, each waiting on the Architect's call. Once they're decided, each page
-file gets a **Target** wireframe beside its **Today** one.
+**Status (2026-11-29):** each page file has a **Today** wireframe (the app as it is) and a
+**Target** one (the app once the decisions are built), and so do [map.md](map.md#target) and
+[components.md](components.md#target). The Architect has marked U1–U35 in
+[decisions.md](decisions.md). U36–U43 came out of those marks and still need calls. Once an area
+is rebuilt, its Target becomes its Today.
 
 ## Vocabulary
 
@@ -122,6 +124,20 @@ Desktop (64rem and wider): the Tab bar and the Top bar's + New project go, and t
 | **Activity** | A job's messages, oldest first (golem's on the left, the Architect's on the right) |
 | **Widget** | The panel on the Architect's project sites, with its **widget tabs**: Ask · Staged · Trials |
 | **Public gallery** | `/projects` (and `projects.<domain>`): live projects, for anyone. Not part of the frame |
+
+### New names in the Target
+
+| Name | What it is | Decision |
+| --- | --- | --- |
+| **Reports**, **Insights** (sections) | Main nav items of their own, between Projects and Settings | U1–U3 |
+| **Staged tab** | A project tab: its staged changes, and Ships: Staged / YOLO | U8 |
+| **Trials tab** | A project tab: its trials. The **Trial page** moves under it | U9 |
+| **Proposals tab** | A project tab: its open proposals, what was decided, and how golem proposes | U10 |
+| **Options** | The Request box's fold of Workflow, Mode, Compare with and Ship, laid out as a grid | U11 |
+| **Settings tabs** | golem Settings' tabs: **General** · **Modes** · **Tags** | U40 (pending) |
+| **Page tabs** | The component the Project tabs and the Settings tabs share | U40 (pending) |
+| **Mode page** | One mode's page: harness, models, prompts, workflows, what uses it | U41 (pending) |
+| **Approve** | The check-in Ask card's button. Approving isn't skipping | U43 (pending) |
 
 ### Words for where something lives
 

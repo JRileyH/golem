@@ -36,6 +36,46 @@ Architect decided on them.
 └────────────────────────────────────────────────────────────┘
 ```
 
+## Target
+
+Reports is a Main nav section of its own, with a Count while golem's fixes to itself wait
+(U1). No Back link. The order puts what needs the Architect first and the feature's settings
+last (U25).
+
+```
+┌─ Top bar:                         Reports ───────────────┐
+│ ┌ golem proposes fixes to itself ──────────────────────┐ │ 1  only when some wait
+│ │ Proposal card (the one component, U28):              │ │
+│ │ title · lens · body                                  │ │
+│ │ [Why? (needed to turn it down)]                      │ │
+│ │ [👍 Take it]  [👎 Not this]                          │ │
+│ └──────────────────────────────────────────────────────┘ │
+│ Reports                                                  │ 2
+│ [New] Triaged  Taken  Dismissed  All                     │
+│ [All] Workers'  Golem's  Yours                           │
+│ ┌ Report card ─────────────────────────────────────────┐ │
+│ └──────────────────────────────────────────────────────┘ │
+│ ┌ What you decided ────────────────────────────────────┐ │ 3
+│ │ 👍 Fix the port… → Fix page   “reason”               │ │
+│ └──────────────────────────────────────────────────────┘ │
+│ ┌ Triage ──────────────────────────────────────────────┐ │ 4
+│ │ Triage                              [off]            │ │
+│ │ Mode                                [golem's default ▾]│
+│ │ ▸ How it works · Lately: job #N …                    │ │
+│ │ [Clear all reports and triage]                       │ │
+│ └──────────────────────────────────────────────────────┘ │
+├──────────────────────────────────────────────────────────┤
+│ ∿Now② ▣Projects ⚑Reports① ◔Insights ⚙Settings            │
+└──────────────────────────────────────────────────────────┘
+```
+
+What changes:
+- In the Main nav, with a Count (U1, U3); no longer linked from golem Settings (U4).
+- Order: fixes waiting · reports · What you decided · Triage (U25).
+- golem's fixes use the one Proposal card, with their own button words and Why? needed to turn one down (U28).
+- Triage's settings become setting rows (U42, pending).
+- The Fix page is unchanged: ‹ Reports, section Reports.
+
 ## Elements
 
 1. **golem proposes fixes to itself**: per fix, its title, lens and body; **Why?** (needed to turn one down); **👍 Take it** / **👎 Not this** (`proposal`). Taking one opens the Fix page.

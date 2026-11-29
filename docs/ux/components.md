@@ -238,3 +238,69 @@ Every `/act` post. Each control names its `action`, and each action is handled i
 | `rename`, `project-slug`, `project-delete` | Project settings: Name and address, Delete |
 | `upgrade`, `check-version`, `auto-upgrade` | golem Settings: golem (version) |
 | `triage`, `triage-mode`, `reports-clear` | Reports: Triage |
+
+## Target
+
+How the components change with the decisions. (U36–U43 are still pending.)
+
+### Setting row (U42, pending)
+
+A simple setting is a row in a grouped card: the label on the left with a short hint under it if
+needed, and the control on the right. Long explanations go in a fold at the bottom of the card.
+
+```
+┌─ Group ─────────────────────────────────────────────┐
+│ Changes at once                            [1 ▾]    │  select row
+│ Lint: widget on every page                 [on]     │  on/off button
+│ Turn off for a project with no pages.               │  hint
+│ Work on it                       [Pause project]    │  action button
+│ ▸ How it works                                      │  long explanation, folded
+└─────────────────────────────────────────────────────┘
+```
+
+A list of things you manage gets a tab of its own (Modes, Tags), and a thing with more than a
+row's worth gets a page (a mode).
+
+### Page tabs
+
+The **Project tabs** and the new **Settings tabs** (U40, pending) are the same component: a row of
+tabs under the Top bar, one lit, each with a Count when something in it waits.
+
+```
+  Jobs   Staged ①   Trials   Proposals ②   Settings        (Project tabs)
+  General   Modes   Tags                                   (Settings tabs)
+```
+
+### Ask card (U43, pending)
+
+```
+Check-in                                    Choose
+┌────────────────────────────────────┐      ┌──────────────────────────────────────┐
+│ The quiz works: ten trees…         │      │ … options with [Pick A] [Pick B] …   │
+│ [Try it ↗]  [Approve]              │      │ [Go with your pick]  or [Let it pick]│
+│ [Or say what to change…]   [Send]  │      │ [B, but bigger…]              [Send] │
+└────────────────────────────────────┘      └──────────────────────────────────────┘
+```
+
+**Approve** answers the check-in: the step is done, and its record says "Approved.". **Go with your
+pick** and **Let it pick** are answers too. None of them is a skip, and the card shows only on a
+step waiting on the Architect, so there's nothing to check. The other variants stay as they are.
+
+### Proposal card (U28)
+
+One component, `proposals_card`, for a project's proposals and for golem's fixes to itself. The
+variants differ only in their words and whether Why? is needed:
+
+| Variant | Buttons | Why? |
+| --- | --- | --- |
+| A project's proposal (Proposals tab, Now) | 👍 Build it · 👎 Not this · Dismiss | optional |
+| golem's fix to itself (Reports, Now) | 👍 Take it · 👎 Not this | needed to turn one down |
+
+### Badge (U29)
+
+One function, so the Jobs pane's search results word a job the same as everywhere else.
+
+### Job controls (U12, U38 pending)
+
+Only on the Job pane's head card: **Move to front of queue** (hidden when it's already next),
+**Move to back of queue**, **Stop job**.

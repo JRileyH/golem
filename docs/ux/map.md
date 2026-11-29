@@ -1,6 +1,6 @@
 # Site map
 
-As of 2026-11-28 (Today). Every route in `golem/golem/web.py`'s `create_app` is listed here.
+As of 2026-11-28 (Today); the [Target](#target) is at the bottom. Every route in `golem/golem/web.py`'s `create_app` is listed here.
 Names in **bold** are page names used throughout the book. Each page has its own file in
 [pages/](pages/).
 
@@ -107,3 +107,120 @@ S = needs signing in (signed out: a sign-in card, or a redirect with a Toast). P
 - **Dead end:** the Public gallery has no way back into golem.
 - **Links that hit a redirect:** `/jobs/<id>` (from the Widget and Project settings).
 - **Section lighting:** New project lights up both "Projects" and "+ New project" in the Sidebar.
+
+## Target
+
+What the decisions add up to: U1–U35, plus U36–U43, which are still pending (marked below). Once
+an area is rebuilt, its part of this section becomes the map above.
+
+### The frame
+
+Phone:
+
+```
+┌────────────────────────────────────────────────────────┐
+│ ‹ Now                 Tree Cards                   [+] │  Back: where you came from (U39, pending)
+├────────────────────────────────────────────────────────┤
+│  Jobs   Staged ①   Trials   Proposals ②   Settings     │  Project tabs (U6); scrolls sideways if it must
+├────────────────────────────────────────────────────────┤
+│ Work is paused until it's resumed (Settings ›)         │  Banner, linked to Settings → Work (U35)
+│                                                        │
+│                         Main                           │
+│                                                        │
+├────────────────────────────────────────────────────────┤
+│  ∿ Now②  ▣ Projects  ⚑ Reports①  ◔ Insights  ⚙ Settings│  Tab bar: five sections (U3)
+└────────────────────────────────────────────────────────┘
+```
+
+Desktop:
+
+```
+┌──────────────┬─────────────────────────────────────────────────────┐
+│ ☻ Golem      │ ‹ Now                 Tree Cards                    │
+│              ├─────────────────────────────────────────────────────┤
+│ ∿ Now      ② │  Jobs   Staged ①   Trials   Proposals ②   Settings  │
+│ ▣ Projects   ├─────────────────────────────────────────────────────┤
+│ ⚑ Reports  ① │                                                     │
+│ ◔ Insights   │                        Main                         │
+│ ⚙ Settings • │                                                     │
+│              │                                                     │
+│ + New project│                                                     │
+│ PROJECTS     │                                                     │
+│ ▬ Birdsong  ⚙│                                                     │
+└──────────────┴─────────────────────────────────────────────────────┘
+```
+
+Reports' Count is the number of golem's fixes to itself waiting on the Architect. The Reports
+and Insights icons are placeholders until they're drawn.
+
+### The tree
+
+Indentation means "the page above": where Back goes when there's nowhere to go back to.
+
+```
+golem.<domain>
+│
+├── Now  /                                   [Now]        pages/now.md
+│
+├── Projects  /p                             [Projects]   pages/projects.md
+│     ├── Project  /p/<slug>        Project tabs: Jobs · Staged · Trials · Proposals · Settings
+│     │     ├── Jobs        /p/<slug>, /p/<slug>/jobs/<id>     pages/project.md
+│     │     ├── Staged      /p/<slug>/staged                   pages/staged.md
+│     │     ├── Trials      /p/<slug>/trials                   pages/trials.md
+│     │     │     └── Trial page  /p/<slug>/trials/<id>        pages/trials.md
+│     │     ├── Proposals   /p/<slug>/proposals                pages/proposals.md
+│     │     └── Settings    /p/<slug>/settings                 pages/project-settings.md
+│     ├── Step page  /steps/<id>, /jobs/<id>/planned/<n>       pages/step-sheet.md
+│     └── Public gallery  /projects  (footer link, new tab)    pages/public-gallery.md
+│
+├── + New project  /new                      [Projects]   pages/new-project.md
+│
+├── Reports  /reports                        [Reports]    pages/reports.md
+│     └── Fix page  /reports/proposals/<id>
+│
+├── Insights  /insights                      [Insights]   pages/insights.md  (with Trials: which mode won)
+│
+└── Settings  /settings                      [Settings]   Settings tabs: General · Modes · Tags (U40, pending)
+      ├── General   /settings                             pages/golem-settings.md
+      ├── Modes     /settings/modes                       pages/golem-settings.md
+      │     └── Mode page  /settings/modes/<key>          pages/mode.md (U41, pending)
+      └── Tags      /settings/tags                        pages/golem-settings.md
+
+On each project's live site:
+└── Widget: Ask · Staged · Trials, linking to the Job pane and to the project's Staged and Trials tabs
+```
+
+### Route changes
+
+| Route | Change | Decision |
+| --- | --- | --- |
+| `/p/{slug}/staged` | **new**: the Staged tab | U8 |
+| `/p/{slug}/trials` | **new**: the Trials tab | U9 |
+| `/p/{slug}/trials/{trial_id:int}` | **new**: the Trial page, moved under its project | U9 |
+| `/p/{slug}/proposals` | **new**: the Proposals tab | U10 |
+| `/settings/modes` | **new**: the Modes tab | U40 (pending) |
+| `/settings/modes/{key}` | **new**: the Mode page | U41 (pending) |
+| `/settings/tags` | **new**: the Tags tab | U40 (pending) |
+| `/p/{slug}/jobs` | becomes a redirect to the Jobs tab, keeping its search | U7 |
+| `/trials` | becomes a redirect to Insights → Trials | U9 |
+| `/trials/{trial_id:int}` | becomes a redirect to `/p/<slug>/trials/<id>` | U9 |
+| `/jobs/{job_id:int}` | stays a redirect for old links; nothing in golem links to it any more | U16 |
+| `/insights` | section **Insights**, no Back link | U2 |
+| `/reports`, `/reports/proposals/{id}` | section **Reports**; Reports has no Back link | U1 |
+
+Every other route stays as it is.
+
+### What the target fixes
+
+| Finding | Where it goes |
+| --- | --- |
+| Insights and Reports buried in Settings | the Main nav: one tap from anywhere |
+| No list of a project's trials, staged changes or proposals | a project tab each: one tap from the project |
+| Trials across projects behind a Modes footnote | Insights → Trials: which mode won |
+| Three lists of a project's jobs | one: the Jobs pane, with search |
+| Job controls in three places | the Job pane head |
+| The Public gallery's dead end | opens in a new tab |
+| Links to the `/jobs/<id>` redirect | straight to the Job pane |
+| Sheet controls landing on Now | back to the page under the Sheet |
+| Back going up, not back | where you came from (U39, pending) |
+| Modes cramped in one card | a Settings tab, and a page per mode (U40, U41, pending) |

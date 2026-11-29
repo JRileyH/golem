@@ -21,6 +21,16 @@ Desktop                                           Phone: one column
 The public page of live projects ↗                       ← footer link
 ```
 
+## Target
+
+The page itself stays as it is. The footer link opens the Public gallery in a new tab (U5), and
+it's the only link to the gallery in golem (the Settings one goes with U4).
+
+```
+ … Project cards …
+The public page of live projects ↗          ← opens in a new tab
+```
+
 ## Elements
 
 1. **Project cards** (see [components.md](../components.md#project-card-projects)): screenshot, colour, name, Badge, summary, tag, site ↗, latest job with its Route strip.

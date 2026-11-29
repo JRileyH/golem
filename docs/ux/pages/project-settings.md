@@ -50,6 +50,47 @@ What it's for: how golem works on one project, and renaming, moving or deleting 
 └────────────────────────────────────────────────────┘
 ```
 
+## Target
+
+What's left once the job controls, the job list, YOLO and Proposals have moved: what's about the
+whole project, in grouped cards of setting rows (U23, U42 pending).
+
+```
+┌─ Top bar: ‹ Tree Cards          Tree Cards: settings ────┐
+├─ Jobs  Staged  Trials  Proposals  [Settings] ────────────┤
+│ ┌ How it runs ─────────────────────────────────────────┐ │ 1
+│ │ Default mode                [golem's default ▾]      │ │
+│ │ Changes at once             [1 ▾]                    │ │
+│ │ Work on it                  [Pause project]          │ │
+│ │ ▸ How it works                                       │ │
+│ └──────────────────────────────────────────────────────┘ │
+│ ┌ golem's widget and lint ─────────────────────────────┐ │ 2
+│ │ Lint: widget on every page          [on]             │ │
+│ │ Turn off for a project with no pages, like an API.   │ │
+│ │ ▸ What the widget does: Ask · Staged · Trials        │ │
+│ └──────────────────────────────────────────────────────┘ │
+│ ┌ Tag ─────────────────────────────────────────────────┐ │ 3
+│ │ Tag                         [Game ▾]   The tags ›    │ │
+│ └──────────────────────────────────────────────────────┘ │
+│ ┌ Name and address ────────────────────────────────────┐ │ 4
+│ │ Name      [Tree Cards        ]  [Rename]             │ │
+│ │ Address   [tree-cards        ]  [Move]               │ │
+│ └──────────────────────────────────────────────────────┘ │
+│ ┌ Delete ──────────────────────────────────────────────┐ │ 5
+│ │ [Type tree-cards to confirm]     [Delete for good]   │ │
+│ └──────────────────────────────────────────────────────┘ │
+└──────────────────────────────────────────────────────────┘
+```
+
+What changes:
+1. **How it runs**: Default mode, Changes at once (its long paragraph goes into "How it works") and Pause, as rows.
+2. **golem's widget and lint**: the switch says what it does (U24). Its explanation covers the widget's three tabs (U34).
+3. **Tag**: "The tags ›" goes to golem Settings → Tags (U40, pending).
+4. **Name and address**, 5. **Delete**: unchanged.
+
+Gone from here: **Staged changes** (YOLO) → the Staged tab (U8); **Proposals** → the Proposals tab
+(U10); **This job** → the Job pane head only (U12); **Jobs (n)** (U13).
+
 ## Elements
 
 | # | Card | Controls | Action |

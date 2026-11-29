@@ -37,6 +37,30 @@ Code: `web.show_step` → `sheet_html` → `pages.sheet`, `pages.sheet_controls`
 └───────────────────────────────────────────────────────┘
 ```
 
+## Target
+
+```
+┌─ Sheet ──────────────────────────────────────────── ✕ ┐
+│ ▬ Tree Cards · job #1 · step 9 of 18                  │
+│ review                                 [· to come]    │
+│ … (1–9 unchanged) …                                   │
+│ ┌ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┐ │
+│   This step only: [model ▾] [effort ▾]                │
+│   [Context for this step only…]  [Add]                │
+│   [Skip]            (optional, still to come only)    │
+│   [What did you see?] [Create a report] (failed)      │
+│ └ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┘ │
+└───────────────────────────────────────────────────────┘
+  every control comes back to the page under the Sheet, with the Sheet open again
+```
+
+What changes:
+- **Every control comes back to the page the Sheet was opened on**, with `#/steps/N` so the Sheet opens again (U14), not to Now.
+- **A Pick** comes back to the job's address, so on a phone the job is still there (U15).
+- **Run <project> next** goes: the job's place in the queue is changed from its Job pane (U12, U38).
+- **Skip** shows only on an optional step still to come. A step waiting on the Architect is answered from its Ask card, not skipped (U43, pending).
+- The **Step page**'s Back link goes where you came from, else ‹ Job #N (U39, pending).
+
 ## Elements
 
 1. **Header**: project · job # · "step X of Y"; the label with a state Badge; "Agent step" or "Golem's own step", and "optional".
