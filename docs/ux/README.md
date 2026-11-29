@@ -124,6 +124,9 @@ Desktop (64rem and wider): the Tab bar and the Top bar's + New project go, and t
 | **Ask card** | golem waiting on the Architect: a check-in, a pick, a staged change, a trial arm, or a question |
 | **Request box** | "Ask for…" on the Jobs pane: the text box and Ask, then **Options** (a fold: Workflow, Mode, Compare with, Ship, as a grid) |
 | **Proposal card** | One of golem's proposals, with 👍 / 👎 / Dismiss |
+| **Fix** | One of golem's proposals for itself, from its triage, named F12; with a priority (Critical, Major, Minor). Taken → Merged → Fixed |
+| **Backlog** | golem's fixes to itself waiting on the Architect, the worst first; Reports shows the top 5 |
+| **Report line** | A report in a line: "Worker on job 87: couldn't test in a browser" |
 | **Activity** | A job's messages, oldest first (golem's on the left, the Architect's on the right) |
 | **Widget** | The panel on the Architect's project sites, with its **widget tabs**: Ask · Staged · Trials |
 | **Public gallery** | `/projects` (and `projects.<domain>`): live projects, for anyone. Not part of the frame |
