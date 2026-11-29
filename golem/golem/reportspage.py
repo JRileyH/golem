@@ -9,14 +9,14 @@ are-you-sure. Signed in only: they quote runs and errors.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from html import escape
 from urllib.parse import urlencode
 
-from . import reports, triage
+from . import triage
 from .pages import action_form, select_form, setting_row, settings_card
-from .proposalspage import proposals_card
+from .proposalspage import proposals_card, report_line
 from .store import Job, Proposal, Report
 from .watch import span
 
@@ -41,10 +41,11 @@ class Triage:
 
     on: bool
     jobs: list[tuple[Job, float, int | None]]  # the latest first: each with its cost and its triage step
-    waiting: list[Proposal]
+    waiting: list[Proposal]  # in order (triage.rank)
     decided: list[Proposal]
     mode: str = ""  # the mode it runs in (the Architect's setting), "" for golem's default
     modes: tuple[tuple[str, str], ...] = ()  # (key, name): golem's modes, to pick from
+    cited: dict[int, list[Report]] = field(default_factory=dict)  # the reports each waiting fix answers, by its id
 
 
 def page(rows: list[Report], state: str, source: str, now: datetime, t: Triage) -> str:
@@ -52,7 +53,7 @@ def page(rows: list[Report], state: str, source: str, now: datetime, t: Triage) 
     body = "<div class=card><ol class=reports>" + "".join(_row(r, now) for r in rows) + "</ol></div>" if rows else "<p class=empty>No reports here.</p>"
     # what waits on the Architect, then what happened, then the feature's settings (docs/ux decision U25)
     return (
-        f"<section class=reports-page>{proposals_card(t.waiting, '/reports', golems=True)}<h2 class=section-title>Reports</h2>"
+        f"<section class=reports-page>{proposals_card(t.waiting, '/reports', golems=True, cited=t.cited)}<h2 class=section-title>Reports</h2>"
         f"{ABOUT}{filters}{body}{decided_card(t.decided)}{triage_card(t, now)}</section>"
     )
 
@@ -129,15 +130,6 @@ def _filters(name: str, current: str, choices: tuple[tuple[str, str], ...], keep
     return f"<nav class=windows aria-label='{name}'>{links}</nav>"
 
 
-def line(r: Report) -> str:
-    """A report's line (reports.headline), its job a link: "Worker on job 87: couldn't test in a browser"."""
-    text = escape(reports.headline(r.source, r.job_id, r.summary))
-    if r.job_id and r.slug:
-        job = f"job {r.job_id}"
-        text = text.replace(job, f"<a href='/p/{escape(r.slug)}/jobs/{r.job_id}'>{job}</a>", 1)
-    return text
-
-
 def _row(r: Report, now: datetime) -> str:
     """A report in a line (docs/ux decision R9): how bad, what happened, how often and when, with
     where, triage's word on it and its detail folded."""
@@ -150,6 +142,6 @@ def _row(r: Report, now: datetime) -> str:
     detail = f"<pre class=log>{escape(r.detail)}</pre>" if r.detail else ""
     return (
         f"<li class=report><details><summary><span class='badge {TONES.get(r.impact, 'finished')}'>{escape(r.impact)}</span>"
-        f"<span class=report-line>{line(r)}</span><span class=muted>{times}{when}</span></summary>"
+        f"<span class=report-line>{report_line(r)}</span><span class=muted>{times}{when}</span></summary>"
         f"<p class=sub>#{r.id} · {' · '.join(where)}</p>{note}{detail}</details></li>"
     )

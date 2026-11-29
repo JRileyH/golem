@@ -180,7 +180,18 @@ Posts to `/p/<slug>/ask`. Signed in only. Code: `projectpage.ask_form`.
 
 On the Jobs pane (folded: "golem proposes N") and on Now (folded per project). golem's
 proposals for itself use a variant on Reports and Now: 👍 Take it / 👎 Not this, with "Why?"
-needed to turn one down. Code: `proposalspage.proposals_card` (`golems=True` for golem's own).
+needed to turn one down; a **priority** Badge first in the chips (Critical, Major, Minor: R3);
+"How it'd be fixed" for the plan; and, on Reports, a fold **The N reports it answers**, a
+**Report line** each (R1). They're listed the worst first, not the oldest. Code:
+`proposalspage.proposals_card` (`golems=True` for golem's own, `cited=` for the reports).
+
+## Report line
+
+`Worker on job 87: couldn't test in a browser` · `Incident on job 4: build ran out of its 60
+turns` · `Your report on job 89: hung on pkill -f vite`. Who filed it, the job it was on (a
+link), and what happened, written in the past tense by whoever filed it (R1). On the Reports
+list, with its impact Badge, how often and when, and the rest folded; in a fix's fold, with how
+often. Code: `proposalspage.report_line`, from `reports.headline`.
 
 ## Badge
 

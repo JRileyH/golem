@@ -1051,6 +1051,31 @@ def test_the_architect_takes_a_fix_golem_proposes_to_itself_or_turns_it_down(gol
     assert page.get("/reports/proposals/9999").status_code == 404
 
 
+def test_golems_fixes_are_cards_the_worst_first_with_their_reports_folded(golem, page):
+    from golem.store import INTERNAL, TRIAGE
+
+    golem.store.internal_project()
+    job = golem.store.add_job(INTERNAL, "change", "Triage golem's reports up to #3", "triage", start=TRIAGE)
+    a = golem.store.add_report("environment", "blocked", "couldn't test in a browser: chromium is missing", job_id=page.job.id, slug="trees")
+    b = golem.store.file_incident("f1", "environment", "blocked", "merge failed: GraphQL", job_id=page.job.id, slug="trees")
+    golem.store.file_incident("f1", "environment", "blocked", "merge failed: GraphQL", job_id=page.job.id, slug="trees")
+    card = {"gain": "Workers can test in a browser again.", "changes": ["chromium in the image"], "saw": "2 reports, 2 jobs stopped",
+            "tradeoff": "", "size": "small", "plan": "Install chromium in the Dockerfile."}  # fmt: skip
+    made = [("Tidy the deploy skill's wording", "Change: tidy it.", "instructions", [], {}, "minor"),
+            ("Put chromium in the image", "Workers can test…", "environment", [a.id, b.id], card, "critical")]  # fmt: skip
+    golem.store.add_triaged(job.id, b.id, made, {})
+    sign_in(page)
+    main = page.get("/reports").text.split("<main")[1]
+    assert main.index("Put chromium in the image") < main.index("Tidy the deploy skill") < main.index("<h2 class=section-title>Reports</h2>")
+    assert "<p class=chips><span class='badge trouble'>Critical</span><span class=chip>environment</span><span class=chip>small</span>" in main
+    assert "<span class='badge finished'>Minor</span>" in main and "<summary>How it'd be fixed</summary>" in main
+    assert "<details class=fix-reports><summary>The 2 reports it answers</summary>" in main
+    assert f"<li>Worker on <a href='/p/trees/jobs/{page.job.id}'>job {page.job.id}</a>: couldn&#x27;t test in a browser" in main
+    assert f"Incident on <a href='/p/trees/jobs/{page.job.id}'>job {page.job.id}</a>: merge failed: GraphQL <span class=muted>2×</span>" in main
+    now = page.get("/").text
+    assert now.index("Put chromium in the image") < now.index("Tidy the deploy skill")  # Now's fold, in the same order
+
+
 def test_the_architect_clears_all_reports_and_triage_once_theyre_out_of_date(golem, page):
     from golem import triage
     from golem.store import INTERNAL

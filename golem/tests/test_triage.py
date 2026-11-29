@@ -30,9 +30,10 @@ def reports(golem, n: int = 5, batch: str = "") -> list:
     return made
 
 
-def proposal(title: str, cited: list[int], area: str = "instructions") -> dict:
-    return {"title": title, "area": area, "problem": "Workers lose 20 turns a scaffold.", "change": "Say port 8080 in skills/deploy.md.",
-            "where": "skills/deploy.md", "size": "small", "reports": cited}  # fmt: skip
+def proposal(title: str, cited: list[int], area: str = "instructions", priority: str = "major") -> dict:
+    return {"title": title, "priority": priority, "area": area, "gain": "Workers stop losing 20 turns a scaffold.",
+            "changes": ["skills/deploy.md says port 8080"], "saw": "3 reports from 2 jobs", "size": "small",
+            "plan": "Workers lose 20 turns a scaffold. Say port 8080 in skills/deploy.md.", "reports": cited}  # fmt: skip
 
 
 def answer(proposals: list[dict], notes: list[dict] | None = None, verdict: str = "done") -> dict:
@@ -122,8 +123,13 @@ def test_a_triage_reads_the_new_reports_and_proposes_fixes_to_golem(golem):
         assert [r["id"] for r in json.loads((scratch / "reports.json").read_text())] == [r.id for r in made]
 
         [p] = golem.store.proposals(INTERNAL)
-        assert (p.title, p.lens, p.state, p.job_id) == ("Fix the port in skills/deploy.md", "instructions", "open", job.id)
-        assert p.body.endswith(f"Reports: #{made[0].id}, #{made[2].id}") and "Change: Say port 8080" in p.body
+        assert (p.title, p.lens, p.state, p.job_id, p.priority) == ("Fix the port in skills/deploy.md", "instructions", "open", job.id, "major")
+        # a card like a project proposal's (docs/ux R1), its body the whole as plain text for the prompt
+        card = json.loads(p.card)
+        assert (card["gain"], card["changes"], card["saw"], card["size"]) == (
+            "Workers stop losing 20 turns a scaffold.", ["skills/deploy.md says port 8080"], "3 reports from 2 jobs", "small")
+        assert p.body.startswith("Workers stop losing 20 turns a scaffold.\n\n- skills/deploy.md says port 8080") and "Plan:\nWorkers lose" in p.body
+        assert [r.id for r in golem.store.proposal_reports(p.id)] == [made[0].id, made[2].id]
         after = {r.id: r for r in golem.store.reports()}
         assert {after[r.id].state for r in made} == {"triaged"} and after[later.id].state == "new"
         assert after[made[0].id].proposal_id == p.id and after[made[1].id].note == "GitHub was down"

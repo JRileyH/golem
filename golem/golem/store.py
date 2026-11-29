@@ -190,7 +190,8 @@ CREATE TABLE IF NOT EXISTS proposals (
     built_by INTEGER,                -- the change job an accepted one became, once it's queued
     created_at TEXT NOT NULL,
     decided_at TEXT,
-    issue INTEGER                    -- its GitHub issue: a record, never read back
+    issue INTEGER,                   -- its GitHub issue: a record, never read back
+    priority TEXT NOT NULL DEFAULT '' -- a fix to golem (triage.py): critical | major | minor; '' for a project's
 );
 -- Changes on one project that ship together (shipments.py): one job's ship steps carry them all.
 CREATE TABLE IF NOT EXISTS shipments (
@@ -277,7 +278,7 @@ MIGRATIONS = {
         "seen": "TEXT NOT NULL DEFAULT ''",
         "pointed": "TEXT NOT NULL DEFAULT ''",
     },
-    "proposals": {"issue": "INTEGER", "card": "TEXT NOT NULL DEFAULT '{}'"},
+    "proposals": {"issue": "INTEGER", "card": "TEXT NOT NULL DEFAULT '{}'", "priority": "TEXT NOT NULL DEFAULT ''"},
     "runs": {"step_id": "INTEGER", "glance": "TEXT NOT NULL DEFAULT ''"},  # glance: where its time went (glance.py), once it ended
     "steps": {
         "optional": "INTEGER NOT NULL DEFAULT 0",
@@ -395,6 +396,7 @@ class Proposal:
     decided_at: str | None
     issue: int | None = None  # its GitHub issue, a record of it there: golem never reads it back
     card: str = "{}"  # JSON: its fields for the card the Architect decides from (proposals.collect); {} before cards
+    priority: str = ""  # a fix to golem (triage.py): critical | major | minor; "" for a project's
 
 
 @dataclass
@@ -1261,17 +1263,19 @@ class Store:
         rows = self.db.execute(f"SELECT {LISTED} FROM jobs WHERE start = ? ORDER BY id DESC LIMIT ?", (start, limit))
         return [Job(**r) for r in rows][::-1]
 
-    def add_triaged(self, job_id: int, upto: int, made: list[tuple[str, str, str, list[int]]], notes: dict[int, str]) -> list[Proposal]:
+    def add_triaged(self, job_id: int, upto: int, made: list[tuple], notes: dict[int, str]) -> list[Proposal]:
         """What a triage job (triage.py) made of the new reports up to #`upto`: its proposals for
-        golem, (title, body, area, the reports each cites), in place of any it made before (its
-        step ran again); each report it read triaged, with the proposal citing it or its note."""
+        golem, (title, body, area, the reports each cites, its card, its priority: triage.Made), in
+        place of any it made before (its step ran again); each report it read triaged, with the
+        proposal citing it or its note."""
         with self.db:
             self.db.execute("BEGIN")
             self.db.execute("DELETE FROM proposals WHERE job_id = ? AND state = 'open'", (job_id,))
-            for title, body, area, cited in made:
+            for title, body, area, cited, *more in made:
+                card, priority = (more + [{}, ""])[:2]
                 cur = self.db.execute(
-                    "INSERT INTO proposals (slug, job_id, lens, title, body, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                    (INTERNAL, job_id, area, title, body, now()),
+                    "INSERT INTO proposals (slug, job_id, lens, title, body, card, priority, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (INTERNAL, job_id, area, title, body, json.dumps(card), priority, now()),
                 )
                 self.db.executemany(
                     "UPDATE reports SET proposal_id = ? WHERE id = ? AND id <= ? AND state = 'new'",

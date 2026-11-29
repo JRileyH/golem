@@ -101,8 +101,8 @@ def _row(lane: LaneData, flows: dict[str, str], now: datetime) -> str:
 
 def _proposals(project: Project, items: list[Proposal]) -> str:
     """A project's undecided proposals, folded to a line: open it to thumb each. golem's for
-    itself (triage.py) open with the Reports page's card."""
-    oldest = sorted(items, key=lambda p: p.id)
+    itself (triage.py) open with the Reports page's card, in the order given (the worst first)."""
+    oldest = items if project.slug == INTERNAL else sorted(items, key=lambda p: p.id)
     titles = ", ".join(p.title for p in oldest[:3]) + ("…" if len(items) > 3 else "")
     if project.slug == INTERNAL:
         return (

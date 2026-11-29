@@ -21,13 +21,14 @@ changes itself: the Architect makes the fix.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import asdict
 from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import engine, workflows
 from .harness import VERDICT_SCHEMA
-from .proposals import PRIORITY, SIZES
+from .proposals import CAPS, MAX_CHANGES, PRIORITY, SIZES, text
 from .reports import WHO
 from .store import ACTIVE, INTERNAL, TRIAGE, Job, Proposal, Report, Store
 
@@ -42,6 +43,7 @@ MAX_OPEN = 5  # golem's proposals for itself awaiting the Architect before triag
 SHOWN = 30  # reports one triage reads
 MAX_PER_RUN = 3
 AREAS = ("instructions", "workflow", "code", "tools", "environment")
+PRIORITIES = ("critical", "major", "minor")  # worst first: how a fix ranks (docs/ux decision R3)
 SOURCE = Path(__file__).resolve().parent  # golem's source as it runs: read-only in the image
 ON = "on"  # kv `triage`
 
@@ -66,15 +68,30 @@ SCHEMA = {
             "items": {
                 "type": "object",
                 "properties": {
-                    "title": {"type": "string", "description": "The fix in a few words"},
+                    "title": {"type": "string", "description": "The fix in at most 8 words, starting with a verb"},
+                    "priority": {
+                        "enum": list(PRIORITIES),
+                        "description": "critical: it stopped jobs or blocked workers, or keeps happening across projects; "
+                        "major: it costs real time or turns; minor: rare, cheap or cosmetic",
+                    },
                     "area": {"enum": list(AREAS)},
-                    "problem": {"type": "string", "description": "What goes wrong for workers and what it costs, from the reports"},
-                    "change": {"type": "string", "description": "What to change in golem, concretely enough for a session in golem's repo to make it"},
-                    "where": {"type": "string", "description": "The files to change, as paths in golem's repo"},
+                    "gain": {"type": "string", "description": "What it fixes for workers, in one sentence of at most 20 words"},
+                    "changes": {
+                        "type": "array",
+                        "maxItems": MAX_CHANGES,
+                        "items": {"type": "string"},
+                        "description": "What will be different in golem: one to four lines of at most 12 words",
+                    },
+                    "saw": {"type": "string", "description": "The evidence in one sentence, with numbers: how many reports, jobs, turns"},
                     "size": {"enum": list(SIZES)},
+                    "plan": {
+                        "type": "string",
+                        "description": "For the Claude Code session that makes it, not the Architect: what goes wrong and what it "
+                        "costs, what to change in golem concretely, the files (paths in golem's repo), and how to check it",
+                    },
                     "reports": {"type": "array", "items": {"type": "integer"}, "description": "The ids of the reports it answers"},
                 },
-                "required": ["title", "area", "problem", "change", "where", "size", "reports"],
+                "required": ["title", "priority", "area", "gain", "changes", "saw", "size", "plan", "reports"],
                 "additionalProperties": False,
             },
         },
@@ -168,30 +185,45 @@ def write_reports(path: Path, found: list[Report]) -> None:
     path.write_text(json.dumps([asdict(r) for r in found], indent=2))
 
 
-def collect(raw: object, notes: object, read: list[Report]) -> tuple[list[tuple[str, str, str, list[int]]], dict[int, str]]:
-    """What a triage returned: each proposal's (title, body, area, the ids it cites among the
-    reports it read), up to MAX_PER_RUN, and a word on the reports it left out, by id."""
+# A fix triage made: its title, its body (the card as plain text, for the prompt), its area, the
+# reports it cites, its card (proposals.collect's fields) and its priority.
+Made = tuple[str, str, str, list[int], dict, str]
+
+
+def collect(raw: object, notes: object, read: list[Report]) -> tuple[list[Made], dict[int, str]]:
+    """What a triage returned: each fix (Made) citing the reports it read, up to MAX_PER_RUN, as a
+    card like a project proposal's (docs/ux decision R1); and a word on the reports it left out, by id."""
     ids = {r.id for r in read}
     made = []
     for item in raw if isinstance(raw, list) else []:
         if not isinstance(item, dict) or len(made) == MAX_PER_RUN:
             continue
-        title, problem, change, where = (" ".join(str(item.get(k) or "").split()) for k in ("title", "problem", "change", "where"))
-        if not title or not change:
+        title, gain, saw = (_line(item.get(k))[: CAPS[k]] for k in ("title", "gain", "saw"))
+        listed = item.get("changes") if isinstance(item.get("changes"), list) else []
+        changes = [c for c in (_line(x)[: CAPS["change"]] for x in listed) if c][:MAX_CHANGES]
+        plan = re.sub(r"\n{3,}", "\n\n", str(item.get("plan") or "").replace("\r", "").strip())[: CAPS["plan"]]
+        if not title or not (gain or changes) or not plan:
             continue
         cited = sorted({i for i in item.get("reports") or [] if isinstance(i, int) and i in ids})
         size = item.get("size") if item.get("size") in SIZES else ""
         area = item.get("area") if item.get("area") in AREAS else "code"
-        body = "\n\n".join(p for p in (
-            f"Problem: {problem[:1500]}" if problem else "", f"Change: {change[:2000]}", f"Where: {where[:500]}" if where else "",
-            f"Size: {size}." if size else "", f"Reports: {', '.join(f'#{i}' for i in cited)}" if cited else "",
-        ) if p)  # fmt: skip
-        made.append((title[:100], body, area, cited))
+        priority = item.get("priority") if item.get("priority") in PRIORITIES else "major"
+        card = {"gain": gain, "changes": changes, "saw": saw, "tradeoff": "", "size": size, "plan": plan}
+        made.append((title, text(card), area, cited, card, priority))
     said = {}
     for n in notes if isinstance(notes, list) else []:
         if isinstance(n, dict) and n.get("report") in ids:
-            said[n["report"]] = " ".join(str(n.get("why") or "").split())[:300]
+            said[n["report"]] = _line(n.get("why"))[:300]
     return made, said
+
+
+def _line(value: object) -> str:
+    return " ".join(str(value or "").split())
+
+
+def rank(p: Proposal) -> tuple[int, int]:
+    """Where a fix comes in the list: the worst priority first, then the oldest (docs/ux decision R3)."""
+    return (PRIORITIES.index(p.priority) if p.priority in PRIORITIES else len(PRIORITIES), p.id)
 
 
 QUOTED_CHARS = 1500  # of each report's detail in a fix prompt: the whole is on the Reports page

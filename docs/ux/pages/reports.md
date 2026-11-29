@@ -13,7 +13,13 @@ Architect decided on them.
 ┌─ Top bar:                         Reports ───────────────┐
 │ ┌ golem proposes fixes to itself ──────────────────────┐ │ 1  only when some wait
 │ │ Proposal card (the one component, U28):              │ │
-│ │ title · lens · body                                  │ │
+│ │ Put chromium in the image                            │ │
+│ │ [Critical] environment small                         │ │
+│ │ Workers can test in a browser again.                 │ │
+│ │ ▸ chromium in the image                              │ │
+│ │ Seen 2 reports, 2 jobs stopped                       │ │
+│ │ ▸ How it'd be fixed                                  │ │
+│ │ ▸ The 2 reports it answers                           │ │
 │ │ [Why? (needed to turn it down)]                      │ │
 │ │ [👍 Take it]  [👎 Not this]                          │ │
 │ └──────────────────────────────────────────────────────┘ │
@@ -40,8 +46,8 @@ Architect decided on them.
 
 ## Elements
 
-1. **golem proposes fixes to itself** (only while some wait): the one Proposal card (`proposalspage.proposals_card`, golem's words): title, lens, body; **Why?** (needed to turn one down); **👍 Take it** / **👎 Not this** (`proposal`). Taking one opens the Fix page.
-2. **Reports**: the heading and hint; the **state filter** (New, default / Triaged / Taken / Dismissed / All) and **source filter** (All / Workers' / Golem's / Yours); then the reports (up to 200) in a card, **a line each** (R9): the impact (blocked/costly/minor), the report's line (`reportspage.line`: who, on which job, and what happened, "Worker on job 87: couldn't test in a browser", the job a link; R1), and how often and when ("3× · 2h ago"). Opening one shows #id · kind · project · step · model · golem sha · when it first happened, triage's word on it, and its detail.
+1. **golem proposes fixes to itself** (only while some wait), the worst first (`triage.rank`: Critical, Major, Minor, then the oldest; R3): the one Proposal card (`proposalspage.proposals_card`, golem's words), laid out like a project's (R1): the title; the **priority** as a Badge (Critical red, Major amber, Minor plain), the area and size; what it fixes; up to 4 lines of what changes; **Seen** (the evidence); the folds **How it'd be fixed** (the plan, for the session that makes it) and **The N reports it answers** (a report line each, with how often: `proposalspage.fix_reports`); **Why?** (needed to turn one down); **👍 Take it** / **👎 Not this** (`proposal`). Taking one opens the Fix page. A fix from before cards shows its body instead.
+2. **Reports**: the heading and hint; the **state filter** (New, default / Triaged / Taken / Dismissed / All) and **source filter** (All / Workers' / Golem's / Yours); then the reports (up to 200) in a card, **a line each** (R9): the impact (blocked/costly/minor), the report's line (`proposalspage.report_line`: who, on which job, and what happened, "Worker on job 87: couldn't test in a browser", the job a link; R1), and how often and when ("3× · 2h ago"). Opening one shows #id · kind · project · step · model · golem sha · when it first happened, triage's word on it, and its detail.
 3. **What you decided** (when any): 👍/👎, the title (taken ones → Fix page), and the reason.
 4. **Triage**, setting rows: **Triage** On/Off, **Mode**, **Clear** (Clear all reports and triage: danger, long confirm); then "Lately:" (recent triage jobs, job #N → its Step page, with state, age and cost); "How it works" folded.
 

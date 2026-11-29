@@ -8,11 +8,13 @@ from __future__ import annotations
 
 from html import escape
 
-from . import proposals
+from . import proposals, reports
 from .conversation import _linked
 from .pages import _hidden, select_form, setting_row, settings_card, signin_card
 from .proposals import LENSES, WAITING, kinds
-from .store import EVERY, Project, Proposal
+from .store import EVERY, Project, Proposal, Report
+
+PRIORITY_TONES = {"critical": "trouble", "major": "waiting", "minor": "finished"}  # a fix's priority, as a Badge's colors
 
 
 def href(project: Project) -> str:
@@ -37,11 +39,12 @@ def open_card(project: Project, waiting: list[Proposal], back: str) -> str:
     return f"<section class='card proposals'><h2>golem proposes</h2><p class=empty>Nothing waiting on you. {when}</p></section>"
 
 
-def proposals_card(waiting: list[Proposal], back: str, golems: bool = False) -> str:
-    """golem's proposals awaiting the Architect, oldest first, each with a thumbs up or down and room
-    for why: the one Proposal card (docs/ux decision U28). A project's: 👍 builds it, and Dismiss takes
-    one off the list saying nothing. golem's own fixes to itself (`golems`, triage.py): 👍 takes it
-    (its prompt opens, for the Architect to make), and turning one down needs a why."""
+def proposals_card(waiting: list[Proposal], back: str, golems: bool = False, cited: dict[int, list[Report]] | None = None) -> str:
+    """golem's proposals awaiting the Architect, each with a thumbs up or down and room for why: the
+    one Proposal card (docs/ux decision U28). A project's, oldest first: 👍 builds it, and Dismiss
+    takes one off the list saying nothing. golem's own fixes to itself (`golems`, triage.py), in the
+    order given (triage.rank): 👍 takes it (its prompt opens, for the Architect to make), and turning
+    one down needs a why; each with its priority and, folded, the reports it answers (`cited`, by id)."""
     if not waiting:
         return ""
     if golems:
@@ -56,31 +59,52 @@ def proposals_card(waiting: list[Proposal], back: str, golems: bool = False) -> 
         why, buttons = "Why? (optional)", (
             "<button name=value value=accept class=primary>👍 Build it</button><button name=value value=reject>👎 Not this</button>"
             "<button name=value value=dismiss class='quiet dismiss' title='Off your list with no feedback: golem may suggest it again'>Dismiss</button>")
+    cited = cited or {}
     items = "".join(
-        f"<li class=proposal><h4>{escape(p.title)}</h4>{_proposal(p)}"
+        f"<li class=proposal><h4>{escape(p.title)}</h4>{_proposal(p, golems)}{fix_reports(cited.get(p.id, []))}"
         f"<form method=post action=/act>{_hidden(action='proposal', proposal=p.id, back=back)}"
         f"<input name=reason placeholder='{why}' aria-label='Why, for {escape(p.title)}' maxlength=1000>"
         f"<div class=row-form>{buttons}</div></form></li>"
-        for p in sorted(waiting, key=lambda p: p.id)
+        for p in (waiting if golems else sorted(waiting, key=lambda p: p.id))
     )
     return f"<section class='card proposals'><h2>{title}</h2><p class=sub>{about}</p><ol>{items}</ol></section>"
 
 
-def _proposal(p: Proposal) -> str:
-    """A proposal's card, to take in at a glance: its kind and size, what it gets the Architect, what changes,
-    what golem saw and what it costs, with the worker's plan folded away. One from before cards
-    has only its body."""
+def _proposal(p: Proposal, golems: bool = False) -> str:
+    """A proposal's card, to take in at a glance: a fix's priority, its kind and size, what it gets the
+    Architect, what changes, what golem saw and what it costs, with the worker's plan folded away. One
+    from before cards has only its body."""
     c = proposals.card(p)
+    priority = f"<span class='badge {PRIORITY_TONES[p.priority]}'>{p.priority.capitalize()}</span>" if p.priority in PRIORITY_TONES else ""
     if not c:
-        return f"<p class=muted>{escape(p.lens)}</p><p class=fix-body>{_linked(p.body)}</p>"
-    chips = "".join(f"<span class=chip>{escape(x)}</span>" for x in (p.lens, c.get("size")) if x)
+        return f"<p class=muted>{priority}{escape(p.lens)}</p><p class=fix-body>{_linked(p.body)}</p>"
+    chips = priority + "".join(f"<span class=chip>{escape(x)}</span>" for x in (p.lens, c.get("size")) if x)
     changes = "".join(f"<li>{_linked(x)}</li>" for x in c.get("changes") or [])
     facts = "".join(f"<p class=fact><b>{k}</b> {_linked(c[f])}</p>" for k, f in (("Seen", "saw"), ("Trade-off", "tradeoff")) if c.get(f))
-    folded = f"<details class=plan><summary>How it'd be built</summary><p>{_linked(c['plan'])}</p></details>" if c.get("plan") else ""
+    how = "How it'd be fixed" if golems else "How it'd be built"
+    folded = f"<details class=plan><summary>{how}</summary><p>{_linked(c['plan'])}</p></details>" if c.get("plan") else ""
     return (
         f"<p class=chips>{chips}</p>" + (f"<p class=gain>{_linked(c['gain'])}</p>" if c.get("gain") else "")
         + (f"<ul class=changes>{changes}</ul>" if changes else "") + facts + folded
     )  # fmt: skip
+
+
+def report_line(r: Report) -> str:
+    """A report's line (reports.headline), its job a link: "Worker on job 87: couldn't test in a browser"."""
+    text = escape(reports.headline(r.source, r.job_id, r.summary))
+    if r.job_id and r.slug:
+        job = f"job {r.job_id}"
+        text = text.replace(job, f"<a href='/p/{escape(r.slug)}/jobs/{r.job_id}'>{job}</a>", 1)
+    return text
+
+
+def fix_reports(cited: list[Report]) -> str:
+    """The reports a fix to golem answers, folded: a line each, with how often (docs/ux decision R1)."""
+    if not cited:
+        return ""
+    lines = "".join(f"<li>{report_line(r)}{f' <span class=muted>{r.count}×</span>' if r.count > 1 else ''}</li>" for r in cited)
+    n = len(cited)
+    return f"<details class=fix-reports><summary>The {n} report{'s' if n != 1 else ''} it answers</summary><ul>{lines}</ul></details>"
 
 
 def decided_card(decided: list[Proposal]) -> str:

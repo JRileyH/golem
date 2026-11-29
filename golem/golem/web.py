@@ -51,7 +51,7 @@ from .live import LiveRuns
 from .pages import LaneData, NavProject, SheetData
 from .push import Push
 from .scheduler import Scheduler
-from .store import ACTIVE, INTERNAL, LOOKS, TRIAGE, Job, Project, Step, Store
+from .store import ACTIVE, INTERNAL, LOOKS, TRIAGE, Job, Project, Proposal, Step, Store
 from .talk import STATUS
 
 if TYPE_CHECKING:
@@ -322,7 +322,7 @@ def create_app(
             for p in store.projects():
                 if open_ := store.proposals(p.slug, ("open",)):
                     waiting[p.slug] = (p, open_)
-            if open_ := store.proposals(INTERNAL, ("open",)):  # golem's fixes to itself (triage.py)
+            if open_ := golems_fixes():  # golem's fixes to itself (triage.py)
                 waiting[INTERNAL] = (store.project(INTERNAL), open_)
         body = now_page.page(active, finished, waiting, news(), flow_names(), signed, now)
         return respond(request, "golem", body, signed, here="now")
@@ -524,11 +524,16 @@ def create_app(
             runs = store.runs(job.id)
             step = next((s.id for s in store.steps(job.id) if s.kind == "agent"), None)
             jobs.append((job, sum(r["cost_usd"] or 0 for r in runs), step))
-        mine = store.proposals(INTERNAL, limit=40)
+        waiting = golems_fixes()
+        decided = [p for p in store.proposals(INTERNAL, ("accepted", "rejected"), limit=20)]
         return reportspage.Triage(
-            store.get("triage") == triage.ON, jobs, [p for p in mine if p.state == "open"], [p for p in mine if p.state != "open"][:20],
-            store.get("triage_mode") or "", tuple(mode_choices()),
+            store.get("triage") == triage.ON, jobs, waiting, decided, store.get("triage_mode") or "", tuple(mode_choices()),
+            {p.id: store.proposal_reports(p.id) for p in waiting},
         )
+
+    def golems_fixes() -> list[Proposal]:
+        """golem's fixes to itself awaiting the Architect, the worst first (triage.rank)."""
+        return sorted(store.proposals(INTERNAL, ("open",)), key=triage.rank)
 
     async def fix_page(request: Request) -> Response:
         """A fix to golem the Architect took from its triage: the prompt for a Claude Code session in golem's repo."""

@@ -55,12 +55,23 @@ and learn from their reasons what they think is worth fixing.
    GitHub or Anthropic down for a while: those aren't golem's to fix, though golem
    handling them badly is.
 3. Propose fixes for the causes that cost most (time, turns, the Architect's attention,
-   jobs that stopped), at most $max. Each says what goes wrong and what it costs, from the reports;
-   what to change in golem, concretely enough for a Claude Code session in golem's repo to
-   make it; which files; how big; and the ids of the reports it answers. Proposing none is
-   fine. A report the Architect asked for weighs more than its impact alone says: they
-   noticed the trouble themselves, so it cost their attention. Look into each one, and if
-   you propose nothing for it, say why in `notes` plainly enough for them.
+   jobs that stopped), at most $max. Proposing none is fine. A report the Architect asked
+   for weighs more than its impact alone says: they noticed the trouble themselves, so it
+   cost their attention. Look into each one, and if you propose nothing for it, say why in
+   `notes` plainly enough for them.
+
+   Each fix is a card the Architect decides from in seconds, on a phone:
+   - `title`: the fix in at most 8 words, starting with a verb.
+   - `priority`: `critical` if it stopped jobs or blocked workers, or keeps happening
+     across projects; `major` if it costs real time or turns; `minor` if it's rare, cheap
+     or cosmetic. Rate it from the evidence: how often, how many jobs, what it cost.
+   - `gain`: what it fixes for workers, in one sentence.
+   - `changes`: what will be different in golem, one to four short lines.
+   - `saw`: the evidence in a sentence, with numbers ("7 reports from 5 jobs, 2 stopped").
+   - `size`, and the ids of the `reports` it answers.
+   - `plan`: for the Claude Code session in golem's repo that makes it, not for the
+     Architect: what goes wrong and what it costs, what to change concretely enough to make
+     it, the files, and how to check it worked.
 4. For each report no proposal cites, say in `notes` why not, in a few words.
 
 Change nothing outside your working directory (`$cwd`): no edits to golem or any project,
