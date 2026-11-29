@@ -26,7 +26,7 @@ def index(project: Project, rows: list[tuple[Trial, list[Job], str]]) -> str:
     where it stands."""
     intro = (
         "<p class=hint>A trial runs one request two ways, each arm in a mode of its own, on a branch of its own, "
-        "for you to pick the one to ship. Start one from the request box on the Jobs tab: <b>Compare with</b>.</p>"
+        "for you to pick the one to ship. Start one from the request box on the Jobs tab: <b>Options → Compare with</b>.</p>"
     )
     if not rows:
         return f"<section class=card><h2>Trials</h2><p class=empty>No trials of {escape(project.name)} yet.</p>{intro}</section>"
@@ -39,7 +39,7 @@ def across(rows: list[tuple[Trial, Project | None, list[Job], str]]) -> str:
     comparing modes is an insight, not a place to work."""
     if not rows:
         return ("<section class=card id=trials><h2>Trials: which mode won</h2><p class=empty>No trials in this window. "
-                "Start one from a project's request box: Compare with.</p></section>")  # fmt: skip
+                "Start one from a project's request box: Options → Compare with.</p></section>")  # fmt: skip
     won: dict[str, int] = {}
     for trial, _, arms, _ in rows:
         name = next((trials.mode_name(j) for j in arms if trial.pick and j.arm == trial.pick), "neither" if trial.pick else "")

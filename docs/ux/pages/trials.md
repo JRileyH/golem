@@ -23,7 +23,7 @@ page compares one. Trials across projects are a section of Insights
 │ │ Trial 1: Bigger cards                  [picked A]    │ │
 │ │ A: Claude power vs B: OpenCode free · 2026-10-28     │ │
 │ │ A trial runs one request two ways… Start one from    │ │
-│ │ the request box on the Jobs tab: Compare with.       │ │
+│ │ the request box: Options → Compare with.             │ │
 │ └──────────────────────────────────────────────────────┘ │
 └──────────────────────────────────────────────────────────┘
 ```
