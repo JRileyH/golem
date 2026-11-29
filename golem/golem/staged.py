@@ -73,16 +73,6 @@ def why_not(project: Project, live: bool, previews: bool) -> str:
     return ""
 
 
-# The change that lets a project's changes be staged, from its settings (straight to live: it's only CI).
-PREVIEWS_TITLE = "Previews For Staged Changes"
-PREVIEWS_REQUEST = (
-    "Make this project's build workflow (.github/workflows/build.yml) also build and push the image for a pull request "
-    "that has the `preview` label, tagged with the PR's head commit, exactly as the build workflow in skills/new-repo.md "
-    "does (its pull_request types, the checkout of the PR's head, and when it logs in and pushes). golem's staged changes "
-    "and trial previews run that image. Main's images stay as they are, and nothing else changes."
-)
-
-
 def variant(job: Job) -> str:
     """A staged change's preview, as the deployer names it: "s42" (job 42)."""
     return f"s{job.id}"

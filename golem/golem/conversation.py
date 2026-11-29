@@ -24,10 +24,9 @@ URL_RE = re.compile(r"https?://[^\s<>\"']+[^\s<>\"'.,;:!?)\]]")
 
 
 def settings_page(project: Project, lane: LaneData, jobs: list[Job], tags: list[str], decided: list[Proposal] = (),
-                  more: list[LaneData] = (), modes: list[tuple[str, str]] = (), unstaged: str = "") -> str:  # fmt: skip
-    """`unstaged`: why its changes can't be staged, if they can't (staged.why_not)."""
+                  more: list[LaneData] = (), modes: list[tuple[str, str]] = ()) -> str:  # fmt: skip
     controls = "".join(job_controls(x) for x in (lane, *more))
-    return settings_html(project, tags, modes, unstaged) + proposals_settings(project, decided, modes) + controls + jobs_html(jobs) + _danger(project)
+    return settings_html(project, tags, modes) + proposals_settings(project, decided, modes) + controls + jobs_html(jobs) + _danger(project)
 
 
 def proposals_card(waiting: list[Proposal], back: str) -> str:
@@ -129,7 +128,7 @@ def thread(said: list[Said], empty: str, earlier: str = "") -> str:
     return f"<section class=talk>{more}<ol class=messages>{''.join(items)}</ol></section>"
 
 
-def settings_html(project: Project, tags: list[str], modes: list[tuple[str, str]] = (), unstaged: str = "") -> str:
+def settings_html(project: Project, tags: list[str], modes: list[tuple[str, str]] = ()) -> str:
     """How golem works on it, and its tag. Its default mode is the mode its requests run in unless
     they ask for another: only the Architect sets it."""
     slug, back = project.slug, f"/p/{project.slug}/settings"
@@ -141,7 +140,7 @@ def settings_html(project: Project, tags: list[str], modes: list[tuple[str, str]
         + (f"<div class=row-form><span>Default mode</span>{mode}</div>" if mode else "")
         + f"<div class=row-form>{_pause(project, back)}</div></section>"
         + changes_card(project, back)
-        + staging_card(project, back, unstaged)
+        + staging_card(project, back)
         + widget_card(project, back)
         + "<section class='card settings'><h2>Tag</h2><p class=sub>What sort of project it is, on the projects page. "
         "<a href=/settings#tags>The tags</a></p><div class=row-form>"
@@ -165,20 +164,13 @@ def changes_card(project: Project, back: str) -> str:
     )
 
 
-def staging_card(project: Project, back: str, unstaged: str = "") -> str:
-    """Whether its changes are staged for the Architect to promote, or go straight to live (staged.py),
-    and if they can't be staged, why, with the change that fixes it when there is one."""
+def staging_card(project: Project, back: str) -> str:
+    """Whether its changes are staged for the Architect to promote, or go straight to live (staged.py)."""
     yolo = project.yolo
     toggle = (
         f"<form method=post action=/act class=inline>{_hidden(action='setting', slug=project.slug, name='yolo', value='off' if yolo else 'on', back=back)}"
         f"<button>{'YOLO: on' if yolo else 'YOLO: off'}</button></form>"
     )
-    if unstaged:
-        fix = ""
-        if "CI" in unstaged:
-            fix = (f"<form method=post action=/act class=inline>{_hidden(action='staging-setup', slug=project.slug, back=back)}"
-                   "<button class=primary>Set up previews</button></form>")  # fmt: skip
-        toggle = f"<p class=warn>Its changes can't be staged yet, so they go straight to live: {escape(unstaged)}.</p>{fix}{toggle}"
     return (
         "<section class='card settings' id=staging><h2>Staged changes</h2><p class=sub>Each change is built as a preview at the live "
         "site's address, for you only, on a copy of its data: golem's widget switches the site between it and the live site, and "

@@ -246,22 +246,6 @@ def test_the_widget_shows_each_staged_change_to_view_promote_or_drop(golem, app)
     assert '"stale": true' in html and "Nothing staged on Trees." in html  # live now: the site shows the live site again
 
 
-def test_a_project_that_cant_stage_says_why_in_its_settings_and_sets_up_previews(golem, app):
-    golem.store.add_project("trees", "Trees", "Tree flashcards.")
-    app.post("/login", data={"password": "pw", "back": "/"})
-    assert "can't be staged yet" not in app.get("/p/trees/settings").text  # not live yet: nothing to say
-    golem.store.put_card(Card("trees", "Learn trees", "", "app"))
-    settings = app.get("/p/trees/settings").text
-    assert "Its changes can't be staged yet, so they go straight to live: its CI doesn&#x27;t keep a PR&#x27;s image yet" in settings
-    assert "name=action value='staging-setup'" in settings and "<button class=primary>Set up previews</button>" in settings
-    r = app.post("/act", data={"action": "staging-setup", "slug": "trees", "back": "/p/trees/settings"})
-    [job] = golem.store.jobs(("queued",))
-    assert f"Started job #{job.id}: Previews For Staged Changes." in r.text
-    assert (job.request, job.release, job.title) == (staged.PREVIEWS_REQUEST, "live", "Previews For Staged Changes")
-    keeps_previews(golem)
-    assert "can't be staged yet" not in app.get("/p/trees/settings").text
-
-
 def test_its_page_asks_to_promote_it_and_the_settings_and_request_box_say_how_changes_ship(golem, app):
     live(golem)
     app.post("/login", data={"password": "pw", "back": "/"})
