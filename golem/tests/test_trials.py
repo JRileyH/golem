@@ -204,6 +204,11 @@ def test_a_trial_starts_from_the_request_box_and_is_picked_on_its_page(golem, ap
     assert "you%20picked%20arm%20B" in location
     html = app.get(f"/trials/{trial.id}").text
     assert "You picked arm B on" in html and "Free did fine" in html and "Pick one" not in html
+    asyncio.run(golem.finish())
+    assert "<span class='badge aside'>Not picked</span>" in app.get(f"/p/trees/jobs/{a.id}").text  # A never shipped
+    assert "<span class='badge finished'>Live</span>" in app.get(f"/p/trees/jobs/{b.id}").text
+    listed = app.get("/p/trees/jobs").text
+    assert listed.count("<span class='badge aside'>Not picked</span>") == 1 and listed.count("<span class='badge finished'>Live</span>") == 1
 
     csv = app.get(f"/trials/{trial.id}/csv")
     assert csv.headers["content-type"].startswith("text/csv") and "\njob,A,trees,1," in csv.text and "\njob,B,trees,1," in csv.text

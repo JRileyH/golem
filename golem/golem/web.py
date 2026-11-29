@@ -584,7 +584,8 @@ def create_app(
             return HTMLResponse("No such project.", 404)
         signed = signed_in(request)
         jobs, search, flows_ = store.job_list(project.slug), jobhistory.Search.of(request.query_params), flow_names()
-        found = jobhistory.results(project, jobs, search, flows_, datetime.now(UTC))
+        unpicked = {j.id for j in jobs if j.trial and j.state not in ACTIVE and store.on_trial(j)}
+        found = jobhistory.results(project, jobs, search, flows_, datetime.now(UTC), unpicked)
         body = jobhistory.form(project, jobs, search, flows_) + pages.region("found", found)
         return respond(request, f"{project.name}: all jobs", body, signed, here=project.slug, up=(f"/p/{project.slug}", project.name),
                        subnav=tabs(project, "all", signed), parts={"found": found})  # fmt: skip

@@ -16,7 +16,7 @@ from urllib.parse import urlencode
 
 from . import plan
 from .projectpage import href, workflow_words
-from .store import ACTIVE, LOOKS, Job, Project
+from .store import ACTIVE, Job, Project
 
 PER_PAGE = 50
 STATES = {"": "Any", "active": "Under way", "done": "Done", "failed": "Failed", "killed": "Stopped"}
@@ -83,8 +83,9 @@ def form(project: Project, jobs: list[Job], search: Search, flows: dict[str, str
     )
 
 
-def results(project: Project, jobs: list[Job], search: Search, flows: dict[str, str], now: datetime) -> str:
-    """The jobs the search found, the latest first, a page of them, with the way to the others."""
+def results(project: Project, jobs: list[Job], search: Search, flows: dict[str, str], now: datetime, unpicked: set[int] = frozenset()) -> str:
+    """The jobs the search found, the latest first, a page of them, with the way to the others.
+    `unpicked`: the trial arms among them the Architect didn't pick."""
     if not jobs:
         return "<p class=empty>No jobs yet.</p>"
     found = [j for j in jobs if matches(j, project, search)]
@@ -102,31 +103,31 @@ def results(project: Project, jobs: list[Job], search: Search, flows: dict[str, 
     newer = f"<a href='{where}{escape(search.query(page=at - 1))}'>‹ Newer</a>" if at > 1 else ""
     older = f"<a class=older href='{where}{escape(search.query(page=at + 1))}'>Older ›</a>" if at < pages else ""
     pager = f"<nav class=pager aria-label='More jobs'>{newer}{older}</nav>" if newer or older else ""
-    rows = "".join(row(j, project, search, flows, now) for j in shown)
+    rows = "".join(row(j, project, search, flows, now, j.id not in unpicked) for j in shown)
     return f"<p class=hint>{count}</p><ol class='job-rows found'>{rows}</ol>{pager}"
 
 
-def row(job: Job, project: Project, search: Search, flows: dict[str, str], now: datetime) -> str:
+def row(job: Job, project: Project, search: Search, flows: dict[str, str], now: datetime, picked: bool = True) -> str:
     """A job: its title, how it went, its workflow, number and when it began; and, if the search's
     words are in its request but not its title, where in the request."""
     title = plan.title(job)
     words = search.text.lower().split()
     excerpt = _excerpt(job.request, words) if words and not all(w in title.lower() for w in words) else ""
     return (
-        f"<li class=job-row><div class=row-head><a class=job-title href='{href(job)}'>{escape(title)}</a>{badge(job)}</div>"
+        f"<li class=job-row><div class=row-head><a class=job-title href='{href(job)}'>{escape(title)}</a>{badge(job, picked)}</div>"
         f"<p class=muted>{workflow_words(job, project, flows)} · #{job.id} · {_day(job.created_at, now)}</p>"
         + (f"<p class=excerpt>{escape(excerpt)}</p>" if excerpt else "")
         + "</li>"
     )
 
 
-def badge(job: Job) -> str:
-    """How it went, by its state alone (pages.badge has more to go on, for a job being looked at)."""
+def badge(job: Job, picked: bool = True) -> str:
+    """How it went, by its state (pages.badge has more to go on, for a job being looked at), and
+    how it ended (plan.ended). `picked`: a trial's arm, whether the Architect picked it."""
     if job.state in ACTIVE:
         tone, word = {"running": ("running", "Working"), "waiting": ("waiting", "Needs you")}.get(job.state, ("queued", "Queued"))
-    else:  # a question or a look for proposals ships nothing; red if it never got to the end
-        tone = "trouble" if job.state in ("killed", "failed") else "finished"
-        word = {"done": "Done" if job.start in LOOKS else "Live", "killed": "Stopped", "failed": "Failed"}.get(job.state, "Over")
+    else:
+        word, tone = plan.ended(job, picked)
     return f"<span class='badge {tone}'>{word}</span>"
 
 

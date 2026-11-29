@@ -4,6 +4,7 @@ Architect only, until they promote it; and YOLO, straight to live."""
 from __future__ import annotations
 
 import asyncio
+import re
 
 import pytest
 from conftest import REPO, Golem
@@ -279,3 +280,11 @@ def test_its_page_asks_to_promote_it_and_the_settings_and_request_box_say_how_ch
     assert f"href='/staged/{job.id}/view'" in page
     r = app.post("/act", data={"action": "staged-drop", "job": job.id, "back": f"/p/trees/jobs/{job.id}"})
     assert "Dropped Quiz Mode" in r.text
+    asyncio.run(golem.finish())
+    assert golem.store.job(job.id).state == "done"
+    page = app.get(f"/p/trees/jobs/{job.id}").text  # dropped at its promotion: over, and never live
+    assert "<span class='badge aside'>Dropped</span>" in page and ">Live</span>" not in page and re.search(r"Dropped \S+ ago\.", page)
+    assert "<span class='badge aside'>Dropped</span>" in app.get("/p/trees/jobs").text
+    shipped = golem.store.add_job("trees", "change", "bigger cards", "feature", title="Bigger Cards", release="live")
+    asyncio.run(golem.finish())
+    assert "<span class='badge finished'>Live</span>" in app.get(f"/p/trees/jobs/{shipped.id}").text

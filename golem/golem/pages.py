@@ -26,7 +26,7 @@ from .control import SKIPPED
 from .glance import Glance
 from .insights import Eta, Report, Tally, estimate
 from .live import Line, view
-from .store import ACTIVE, EFFORTS, LOOKS, MODELS, OPEN, Job, Project, Step
+from .store import ACTIVE, EFFORTS, MODELS, OPEN, Job, Project, Step
 from .watch import span
 
 ICONS = {"done": "✓", "skipped": "–", "running": "▶", "waiting": "?", "failed": "✗", "stopped": "■", "pending": ""}
@@ -235,9 +235,7 @@ def badge(lane: LaneData) -> str:
     if tone == "queued" and any(s.started_at for s in lane.steps):  # under way, between steps (waiting for CI)
         tone = "running"
     if tone == "finished":
-        live = "Done" if lane.job and lane.job.start in LOOKS else "Live"  # a question or a look for proposals ships nothing
-        word = {"done": live, "killed": "Stopped", "failed": "Failed"}.get(lane.job.state, "Idle") if lane.job else "Idle"
-        tone = _over_tone(lane.job) if lane.job else tone
+        word, tone = plan.ended(lane.job, plan.picked(lane.job, lane.steps)) if lane.job else ("Idle", tone)
     else:
         word = {"running": "Working", "waiting": "Needs you", "trouble": "Retrying", "queued": "Queued", "paused": "Paused"}[tone]
     return f"<span class='badge {tone}'>{word}</span>"
@@ -249,7 +247,8 @@ def headline(lane: LaneData, now: datetime) -> str:
     if job is None:
         return "No jobs yet."
     if job.state not in ACTIVE:
-        word = {"done": "Done", "killed": "Stopped", "failed": "Failed"}.get(job.state, "Finished")
+        word, _ = plan.ended(job, plan.picked(job, lane.steps))
+        word = "Done" if word == "Live" else word
         return f"{word} {span(now - _dt(job.updated_at))} ago." if job.updated_at else f"{word}."
     if lane.project.paused:
         return "Paused: nothing starts until it's resumed."
@@ -857,11 +856,6 @@ def _state_tone(s: Step) -> str:
     return {"done": "finished", "failed": "trouble", "stopped": "trouble", "running": "running", "waiting": "waiting"}.get(s.state, "")
 
 
-def _over_tone(job: Job) -> str:
-    """A finished job's badge: red if it never got to the end (stopped, or golem gave up)."""
-    return "trouble" if job.state in ("killed", "failed") else "finished"
-
-
 def _doing(lane: LaneData, s: Step, now: datetime) -> str:
     if s.kind == "agent":
         so_far = now - _dt(s.started_at) if s.started_at else timedelta(0)
@@ -1106,6 +1100,7 @@ main { flex:1; width:100%; max-width:46rem; margin:0 auto; padding:1rem max(.75r
   background:var(--s-q); color:var(--s-q-on); }
 .badge.running { background:var(--s-run); color:var(--s-run-on); } .badge.waiting { background:var(--s-wait); color:var(--s-wait-on); }
 .badge.trouble { background:var(--s-bad); color:var(--s-bad-on); } .badge.finished { background:var(--s-fin); color:var(--s-fin-on); }
+.badge.aside { background:var(--stone); color:var(--muted); }  /* dropped, or not picked: over, neither shipped nor in trouble */
 .plan { margin-top:.6rem; } .plan > summary { cursor:pointer; color:var(--muted); font-size:.85rem; font-weight:600; }
 .pieces { list-style:none; padding:0; margin:.4rem 0 0; position:relative; }
 .piece { display:flex; flex-wrap:wrap; align-items:center; gap:.15rem .5rem; padding:.32rem 0; position:relative; }

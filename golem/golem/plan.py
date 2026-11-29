@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from . import engine as graphs
 from . import modes
 from .config import Settings
-from .store import ACTIVE, OPEN, REPORT, TRIAGE, Job, Project, Step, Store
+from .store import ACTIVE, LOOKS, OPEN, REPORT, TRIAGE, Job, Project, Step, Store
 
 # How golem's own steps read in messages and on the status page.
 LABELS = {
@@ -263,6 +263,27 @@ def adopt_words(job: Job) -> str:
     if request.startswith("!adopt "):
         return (request.split(maxsplit=2)[2:] or [""])[0]
     return "" if request == adopting(job.slug) else request
+
+
+def ended(job: Job, picked: bool = True) -> tuple[str, str]:
+    """How a finished job went, in a word, and its badge's tone: Live, a change that shipped; Done,
+    one that only looks (a question, proposals), which ships nothing; Dropped, a staged change the
+    Architect dropped (staged.py); Not picked, a trial's arm they passed over (trials.py: `picked`
+    says whether they picked it); Stopped or Failed, red, if it never got to the end."""
+    if job.state != "done":
+        return {"killed": "Stopped", "failed": "Failed"}.get(job.state, "Over"), "trouble"
+    if job.start in LOOKS:
+        return "Done", "finished"
+    if job.staged == "drop":  # staged.DROP
+        return "Dropped", "aside"
+    if job.trial and not picked:
+        return "Not picked", "aside"
+    return "Live", "finished"
+
+
+def picked(job: Job, steps: list[Step]) -> bool:
+    """Whether the Architect picked the job, if it's a trial's arm: its pick sent it on to ship."""
+    return not job.trial or any(s.kind == "pick" and s.port == "ship" for s in steps)
 
 
 def title(job: Job) -> str:
