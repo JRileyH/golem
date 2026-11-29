@@ -36,7 +36,6 @@ from dataclasses import replace
 from . import modes, options, plan, shipments, stepreport, triage
 from .proposals import LENSES, WAITING, kinds
 from .scheduler import Outcome, Scheduler
-from .talk import STATUS
 from .store import ACTIVE, CHANGES_AT_ONCE, EFFORTS, EVERY, INTERNAL, MAX_WORKERS, MODELS, TRIAGE, Job, Project, Step, Store, Tag
 
 SKIPPED = "Skipped from the status page."
@@ -369,7 +368,6 @@ class Control:
                 raise ControlError("Say why you're turning it down: golem's triage learns from it.")
             p = self.store.decide_proposal(p.id, accepted, reason)
             self.store.decide_reports(p.id, "accepted" if accepted else "dismissed")
-            await self.scheduler.chat.heard(STATUS, f"{'👍' if accepted else '👎'} {p.title}" + (f": {reason}" if reason else ""))
             if accepted:
                 return f"Took “{p.title}”: paste its prompt into a Claude Code session in golem's repo."
             return f"Turned down “{p.title}”. golem's triage takes that into account next time."

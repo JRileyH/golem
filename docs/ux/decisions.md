@@ -131,16 +131,19 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 - **Now:** "Nothing under way…" shows after Recently done.
 - **Proposal:** show it at the top, above Recently done.
 - **Call:** Yes.
+- **Built:** 2026-11-29.
 
 ### U18. One way of writing a job's workflow and mode
 - **Now:** Now writes the mode's key ("claude-power"); Job rows write its name and hide the default.
 - **Proposal:** everywhere, the mode's name, hidden when it's the default.
 - **Call:** Yes.
+- **Built:** 2026-11-29.
 
 ### U19. The Architect's own 👍/👎 on golem's fixes isn't golem's news
 - **Now:** written to golem's news on Now.
 - **Proposal:** don't write it; Reports → What you decided keeps it. (The same as project proposals since Phase 0.)
 - **Call:** Yes.
+- **Built:** 2026-11-29.
 
 ## F. golem Settings
 
@@ -257,6 +260,7 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 - **Proposal:** the counts on the Project tabs give the overview of the rest: "Staged ① · Proposals ②" says at a glance there's something there. No separate Overview tab.
 - **Why:** an Overview tab would repeat the Jobs tab and the counts.
 - **Call:** Yes.
+- **Built:** 2026-11-29 (nothing to build: the Jobs tab already is the home).
 
 ### U37. What Now is for (from Q2)
 - **Asked:** "What is Now's main responsibility now then? Just what's running and what needs action? A quick view of the ongoings of golem?"
@@ -270,6 +274,7 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
   With nothing under way, the empty state comes before Recently done (U17). Nothing you set up or browse belongs on Now. Settings go in Settings, and lists you look through go on a project tab, Reports or Insights.
 - **Why:** it's the page you open to see whether golem needs you, so it stays short and only about now.
 - **Call:** Yes.
+- **Built:** 2026-11-29.
 
 ### U38. Run next and Run last, explained (from U12)
 - **What they do:** golem keeps one queue of unfinished jobs across every project.

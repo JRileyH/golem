@@ -85,3 +85,4 @@ local demo. The decision pass (`decisions.md`) turns these into proposals.
 | "Looks good, carry on" skipped the check-in | Approve: the Architect's answer, recorded as approved (U32, U43) | 2026-11-29 |
 | Project settings was ten cards, two of them not settings | five groups of setting rows; the widget switch says it's about lint (U23, U24) | 2026-11-29 |
 | golem Settings mixed this device, golem's running and defaults; Modes cramped in one card | Settings tabs: General (This device · Work · golem), Modes with a page per mode, Tags; "golem on your apps" gone (U20, U21, U40, U41) | 2026-11-29 |
+| Now's empty state after Recently done; its raw mode keys; the Architect's 👍/👎 in golem's news | empty state first; modes by name as Job rows say them; decisions only on Reports (U17, U18, U19) | 2026-11-29 |

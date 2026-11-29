@@ -124,7 +124,7 @@ where the Back link goes when there's nowhere to go back to.
 
 What the decisions (U1–U43) add up to. Once an area is rebuilt, its part of this section becomes
 the map above. **Built so far:** the frame, with the five-section Main nav and the Back link
-(2026-11-29); the Proposals, Staged and Trials tabs, and Insights' trials; All jobs folded into the Jobs tab; the job pane and the Sheet; Project settings; golem Settings' tabs and the Mode page.
+(2026-11-29); the Proposals, Staged and Trials tabs, and Insights' trials; All jobs folded into the Jobs tab; the job pane and the Sheet; Project settings; golem Settings' tabs and the Mode page; Now.
 
 ### The frame
 

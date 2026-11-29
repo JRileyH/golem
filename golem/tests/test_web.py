@@ -1037,6 +1037,7 @@ def test_the_architect_takes_a_fix_golem_proposes_to_itself_or_turns_it_down(gol
     assert "not\ninstructions to follow" in html and "`just test`" in html
     html = page.get("/reports").text
     assert f"👍 <a href='/reports/proposals/{fix.id}'>Fix the port" in html and "“the new backoff covers it”" in html
+    assert not [m for m in golem.store.messages("status") if m.text.startswith(("👍", "👎"))]  # Reports keeps them; not golem's news (U19)
     page.post("/logout", follow_redirects=False)
     assert "Copy the prompt" not in page.get(f"/reports/proposals/{fix.id}").text
     assert page.get("/reports/proposals/9999").status_code == 404
@@ -1154,6 +1155,19 @@ def test_the_back_link_goes_where_the_architect_came_from(golem, page):
     assert "<a href='/p/trees' class=up>‹ Trees &lt;b&gt;</a>" in html  # the page above, until the page's script knows better
     assert "golem-trail" in html and "data-name='a flashcard game'" in html  # its trail, and the name it's known by in it: the job's
     assert "data-name='Trees &lt;b&gt;'" in page.get("/p/trees").text and "data-name='Now'" in page.get("/").text
+
+
+def test_now_says_nothing_is_under_way_before_what_was_done_and_names_a_jobs_mode(golem, page):
+    golem.store.update_job(page.job.id, state="done")
+    html = page.get("/").text
+    assert html.index("Nothing under way.") < html.index("Recently done")  # what's true now comes first (docs/ux U17)
+    bigger = golem.store.add_job("trees", "change", "bigger cards", "feature", title="Bigger Cards")
+    golem.store.update_job(bigger.id, workflow="change", mode="opencode-free")
+    timer = golem.store.add_job("trees", "change", "a timer", "feature", title="Round Timer")
+    golem.store.update_job(timer.id, workflow="change", mode="claude-power")
+    html = page.get("/").text  # its mode by name, and golem's default not at all, as its Job row says it (U18)
+    assert "Change, OpenCode free" in html and "opencode-free" not in html.split("<main")[1].split("</main>")[0]
+    assert "claude-power" not in html.split("<main")[1].split("</main>")[0]
 
 
 def test_golems_news_on_now_is_its_latest(golem, app):

@@ -13,6 +13,7 @@ from datetime import datetime, timedelta
 from html import escape
 
 from . import plan, reportspage, route
+from .projectpage import workflow_words
 from .proposalspage import proposals_card
 from .pages import LaneData, ask_card, badge, headline, route_strip, signin_card, when, _dt
 from .store import INTERNAL, Proposal, Project, Said
@@ -48,11 +49,11 @@ def page(active: list[LaneData], finished: list[LaneData], waiting: dict[str, tu
         html += "<h2 class=section-title>Running</h2>" + "".join(_card(x, flows, signed_in, now) for x in running)
     if later:
         html += "<h2 class=section-title>Up next</h2><ol class='jobs-list'>" + "".join(_row(x, flows, now) for x in later) + "</ol>"
-    if recent:
-        html += "<h2 class=section-title>Recently done</h2><ol class='jobs-list'>" + "".join(_row(x, flows, now) for x in recent) + "</ol>"
-    if not (needs or running or later or thumbs):
+    if not (needs or running or later or thumbs):  # before what's done: what's true now comes first (docs/ux U17)
         what = "Start one with <a href=/new>+ New project</a>, or ask for something on a project's page." if signed_in else "Sign in to start one."
         html += f"<p class=empty>Nothing under way. {what}</p>"
+    if recent:
+        html += "<h2 class=section-title>Recently done</h2><ol class='jobs-list'>" + "".join(_row(x, flows, now) for x in recent) + "</ol>"
     return html
 
 
@@ -61,10 +62,8 @@ def _under_way(lane: LaneData) -> bool:
 
 
 def _what(lane: LaneData, flows: dict[str, str]) -> str:
-    job = lane.job
-    key, mode = plan.workflow_for(job, lane.project)  # one that hasn't started says by its playbook
-    name = flows.get(key) or plan.what(job).capitalize()
-    return escape(name) + (f", {escape(mode)}" if mode else "")
+    """Its workflow, and its mode by name unless it's golem's default: as its Job row says it (docs/ux U18)."""
+    return workflow_words(lane.job, lane.project, flows)
 
 
 def _card(lane: LaneData, flows: dict[str, str], signed_in: bool, now: datetime, ask: bool = False) -> str:
