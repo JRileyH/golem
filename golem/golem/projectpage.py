@@ -53,14 +53,15 @@ def chosen(jobs: list[Job]) -> Job | None:
 
 
 def layout(project: Project, parts: dict[str, str], lane: LaneData | None, signed_in: bool, picks: Picks,
-           focus: str, details: str, links: dict[str, str], search: str = "") -> str:  # fmt: skip
+           focus: str, details: str, links: dict[str, str], search: str = "", ships: bool = True) -> str:  # fmt: skip
     """The page around its parts. `focus`: which side a phone shows, "list" or "job"; `links`:
-    where it's live and its repo, by name; `search`: the form to search its jobs (jobhistory.form)."""
+    where it's live and its repo, by name; `search`: the form to search its jobs (jobhistory.form);
+    `ships`: whether its changes can be staged, so a request can say how it ships."""
     out = "".join(f"<a href='{escape(url)}' target=_blank rel=noopener>{escape(name)} ↗</a>" for name, url in links.items())
     left = (
         "<section class=jobs-pane aria-label=Jobs>"
         f"<header class=project-head><p>{escape(project.summary)}</p><p class=out>{out}</p></header>"
-        + (ask_form(project, picks) if signed_in else "")
+        + (ask_form(project, picks, ships) if signed_in else "")
         + region("proposals", parts.get("proposals", ""))
         + search
         + region("jobs", parts["jobs"])
@@ -83,29 +84,33 @@ def layout(project: Project, parts: dict[str, str], lane: LaneData | None, signe
 # --- the left: asking, proposals, the jobs ----------------------------------------------------
 
 
-def ask_form(project: Project, picks: Picks) -> str:
-    """A request: a job of its own. A workflow on Auto is golem's pick (the request call), as the
-    words say; the mode on Auto, the project's default, else golem's (modes.py). A change to
-    compare with another mode is a trial: the request run both ways (trials.py)."""
+def ask_form(project: Project, picks: Picks, ships: bool = True) -> str:
+    """A request: a job of its own (docs/ux decision U11). The text and Ask, then its options folded,
+    their summary naming any not left as they are: the workflow (on Auto, golem's pick: the request
+    call), the mode (on Auto, the project's default, else golem's: modes.py), another mode to compare
+    with (a trial: the request run both ways, trials.py), and how it ships, where `ships` (the
+    project's changes can be staged: staged.why_not). A trial ships its pick, so the page's script
+    sets Ship aside while Compare with is set."""
     flows = "".join(f"<option value='{escape(k)}'>{escape(n)}</option>" for k, n in picks.workflows)
     modes = "".join(f"<option value='{escape(k)}'>{escape(name)}</option>" for k, name in picks.modes)
-    mode = f"<label>Mode <select name=mode><option value=auto>Auto</option>{modes}</select></label>" if modes else ""
+    rows = [("Workflow", f"<select id=ask-workflow name=workflow data-default=''><option value=''>Auto</option>{flows}</select>")]
     if modes:
-        mode += f"<label title='Run it both ways, side by side, and pick one to ship'>Compare with <select name=compare><option value=''>Nothing</option>{modes}</select></label>"
-    release = (
-        "<label title='Staged: a preview on the live site, for you only, until you promote it. YOLO: straight to the live site.'>Ship "
-        f"<select name=release><option value=staged{'' if project.yolo else ' selected'}>Staged</option>"
-        f"<option value=live{' selected' if project.yolo else ''}>YOLO: straight to live</option></select></label>"
-    )
+        rows.append(("Mode", f"<select id=ask-mode name=mode data-default=auto><option value=auto>Auto</option>{modes}</select>"))
+        rows.append(("Compare with", f"<select id=ask-compare name=compare data-default='' title='Run it both ways, side by side, and pick one to ship'>"
+                                     f"<option value=''>Nothing</option>{modes}</select>"))  # fmt: skip
+    if ships:
+        default = "live" if project.yolo else "staged"
+        rows.append(("Ship", f"<select id=ask-ship name=release data-default={default} title='Staged: a preview on the live site, for you only, "
+                             "until you promote it. YOLO: straight to the live site.'>"
+                             f"<option value=staged{'' if project.yolo else ' selected'}>Staged</option>"
+                             f"<option value=live{' selected' if project.yolo else ''}>YOLO: straight to live</option></select>"))  # fmt: skip
+    grid = "".join(f"<label for=ask-{label.split()[0].lower()}>{label}</label>{select}" for label, select in rows)
     return (
         f"<form method=post action='/p/{escape(project.slug)}/ask' class='card ask-form' data-send>"
         "<label class=ask-label for=ask-text>Ask for…</label>"
         "<textarea id=ask-text name=text rows=2 required placeholder='A change, or a question about it…'></textarea>"
-        "<div class=ask-row>"
-        f"<label>Workflow <select name=workflow><option value=''>Auto</option>{flows}</select></label>"
-        + mode
-        + release
-        + "<button class=primary>Ask</button></div></form>"
+        f"<div class=ask-foot><details class=ask-options><summary>Options<span class=picked></span></summary>"
+        f"<div class=option-grid>{grid}</div></details><button class=primary>Ask</button></div></form>"
     )
 
 
@@ -191,10 +196,11 @@ def head_part(lane: LaneData, flows: dict[str, str], signed_in: bool, now: datet
         )
     controls = ""
     if signed_in and active:
-        first = "" if lane.position == 1 else action_form("move", "Run next", job=job.id, value="first", back=back)
+        # its place in golem's one queue, across every project (Control.move), and stopping it
+        first = "" if lane.position == 1 else action_form("move", "Move to front of queue", job=job.id, value="first", back=back)
         controls = (
             "<div class='row-form job-controls'>" + first
-            + action_form("move", "Run last", job=job.id, value="last", back=back)
+            + action_form("move", "Move to back of queue", job=job.id, value="last", back=back)
             + action_form("kill", "Stop job", job=job.id, back=back, confirm=f"Stop job {job.id} for good?", danger=True)
             + "</div>"
         )  # fmt: skip

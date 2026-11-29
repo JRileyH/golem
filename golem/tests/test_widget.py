@@ -138,7 +138,7 @@ def test_asking_from_the_widget_starts_a_job_with_the_page_and_what_was_pointed_
     assert "this should be blue\n\n(Asked on the page /settings of the site, pointing at the button “Reset”.)" in asked
 
     back = app.get(r.headers["location"]).text
-    assert config(back)["asked"] and f"Started job #{job.id}: Blue Reset Button. <a href='/jobs/{job.id}'" in back  # the draft goes
+    assert config(back)["asked"] and f"Started job #{job.id}: Blue Reset Button. <a href='/p/trees/jobs/{job.id}'" in back  # the draft goes; the job's own address
     page = app.get(f"/jobs/{job.id}").text
     assert f"Asked from golem's widget on <a href='https://{SITE}/settings'" in page and "<code>main &gt; button.reset</code>" in page
 

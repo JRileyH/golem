@@ -35,7 +35,7 @@ from dataclasses import replace
 
 from . import modes, options, plan, shipments, stepreport, triage
 from .proposals import LENSES, WAITING, kinds
-from .scheduler import Scheduler
+from .scheduler import Outcome, Scheduler
 from .talk import STATUS
 from .store import ACTIVE, CHANGES_AT_ONCE, EFFORTS, EVERY, INTERNAL, MAX_WORKERS, MODELS, TRIAGE, Job, Project, Step, Store, Tag
 
@@ -88,12 +88,36 @@ class Control:
         return job.state in ACTIVE and step.kind == "agent" and step.state == "pending" and step.started_at is None
 
     def skippable(self, job: Job, step: Step) -> bool:
-        """Whether an upcoming step can be skipped: optional, and not under way."""
+        """Whether an upcoming step can be skipped: optional, and not under way. One waiting on the
+        Architect isn't skipped but answered: approving it is their answer (approve)."""
         if step.job_id != job.id or not step.optional or job.state not in ACTIVE:
             return False
-        if step.kind in plan.ASKS and step.state == "waiting":  # skipping is "looks good", or "you pick"
-            return True
         return step.state == "pending" and step.started_at is None
+
+    def approvable(self, job: Job, step: Step) -> bool:
+        """Whether a step is waiting on the Architect for something they can approve as it is: a
+        check-in (it looks good), or a pick (go with golem's, or leave it to golem)."""
+        return step.job_id == job.id and job.state in ACTIVE and step.kind in ("checkin", "choose") and step.state == "waiting"
+
+    async def approve(self, job_id: int, step_id: int) -> str:
+        """The Architect's answer to a check-in or a pick, with nothing to add: it looks good, or go with
+        golem's pick. Their answer, not a skip: the step is done, and says they approved it."""
+        job, project = self._job(job_id)
+        step = self.step(job, step_id)
+        if not self.approvable(job, step):
+            raise ControlError("That isn't waiting on you any more.")
+        if step.kind == "checkin":
+            summary, said = "Approved.", "Approved: it looks good."
+        else:
+            design = options.design_of(options.shown(self.store.steps(job.id), step)[0])
+            if design and design.recommendation:
+                summary = said = f"You went with golem's pick: {design.recommendation.rstrip('.')}."
+            else:
+                summary = said = "You left the pick to golem: the next step picks the strongest option."
+        await self.scheduler.settle(self.store.job(job.id), project, step, Outcome("done", summary))
+        self.scheduler.wake()
+        await self.scheduler.say(project, said, notice=True, job=job, step=step.id)
+        return summary
 
     def restorable(self, job: Job, step: Step) -> bool:
         """Whether a skip can be undone: one still to come, or one nothing after has started."""
@@ -116,7 +140,7 @@ class Control:
         self.scheduler.wake()
         design = options.design_of(options.shown(self.store.steps(job.id), step)[0]) if step.kind == "choose" else None
         what = {
-            "checkin": "your check-in (carrying on as if you'd said it looks good)",
+            "checkin": "your check-in (carrying on without asking you)",
             "choose": f"your pick (going with mine: {design.recommendation.rstrip('.')})"
             if design and design.recommendation
             else "your pick (the next step picks the strongest option)",

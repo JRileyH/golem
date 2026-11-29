@@ -24,18 +24,11 @@ What it's for: how golem works on one project, and renaming, moving or deleting 
 │ ┌ Tag ───────────────────────────────────────────┐ │ 4
 │ │ What sort of project… The tags   [Game ▾]      │ │
 │ └────────────────────────────────────────────────┘ │
-│ ┌ This job ──────────────────────────────────────┐ │ 5  one per active change
-│ │ #1: Tree Flashcard Game                        │ │
-│ │ [Run next] [Run last] [Stop job]               │ │
-│ └────────────────────────────────────────────────┘ │
-│ ┌ Jobs (1) ──────────────────────────────────────┐ │ 6
-│ │ 1. #1 new project, waiting: Tree Flashcard Game│ │
-│ └────────────────────────────────────────────────┘ │
-│ ┌ Name and address ──────────────────────────────┐ │ 7
+│ ┌ Name and address ──────────────────────────────┐ │ 5
 │ │ [Tree Cards        ] [Rename]                  │ │
 │ │ [tree-cards        ] [Move]                    │ │
 │ └────────────────────────────────────────────────┘ │
-│ ┌ Delete ────────────────────────────────────────┐ │ 8
+│ ┌ Delete ────────────────────────────────────────┐ │ 6
 │ │ [Type tree-cards to confirm] [Delete for good] │ │
 │ └────────────────────────────────────────────────┘ │
 └────────────────────────────────────────────────────┘
@@ -80,7 +73,7 @@ What changes:
 4. **Name and address**, 5. **Delete**: unchanged.
 
 Gone from here: **Staged changes** (YOLO) → the Staged tab (U8, built 2026-11-29); **Proposals** → the Proposals tab
-(U10, built 2026-11-29); **This job** → the Job pane head only (U12); **Jobs (n)** (U13).
+(U10, built 2026-11-29); **This job** → the Job pane head only (U12, built 2026-11-29); **Jobs (n)** (U13, built 2026-11-29).
 
 ## Elements
 
@@ -90,10 +83,8 @@ Gone from here: **Staged changes** (YOLO) → the Staged tab (U8, built 2026-11-
 | 2 | **Changes at once** | At once 1–4 | `setting parallel_jobs` |
 | 3 | **golem's widget** | Widget: on/off. Says whether its pages must load the Widget, which lint checks before every push | `setting widget` |
 | 4 | **Tag** | Tag (none + tags); "The tags" → golem Settings#tags | `setting tag` |
-| 5 | **This job** | One card per active change: Run next, Run last, Stop job | `move`, `kill` |
-| 6 | **Jobs (n)** | Up to 20 links "#id what, state: title" | none |
-| 7 | **Name and address** | Rename; Move ("A new address and repo; golem moves the code.") | `rename`, `project-slug` |
-| 8 | **Delete** | Type the slug, then Delete for good | `project-delete` |
+| 5 | **Name and address** | Rename; Move ("A new address and repo; golem moves the code.") | `rename`, `project-slug` |
+| 6 | **Delete** | Type the slug, then Delete for good | `project-delete` |
 
 ## How you get here
 
@@ -101,6 +92,5 @@ The Settings project tab, the Project gear in the Sidebar, and after a Move.
 
 ## Notes
 
-- It's a stack of eight cards. Pause sits under "How golem works on it", and card 2's long explanation is a paragraph about shipping.
-- Cards 5 and 6 repeat the Job pane's controls and the Jobs pane's list. The Jobs (n) count is taken from the latest 500 jobs across all projects, so it can be wrong.
+- It's a stack of six cards. Pause sits under "How golem works on it", and card 2's long explanation is a paragraph about shipping.
 - The Widget's explanation mentions only trials, not the Ask and Staged tabs.

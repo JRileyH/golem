@@ -77,3 +77,9 @@ local demo. The decision pass (`decisions.md`) turns these into proposals.
 | A project's staged changes were listed only in the Widget | a Staged tab, with YOLO as its setting (U8) | 2026-11-29 |
 | No list of a project's trials; the list across projects behind a Modes footnote | a Trials tab with trial pages under it; Insights → Trials: which mode won (U9, U22) | 2026-11-29 |
 | Two lists of a project's jobs (Jobs pane, All jobs), with two Badges | one list with its search on the Jobs tab; one Badge (U7, U29) | 2026-11-29 |
+| Job controls in three places | the Job pane head only, as Move to front / back of queue (U12, U38) | 2026-11-29 |
+| Project settings' Jobs (n), a third list | gone (U13) | 2026-11-29 |
+| Every Sheet control landed on Now; a Pick lost the job on a phone | they come back to the page under the Sheet; a Pick to the job (U14, U15) | 2026-11-29 |
+| Links to the `/jobs/<id>` redirect | straight to the Job pane (U16) | 2026-11-29 |
+| The Ship select showed where it's ignored | in the Request box's Options, only where the project can be staged, set aside for a trial (U11) | 2026-11-29 |
+| "Looks good, carry on" skipped the check-in | Approve: the Architect's answer, recorded as approved (U32, U43) | 2026-11-29 |

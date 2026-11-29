@@ -90,17 +90,20 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 - **Proposal:** the text box and **Ask** always shown. Workflow, Mode, Compare with and Ship sit in a fold, "Options", whose summary names any that aren't the default ("Options: Question, YOLO"). Ship is hidden when the project can't stage, and set aside when Compare with is set.
 - **Why:** most requests change none of them, and the box is used mostly on a phone.
 - **Call:** Yes, and lay the options out in a neat grid. Today the selects follow labels of different lengths, so none of them line up and the box looks disjointed.
+- **Built:** 2026-11-29.
 
 ### U12. Job controls only in the Job pane
 - **Now:** Run next / Run last / Stop job on the Job pane head, in Project settings ("This job" cards), and as "Run <project> next" in the Sheet.
 - **Proposal:** keep them on the Job pane head only. Remove the "This job" cards and the Sheet's Run next.
 - **Why:** they're about one job, and a job's place is its Job pane.
 - **Call:** Not sure yet. The Architect didn't know Run next and Run last existed, and asked whether they put one project's work before another's. Agreed that controls about one job belong in its Job pane. Explained in **U38**.
+- **Built:** 2026-11-29.
 
 ### U13. Project settings' "Jobs (n)" list goes
 - **Now:** a third list of the project's jobs, with a count that can be wrong.
 - **Proposal:** remove it.
 - **Call:** Yes.
+- **Built:** 2026-11-29.
 
 ## D. The Sheet
 
@@ -108,16 +111,19 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 - **Now:** every control lands on Now (`back=/#/steps/N`).
 - **Proposal:** `back` = the page the Sheet is open on, plus `#/steps/N`, so the Sheet reopens where it was.
 - **Call:** Yes in general. Nothing should navigate somewhere jarring, and "back" should go back to where you were, the same way across the whole app. The Back link is **U39**.
+- **Built:** 2026-11-29.
 
 ### U15. A Pick in the Sheet returns to the job
 - **Now:** it returns to the Jobs pane (on a phone, the job disappears).
 - **Proposal:** it returns to the job's address.
 - **Call:** Yes: "this just feels like a bug".
+- **Built:** 2026-11-29.
 
 ### U16. Links go to the job's address, not the `/jobs/<id>` redirect
 - **Now:** the Widget ("Open ↗", "#N ↗") and Project settings → Proposals link to `/jobs/<id>`.
 - **Proposal:** link straight to `/p/<slug>/jobs/<id>`, and keep the redirect for old links.
 - **Call:** Yes.
+- **Built:** 2026-11-29.
 
 ## E. Now
 
@@ -212,6 +218,7 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 ### U32. "Looks good, carry on" only where the check-in can be skipped
 - **Proposal:** show it only when the step can be skipped.
 - **Call:** Yes, and more. Pressing "Looks good" is approving, not skipping: "skipped" should mean no human looked at it. The Architect proposed a quick approve button that needs no text, no Skip button, and skipping check-ins as something a mode can be set up to do (a "minimal interruptions" mode). See **U43**.
+- **Built:** 2026-11-29.
 
 ## K. Wording
 
@@ -270,6 +277,7 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 - **Proposal:** keep them on the Job pane head only (as U12), with words that say what they do: **Move to front of queue** and **Move to back of queue**. Stop job stays as it is.
 - **Why:** "Run next" doesn't say that it jumps the other projects' work too.
 - **Call:** Build it as proposed for now. The Architect's note: this still jumps other jobs from a view where you can't *see* what else is running or waiting. A decision like that is generally made where you can see whether something more important is already under way. Setting job priorities probably belongs on Now, where you can watch the Up next order change as you reorder. Kept as **Later 1** below.
+- **Built:** 2026-11-29.
 
 ### U39. Back goes back to where you were (from U14)
 - **Now:** the Back link goes up a level and is named after the page above, wherever you came from. If you open a project from Now, ‹ Projects takes you to Projects, not back to Now.
@@ -323,6 +331,7 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
   - Not waiting on the Architect at all (a "minimal interruptions" mode) becomes a setting on a mode. That's a later feature, on the Mode page (U41).
 - **Why:** the Architect: "skipped" means no human looked at it, and pressing Looks good is approving it.
 - **Call:** Yes.
+- **Built:** 2026-11-29.
 
 ## Later
 

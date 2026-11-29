@@ -151,7 +151,7 @@ def test_signing_in(golem, page):
     assert r.status_code == 303 and r.headers["location"] == "/?msg=Wrong%20password." and COOKIE not in r.cookies
     sign_in(page)
     html = page.get("/settings").text
-    assert "Sign out" in html and "Pause all" in html and "Run last" in page.get("/p/trees/settings").text
+    assert "Sign out" in html and "Pause all" in html and "Move to back of queue" in page.get(f"/p/trees/jobs/{page.job.id}").text
     cookie = page.cookies[COOKIE]
     page.post("/logout", follow_redirects=False)
     assert "signin-card" in page.get("/").text and "signin-card" in page.get("/settings").text
@@ -245,7 +245,9 @@ def test_skipped_steps_are_passed_over(golem):
     asyncio.run(go())
 
 
-def test_skipping_the_checkin_carries_on(golem):
+def test_approving_the_checkin_carries_on_and_it_isnt_a_skip(golem):
+    from golem.control import ControlError
+
     async def go():
         from test_flow import new_project, verdict
 
@@ -254,9 +256,15 @@ def test_skipping_the_checkin_carries_on(golem):
         job = golem.store.jobs()[0]
         assert job.state == "waiting"
         checkin = plan.current(golem.store.steps(job.id))
-        await Control(golem.store, golem.scheduler).skip(job.id, checkin.id)
+        control = Control(golem.store, golem.scheduler)
+        with pytest.raises(ControlError):  # waiting on the Architect, it's answered, not skipped
+            await control.skip(job.id, checkin.id)
+        assert await control.approve(job.id, checkin.id) == "Approved."
         assert golem.store.job(job.id).state == "queued"
-        assert "as if you'd said it looks good" in golem.chat.texts(room)[-1]
+        assert (golem.store.step(checkin.id).state, golem.store.step(checkin.id).summary) == ("done", "Approved.")
+        assert golem.chat.texts(room)[-1] == "Approved: it looks good."
+        with pytest.raises(ControlError):
+            await control.approve(job.id, checkin.id)  # answered already
         await golem.step()
         assert golem.harness.calls[-1].label == "design"  # the design pass comes next, then the buildout
 
@@ -326,15 +334,15 @@ def test_a_design_doc_is_served_in_a_sandbox(golem, page):
     assert page.get(f"/jobs/{page.job.id + 1}/options/12-doc.html").status_code == 404  # another job's folder
 
 
-def test_skipping_the_pick_leaves_it_to_the_next_step(golem):
+def test_leaving_the_pick_to_golem_leaves_it_to_the_next_step(golem):
     room = options_up(golem)
     job = golem.store.active_job("tree-cards")
     choose = plan.current(golem.store.steps(job.id))
 
     async def go():
-        await Control(golem.store, golem.scheduler).skip(job.id, choose.id)
-        assert golem.store.job(job.id).state == "queued"
-        assert golem.chat.texts(room)[-1] == "Skipped your pick (the next step picks the strongest option), from the status page."
+        await Control(golem.store, golem.scheduler).approve(job.id, choose.id)
+        assert golem.store.job(job.id).state == "queued" and golem.store.step(choose.id).state == "done"
+        assert golem.chat.texts(room)[-1] == "You left the pick to golem: the next step picks the strongest option."
         await golem.step()
         call = golem.harness.calls[-1]
         assert call.label == "change" and "If they didn't pick one" in call.prompt
@@ -362,10 +370,8 @@ def test_a_design_round_shows_its_doc_pick_and_questions_and_can_go_with_the_pic
     assert "Go with your pick" in html and "Pick C" in html and "ask for another round" in html
 
     async def go():
-        await Control(golem.store, golem.scheduler).skip(job.id, choose.id)
-        assert golem.chat.texts(room)[-1] == (
-            "Skipped your pick (going with mine: A, with the Fraunces wordmark and the Leaf icon), from the status page."
-        )
+        await Control(golem.store, golem.scheduler).approve(job.id, choose.id)
+        assert golem.chat.texts(room)[-1] == "You went with golem's pick: A, with the Fraunces wordmark and the Leaf icon."
         await golem.step()
         call = golem.harness.calls[-1]
         assert call.label == "guide" and "go with the round's" in " ".join(call.prompt.split())
@@ -380,8 +386,10 @@ def test_queue_order_settings_notes_pause_and_stop(golem, page):
     trees = page.job
     html = page.get("/").text
     assert html.index("href='/p/trees'") < html.index("href='/p/birds'")  # up next, in the queue's order
-    assert ">Run next</button>" not in page.get("/p/trees/settings").text and ">Run next</button>" in page.get("/p/birds/settings").text
-    assert "Run Birds next" in page.get(f"/jobs/{birds.id}/planned/2?part=sheet").text
+    # its place in the queue across projects is changed on the job, and only there (docs/ux decisions U12, U38)
+    assert ">Move to front of queue</button>" not in page.get(f"/p/trees/jobs/{trees.id}").text  # next already
+    assert ">Move to front of queue</button>" in page.get(f"/p/birds/jobs/{birds.id}").text
+    assert "queue" not in page.get("/p/birds/settings").text.split("<main")[1] and "next</button>" not in page.get(f"/jobs/{birds.id}/planned/2?part=sheet").text
     act(page, action="move", job=birds.id, value="first")
     assert golem.store.next_job(at="9999").id == birds.id
     html = page.get("/").text
@@ -663,8 +671,10 @@ def test_a_project_with_two_changes_shows_each_and_who_waits_for_whom(golem, pag
     talk = page.get("/p/trees").text  # each in the list, and it opens on the one ahead
     assert "Bigger Cards" in talk and "Round Timer" in talk and f"Waiting for job {a.id} to finish building" in talk
     assert "<h2>Bigger Cards</h2>" in talk
-    settings = page.get("/p/trees/settings").text
-    assert f"name=job value='{a.id}'" in settings and f"name=job value='{b.id}'" in settings  # controls for each
+    for job in (a, b):  # each its own controls, on its own pane
+        html = page.get(f"/p/trees/jobs/{job.id}").text
+        assert f"<input type=hidden name=job value='{job.id}'><input type=hidden name=value value='last'>" in html and "Move to back of queue" in html
+    assert "name=job value=" not in page.get("/p/trees/settings").text  # not in its settings
 
 
 
@@ -900,6 +910,8 @@ def test_a_project_page_is_its_jobs_and_asking_always_starts_one(golem, app):
     html = app.get("/p/tree-cards").text
     assert "Tree Cards" in html and "class=route-list" in html and "href='/p/tree-cards/settings'" in html
     assert "Add a note" in html and "class='card ask-form'" in html and "<option value='options'>Options</option>" in html
+    assert "<details class=ask-options><summary>Options<span class=picked></span></summary><div class=option-grid>" in html  # folded, as a grid
+    assert "id=ask-ship" not in html  # not live yet, so nothing to stage against: no Ship to pick
     parts = app.get(f"/p/tree-cards/jobs/{job.id}?parts=jobs,head,nope").json()  # what the page refreshes, a part at a time
     assert set(parts) == {"jobs", "head"} and "Tree Flashcard Game" in parts["head"] and "class=job-rows" in parts["jobs"]
     html = app.get("/p").text  # every project as a card, with its latest job's route

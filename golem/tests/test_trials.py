@@ -178,7 +178,7 @@ def sign_in(client) -> None:
 def test_a_trial_starts_from_the_request_box_and_is_picked_on_its_page(golem, app):
     trees(golem)
     sign_in(app)
-    assert "Compare with <select name=compare><option value=''>Nothing</option>" in app.get("/p/trees").text
+    assert "<label for=ask-compare>Compare with</label><select id=ask-compare name=compare data-default=''" in app.get("/p/trees").text
     golem.harness.script = by_label({"request": [{"workflow": "change", "title": "Quiz Mode"}]})
     r = app.post("/p/trees/ask", data={"text": REQUEST, "mode": "auto", "compare": "opencode-free"}, follow_redirects=False)
     [trial] = golem.store.trials()

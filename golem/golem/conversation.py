@@ -2,8 +2,7 @@
 
 A job's activity is its messages oldest first, the Architect's on the right (thread), on its
 pane (projectpage.py). A project's settings page has its default mode, pausing, changes at once,
-golem's widget and its tag; the jobs' places in the queue and stopping them; its jobs;
-renaming, moving and deleting. Its staged changes and whether it stages them are its Staged tab
+golem's widget and its tag; renaming, moving and deleting. Its staged changes and whether it stages them are its Staged tab
 (stagedpage.py); golem's proposals, and how it proposes, its Proposals tab (proposalspage.py).
 """
 
@@ -12,18 +11,15 @@ from __future__ import annotations
 import re
 from html import escape
 
-from . import plan
-from .pages import LaneData, _hidden, _pause, job_controls, select_form
-from .store import CHANGES_AT_ONCE, Job, Project, Said
+from .pages import _hidden, _pause, select_form
+from .store import CHANGES_AT_ONCE, Project, Said
 from .talk import STATUS
 
 URL_RE = re.compile(r"https?://[^\s<>\"']+[^\s<>\"'.,;:!?)\]]")
 
 
-def settings_page(project: Project, lane: LaneData, jobs: list[Job], tags: list[str], more: list[LaneData] = (),
-                  modes: list[tuple[str, str]] = ()) -> str:  # fmt: skip
-    controls = "".join(job_controls(x) for x in (lane, *more))
-    return settings_html(project, tags, modes) + controls + jobs_html(jobs) + _danger(project)
+def settings_page(project: Project, tags: list[str], modes: list[tuple[str, str]] = ()) -> str:
+    return settings_html(project, tags, modes) + _danger(project)
 
 
 def thread(said: list[Said], empty: str) -> str:
@@ -106,13 +102,6 @@ def _danger(project: Project) -> str:
     )
 
 
-def jobs_html(jobs: list[Job]) -> str:
-    if not jobs:
-        return ""
-    rows = "".join(f"<li><a href='/p/{escape(j.slug)}/jobs/{j.id}'>#{j.id}</a> {escape(_job_words(j))}</li>" for j in jobs[:20])
-    return f"<section class='card jobs'><h2>Jobs ({len(jobs)})</h2><ol>{rows}</ol></section>"
-
-
 def _control(slug: str, action: str, placeholder: str, value: str, label: str, danger: bool = False, note: str = "") -> str:
     return (
         f"<form method=post action=/act class=row-form>{_hidden(action=action, slug=slug, back=f'/p/{slug}/settings')}"
@@ -121,12 +110,6 @@ def _control(slug: str, action: str, placeholder: str, value: str, label: str, d
         + (f"<p class=hint>{escape(note)}</p>" if note else "")
         + "</form>"
     )
-
-
-def _job_words(job: Job) -> str:
-    what = plan.what(job)
-    state = {"done": "done", "killed": "stopped", "failed": "failed"}.get(job.state, job.state)
-    return f"{what}, {state}: {plan.title(job)}"
 
 
 def _linked(text: str) -> str:

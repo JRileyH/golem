@@ -31,35 +31,11 @@ Code: `web.show_step` → `sheet_html` → `pages.sheet`, `pages.sheet_controls`
 │ ┌ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┐ │ 10 controls (signed in)
 │   This step only: [model ▾] [effort ▾]                │
 │   [Context for this step only…]  [Add]                │
-│   [Skip] [Undo skip] [Run Tree Cards next]            │
-│   (stopped/failed:) [What did you see?] [Create a report]
-│ └ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┘ │
-└───────────────────────────────────────────────────────┘
-```
-
-## Target
-
-```
-┌─ Sheet ──────────────────────────────────────────── ✕ ┐
-│ ▬ Tree Cards · job #1 · step 9 of 18                  │
-│ review                                 [· to come]    │
-│ … (1–9 unchanged) …                                   │
-│ ┌ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┐ │
-│   This step only: [model ▾] [effort ▾]                │
-│   [Context for this step only…]  [Add]                │
-│   [Skip]            (optional, still to come only)    │
+│   [Skip] [Undo skip]     (optional, still to come)    │
 │   [What did you see?] [Create a report] (failed)      │
 │ └ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┘ │
 └───────────────────────────────────────────────────────┘
-  every control comes back to the page under the Sheet, with the Sheet open again
 ```
-
-What changes:
-- **Every control comes back to the page the Sheet was opened on**, with `#/steps/N` so the Sheet opens again (U14), not to Now.
-- **A Pick** comes back to the job's address, so on a phone the job is still there (U15).
-- **Run <project> next** goes: the job's place in the queue is changed from its Job pane (U12, U38).
-- **Skip** shows only on an optional step still to come. A step waiting on the Architect is answered from its Ask card, not skipped (U43).
-- The **Step page**'s Back link goes where you came from, else ‹ Job #N (U39).
 
 ## Elements
 
@@ -75,8 +51,7 @@ What changes:
 10. **Controls** (signed in):
     - This step only: model and effort (`step-setting`);
     - Context for this step only… → Add (`note`);
-    - Skip / Undo skip (`skip`/`restore`);
-    - Run <project> next (`move`);
+    - Skip / Undo skip (`skip`/`restore`), on an optional step still to come: a step waiting on the Architect is answered from its Ask card instead;
     - on a stopped or failed step, **Create a report** (`report-step`). After that it shows "An agent's writing a report…" or "You reported this step: report #N" → Reports.
 
 ## How you get here
@@ -86,5 +61,6 @@ page), notifications (`#/steps/N` on a job's address), and golem's messages that
 
 ## Notes
 
-- **Every control returns to Now** (`back=/#/steps/N`), even when the Sheet was opened on a Project page (findings).
-- A Pick in the Sheet returns to the Project page's Jobs pane, not the job.
+- **Every control comes back to the page the Sheet was opened on**, with `#/steps/N` so it opens again: each posts its own page as `back`, and the page's script points it at the page under the Sheet (U14, 2026-11-29). As the Step page, they come back to it.
+- A Pick posts the job's address as `back`, so as the Step page, too, it comes back to the job (U15).
+- The job's place in the queue is changed on its Job pane only (U12).

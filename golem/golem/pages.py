@@ -352,8 +352,8 @@ def ask_card(lane: LaneData, signed_in: bool, back: str) -> str:
         return ""
     if step.kind == "checkin":
         body = f"<p>{escape(plan.last_said(lane.steps) or 'It’s live: have a look.')}</p><div class=row-form><a class=button href='{escape(lane.site)}' target=_blank rel=noopener>Try it ↗</a>"
-        body += (skip_button(job, step, "Looks good, carry on", back=back) if signed_in else "") + "</div>"
-        hint, placeholder = "Or say what to change.", "Looks good, or what to change…"
+        body += (approve_button(job, step, "Approve", back) if signed_in else "") + "</div>"
+        hint, placeholder = "Or say what to change.", "What to change…"
     elif step.kind == "promote":  # a staged change: look at its preview on the live site, then promote or drop it
         view = f"/staged/{job.id}/view"
         buttons = (action_form("staged-promote", "Promote to live", job=job.id, back=back) + action_form("staged-drop", "Drop it", job=job.id, back=back,
@@ -371,8 +371,8 @@ def ask_card(lane: LaneData, signed_in: bool, back: str) -> str:
         design = options.design_of(made)
         body = f"<p>{escape(made.summary if made and made.summary else 'Pick one.')}</p>" + options_html(job, shown, signed_in, back)
         body += design_html(job, design) if design else ""
-        skip = "Go with your pick" if design and design.recommendation else "Let it pick"
-        body += f"<div class=row-form>{skip_button(job, step, skip, back=back)}</div>" if signed_in else ""
+        mine = "Go with your pick" if design and design.recommendation else "Let it pick"
+        body += f"<div class=row-form>{approve_button(job, step, mine, back)}</div>" if signed_in else ""
         if design:
             hint, placeholder = "Or reply with a direction and your answers by number, or ask for another round.", "A, and your answers… or: another round"
         else:
@@ -405,21 +405,6 @@ def request_card(job: Job) -> str:
     what the rest of the app calls it."""
     return f"<section class=card><h2>The request</h2><p class=asked>{escape(job.request.strip())}</p>{pointing.card(job.pointed)}</section>"
 
-
-def job_controls(lane: LaneData) -> str:
-    """Changes to the job under way: its place in the queue, and stopping it."""
-    p, job = lane.project, lane.job
-    if job is None or job.state not in ACTIVE:
-        return ""
-    back = f"/p/{p.slug}/settings"
-    first = "" if lane.position == 1 else action_form("move", "Run next", job=job.id, value="first", back=back)
-    return (
-        f"<section class=card><h2>This job</h2><p class=sub>#{job.id}: {escape(plan.title(job))}</p><div class=row-form>"
-        + first
-        + action_form("move", "Run last", job=job.id, value="last", back=back)
-        + action_form("kill", "Stop job", job=job.id, back=back, confirm=f"Stop job {job.id} on {p.name} for good?", danger=True)
-        + "</div></section>"
-    )
 
 # --- a step's sheet -------------------------------------------------------------------
 
@@ -468,7 +453,7 @@ def sheet(d: SheetData, signed_in: bool, now: datetime) -> str:
         pick = signed_in and s.kind == "choose" and s.state == "waiting" and job.state in ACTIVE
         design = options.design_of(made)
         title = ("The directions" if design else "The options") if s.kind == "choose" else ("Its directions" if design else "Its options")
-        body += f"<h3>{title}</h3>" + options_html(job, shown, pick, back=f"/p/{job.slug}") + (design_html(job, design) if design else "")
+        body += f"<h3>{title}</h3>" + options_html(job, shown, pick, back=f"/p/{job.slug}/jobs/{job.id}") + (design_html(job, design) if design else "")
     if d.notes:
         body += "<h3>Your context for it</h3><ul class=notes>" + "".join(f"<li>{escape(n)}</li>" for n in d.notes) + "</ul>"
     if s.state in ("running", "waiting") and s.kind == "agent":
@@ -486,8 +471,10 @@ def sheet(d: SheetData, signed_in: bool, now: datetime) -> str:
 
 
 def sheet_controls(d: SheetData) -> str:
+    """A step's controls. Each comes back to its page; opened as the Sheet, the page's script points
+    them back at the page under it, with the Sheet open again (docs/ux decision U14)."""
     lane, s, job = d.lane, d.step, d.lane.job
-    back = f"/#{d.href}"
+    back = d.href
     ids = {"job": job.id, "step": s.id, "value": ""}
     if not s.id:
         ids["position"] = s.position
@@ -508,8 +495,6 @@ def sheet_controls(d: SheetData) -> str:
         out.append(skip_button(job, s, back=back))
     if s.position in lane.restorable:
         out.append(action_form("restore", "Undo skip", job=job.id, step=s.id, position=s.position, back=back))
-    if job.state in ACTIVE and s.state in OPEN and lane.position != 1:
-        out.append(action_form("move", f"Run {lane.project.name} next", job=job.id, value="first", back=back))
     if report := report_part(d, back):
         out.append(report)
     if not out:
@@ -792,6 +777,11 @@ def reply_form(job: Job, placeholder: str, back: str) -> str:
         f"<textarea name=value rows=1 placeholder='{escape(placeholder)}' required aria-label='{escape(placeholder)}'></textarea>"
         "<button class=primary>Send</button></form>"
     )
+
+
+def approve_button(job: Job, step: Step, label: str, back: str) -> str:
+    """The Architect's answer to a check-in or a pick with nothing to add (Control.approve): theirs, not a skip."""
+    return action_form("approve", label, job=job.id, step=step.id, back=back or f"/p/{job.slug}")
 
 
 def skip_button(job: Job, step: Step, label: str = "Skip", back: str = "") -> str:
@@ -1219,6 +1209,13 @@ main:has(> .panes) { max-width:min(100%, 96rem); }
 .ask-label { font:700 1.02rem var(--display); }
 .ask-form textarea { font:inherit; font-size:16px; line-height:1.35; padding:.55rem .8rem; border-radius:var(--radius); border:1px solid var(--line);
   background:var(--bg); color:var(--ink); resize:vertical; min-height:3.2rem; }
+.ask-foot { display:flex; align-items:flex-start; gap:.6rem; }
+.ask-foot .ask-options { flex:1; min-width:0; } .ask-foot > button { margin-left:auto; }
+.ask-options summary { color:var(--muted); font-size:.88rem; cursor:pointer; padding:.35rem 0; }
+.ask-options .picked:not(:empty)::before { content:": "; }
+.option-grid { display:grid; grid-template-columns:max-content minmax(0, 1fr); gap:.4rem .75rem; align-items:center; margin:.3rem 0 .2rem; }
+.option-grid label { font-size:.85rem; color:var(--muted); } .option-grid select { width:100%; min-height:34px; font-size:.85rem; }
+.option-grid select:disabled { opacity:.5; }
 .ask-row { display:flex; flex-wrap:wrap; gap:.4rem; align-items:center; }
 .ask-row label { display:flex; align-items:center; gap:.3rem; font-size:.8rem; color:var(--muted); }
 .ask-row select { max-width:9.5rem; min-height:34px; font-size:.82rem; }
@@ -1554,6 +1551,8 @@ SCRIPT = """
       const html = await r.text();
       keepOpen(sheetBody, () => { sheetBody.innerHTML = html; });
       clocks(sheetBody);
+      // its controls come back here, to the page under it, with it open again
+      sheetBody.querySelectorAll('input[name=back]').forEach(i => { i.value = location.pathname + location.search + '#' + href; });
     } catch (e) { return; }
     sheet.dataset.href = href;
     if (!again) {
@@ -1583,6 +1582,17 @@ SCRIPT = """
       last = day;
     });
   }
+  // The Request box's options (projectpage.ask_form): their summary names any not left as they are,
+  // and a trial ships its pick, so Ship is set aside while Compare with is set. On the document, so
+  // it holds whatever the refresh swaps.
+  document.addEventListener('change', e => {
+    const form = e.target.closest('form.ask-form');
+    if (!form) return;
+    const ship = form.querySelector('select[name=release]'), compare = form.querySelector('select[name=compare]');
+    if (ship) ship.disabled = !!(compare && compare.value);
+    const changed = [...form.querySelectorAll('.option-grid select')].filter(s => !s.disabled && s.value !== s.dataset.default);
+    form.querySelector('.ask-options .picked').textContent = changed.map(s => s.selectedOptions[0].textContent.replace(/:.*/, '')).join(', ');
+  });
   document.querySelectorAll('form[data-send]').forEach(form => {
     const box = form.querySelector('textarea');
     const fit = () => { box.style.height = 'auto'; box.style.height = box.scrollHeight + 2 + 'px'; };

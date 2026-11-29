@@ -39,9 +39,9 @@ Code: `pages.ask_card`.
 Check-in (step "checkin")              Choose (step "choose": options or design)
 ┌────────────────────────────────┐     ┌──────────────────────────────────────┐
 │ The quiz works: ten trees…     │     │ Three styles for the map pins.       │
-│ [Try it ↗] [Looks good, carry on]    │ ┌──────────┐ ┌──────────┐ ┌────────┐ │
+│ [Try it ↗] [Approve]           │     │ ┌──────────┐ ┌──────────┐ ┌────────┐ │
 │ Or say what to change.         │     │ │ picture  │ │ picture  │ │ …      │ │
-│ [Looks good, or what to…][Send]│     │ │ A  Title │ │ B  Title │ │        │ │
+│ [What to change…]       [Send] │     │ │ A  Title │ │ B  Title │ │        │ │
 └────────────────────────────────┘     │ │ words    │ │ words    │ │        │ │
                                        │ │ [Pick A] │ │ [Pick B] │ │        │ │
 Staged change (step "promote")         │ └──────────┘ └──────────┘ └────────┘ │
@@ -63,7 +63,7 @@ Trial arm (step "pick")                Question / hint (anything else)
 
 | Button | Action | Notes |
 | --- | --- | --- |
-| Looks good, carry on / Let it pick / Go with your pick | `skip` | doesn't check whether the step can be skipped (findings) |
+| Approve / Let it pick / Go with your pick | `approve` | the Architect's answer, not a skip: the step is done, "Approved." or "You went with golem's pick: …" (`Control.approve`, only while it waits) |
 | Send (reply box) | `note` | Toast "Sent. Picking the job back up." |
 | Pick A | `note` value=A | same as replying "A" |
 | Promote to live / Drop it | `staged-promote` / `staged-drop` | the Widget's Staged tab has the same two |
@@ -135,7 +135,7 @@ Chip opens the **Sheet** (`data-sheet`); "+N more" goes to the job. Code: `pages
 │   ⚠ ran out of turns                             │
 │ ✓ Ship  24m                                      │
 │   [✓lint][✓push][✓PR][✓CI][✓merge][✓deploy]      │  a container's inner steps
-│ ? your check-in  your turn               [Skip]  │
+│ ? your check-in  your turn                       │
 │   design  optional                       [Skip]  │
 └──────────────────────────────────────────────────┘
 ```
@@ -218,23 +218,24 @@ Every `/act` post. Each control names its `action`, and each action is handled i
 
 | Action | Posted by |
 | --- | --- |
-| `skip`, `restore` | Ask card (Looks good / Let it pick / Go with your pick); Steps list and Sheet: Skip, Undo skip |
+| `skip`, `restore` | Steps list and Sheet: Skip, Undo skip (optional steps still to come) |
+| `approve` | Ask card: Approve (a check-in), Go with your pick / Let it pick (a pick) |
 | `note` | Ask card reply and Pick X; Job pane: Add a note; Sheet: Context for this step only |
-| `move` | Job pane: Run next / Run last; Project settings: This job; Sheet: Run <project> next |
-| `kill` | Job pane: Stop job; Project settings: This job → Stop job |
+| `move` | Job pane: Move to front of queue / Move to back of queue |
+| `kill` | Job pane: Stop job |
 | `pause`, `resume` | Project settings: Pause project / Resume project |
 | `pause-all`, `resume-all` | golem Settings: All work |
 | `workers` | golem Settings: Parallel workers |
 | `widget` | golem Settings: golem on your apps (a cookie on this device) |
-| `setting` | Project settings: default mode, changes at once, YOLO, widget, tag, proposals (how often, at most, mode) |
-| `proposal-kind` | Project settings: Proposals checkboxes |
-| `proposal` | Proposal cards (Jobs pane, Now, Reports) |
+| `setting` | Project settings: default mode, changes at once, widget, tag; Staged tab: Ships (YOLO); Proposals tab: how often, at most, mode |
+| `proposal-kind` | Proposals tab: What it looks for |
+| `proposal` | Proposal cards (Proposals tab, Now, Reports) |
 | `step-setting` | Sheet: This step only: model, effort |
 | `report-step` | Sheet: Create a report |
 | `default-mode` | golem Settings: Modes → Requests run in |
 | `tag-add`, `tag-rename`, `tag-color`, `tag-delete` | golem Settings: Tags |
 | `trial-pick` | Trial page: Pick one; Widget: Trials tab |
-| `staged-promote`, `staged-drop` | Staged Ask card; Widget: Staged tab |
+| `staged-promote`, `staged-drop` | Staged Ask card; Staged tab; Widget: Staged tab |
 | `rename`, `project-slug`, `project-delete` | Project settings: Name and address, Delete |
 | `upgrade`, `check-version`, `auto-upgrade` | golem Settings: golem (version) |
 | `triage`, `triage-mode`, `reports-clear` | Reports: Triage |
@@ -275,6 +276,8 @@ tabs under the Top bar, one lit, each with a Count when something in it waits.
 
 ### Ask card (U43)
 
+**Built** (2026-11-29).
+
 ```
 Check-in                                    Choose
 ┌────────────────────────────────────┐      ┌──────────────────────────────────────┐
@@ -303,6 +306,8 @@ variants differ only in their words and whether Why? is needed:
 One function, so the Jobs pane's search results word a job the same as everywhere else.
 
 ### Job controls (U12, U38)
+
+**Built** (2026-11-29).
 
 Only on the Job pane's head card: **Move to front of queue** (hidden when it's already next),
 **Move to back of queue**, **Stop job**.

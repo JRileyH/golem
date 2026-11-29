@@ -235,22 +235,6 @@ def create_app(
             now,
         )
 
-    def project_lane(project: Project, signed: bool) -> tuple[LaneData, list[Job]]:
-        now = datetime.now(UTC)
-        ctx = context(now)
-        jobs = [j for j in store.jobs(limit=500) if j.slug == project.slug]
-        job = store.active_job(project.slug) or (jobs[0] if jobs else None)
-        return lane(job, project, ctx["order"].get(job.id) if job else None, signed, ctx), jobs
-
-    def project_lanes(project: Project, signed: bool) -> tuple[list[LaneData], list[Job]]:
-        """The project's lane, and one for each other change under way if it allows several at once."""
-        main, jobs = project_lane(project, signed)
-        if project.parallel_jobs <= 1:
-            return [main], jobs
-        ctx = context(datetime.now(UTC))
-        more = [lane(j, project, ctx["order"].get(j.id), signed, ctx) for j in store.change_jobs(project.slug, arms=True) if not main.job or j.id != main.job.id]
-        return [main, *more], jobs
-
     def nav() -> list[NavProject]:
         """Every project for the sidebar, by name so each stays where it's looked for."""
         palette = colors()
@@ -606,7 +590,8 @@ def create_app(
             details = projectpage.details(job, store.runs(job.id))
             live.forget({r["id"] for r in store.runs(job.id)[-1:]} if job.state in ACTIVE else set())
         links = {"Site": settings.project_url(project.slug), "Repo": settings.repo_url(project.slug)}
-        body = projectpage.layout(project, parts, open_, signed, picks(), focus, details, links, jobhistory.form(project, every, search, flows_))
+        body = projectpage.layout(project, parts, open_, signed, picks(), focus, details, links, jobhistory.form(project, every, search, flows_),
+                                  ships=not stage_why_not(project))  # fmt: skip
         up = (f"/p/{project.slug}", project.name) if focus == "job" else ("/p", "Projects")
         return respond(request, project.name, body, signed, here=project.slug, up=up, subnav=tabs(project, "jobs", signed), parts=parts,
                        name=plan.title(job) if job and focus == "job" else "")  # fmt: skip
@@ -668,8 +653,7 @@ def create_app(
         signed = signed_in(request)
         if not signed:
             return _back({"back": f"/p/{project.slug}"}, "Sign in (Settings) to change a project.")
-        data, jobs = project_lanes(project, signed)
-        page = conversation.settings_page(project, data[0], jobs, [t.name for t in store.tags()], more=data[1:], modes=mode_choices())
+        page = conversation.settings_page(project, [t.name for t in store.tags()], modes=mode_choices())
         return respond(request, f"{project.name}: settings", page, signed, here=project.slug, up=(f"/p/{project.slug}", project.name),
                        subnav=tabs(project, "settings", signed))  # fmt: skip
 
@@ -933,6 +917,8 @@ def create_app(
             match action:
                 case "skip":
                     message = await control.skip(job, step, position)
+                case "approve":
+                    message = await control.approve(job, step)
                 case "restore":
                     message = await control.restore(job, step, position)
                 case "move":

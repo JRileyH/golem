@@ -20,7 +20,7 @@ Place names are from the [vocabulary](README.md#vocabulary).
 | # | Feature | Where it shows up |
 | --- | --- | --- |
 | F5 | **Jobs across projects** | Now (Needs you, Running, Up next, Recently done); each Project card's latest job |
-| F6 | **A project's jobs** | Jobs pane (12 + unfinished, or what its search found); Project settings → Jobs (n) |
+| F6 | **A project's jobs** | Jobs pane (12 + unfinished, or what its search found) |
 | F7 | **One job** | Job pane: head (Badge, costs, Answer, Working box, Ask card), Steps, Activity, The request and its runs |
 | F8 | **One step** | Sheet (from any Chip); Step page; Steps list row |
 | F9 | **Live tail** | Job pane → Working box → Live; Sheet → Live; Now → Running "▸ note" |
@@ -41,8 +41,8 @@ Place names are from the [vocabulary](README.md#vocabulary).
 
 | # | Feature | Where it shows up |
 | --- | --- | --- |
-| F17 | **Run next / last, stop** | Job pane head; Project settings → This job; Sheet → Run <project> next |
-| F18 | **Skip / undo skip** | Ask card (Looks good, Let it pick); Steps list; Sheet |
+| F17 | **Move to the front or back of the queue, stop** | Job pane head, only |
+| F18 | **Approve, skip / undo skip** | Approve (or Go with your pick, Let it pick) on the Ask card; Skip on optional steps still to come in the Steps list and the Sheet |
 | F19 | **A step's model and effort** | Sheet → This step only |
 | F20 | **Pause** | one project: Project settings → How golem works on it; all work: golem Settings → All work; the Banner says so on every page |
 | F21 | **How much at once** | golem Settings → Parallel workers (across projects); Project settings → Changes at once (one project) |

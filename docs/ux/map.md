@@ -53,7 +53,7 @@ where the Back link goes when there's nowhere to go back to.
 
 | Route | Page | Section | Page above | S | Reached from |
 | --- | --- | --- | --- | --- | --- |
-| `/` | **Now** | Now | none | no (sign-in card on top) | Main nav, Brand, the app's start URL, notifications about golem itself, every Sheet control (see findings) |
+| `/` | **Now** | Now | none | no (sign-in card on top) | Main nav, Brand, the app's start URL, notifications about golem itself |
 | `/p` | **Projects** | Projects | none | no | Main nav; ‹ from Project page and New project; after deleting a project |
 | `/p/{slug}` | **Project page** (Jobs tab); `?q=…&state=…&workflow=…&page=…` searches its jobs | Projects | ‹ Projects | no | Project list, Projects cards, Now's project names, Project tabs, notifications |
 | `/p/{slug}/jobs/{job_id:int}` | **Project page** with that job in the Job pane | Projects | ‹ Project | no | Job rows (keeping a search), Now's job cards, "+N more" chip, Trial page arms, Reports, notifications (with `#/steps/N` to open the Sheet) |
@@ -76,7 +76,7 @@ where the Back link goes when there's nowhere to go back to.
 
 | Route | Goes to | Linked from |
 | --- | --- | --- |
-| `/jobs/{job_id:int}` | `/p/<slug>/jobs/<id>`, or `/reports` for golem's own jobs | the Widget's "Open ↗" and "#N ↗" |
+| `/jobs/{job_id:int}` | `/p/<slug>/jobs/<id>`, or `/reports` for golem's own jobs | old links (nothing in golem links here) |
 | `/trials` | Insights → Trials: which mode won | old links |
 | `/p/{slug}/jobs` | the Jobs tab, with the same search (`?q=` for every job) | old links to All jobs |
 | `/trials/{trial_id:int}` | the Trial page under its project | old links |
@@ -112,13 +112,12 @@ where the Back link goes when there's nowhere to go back to.
 - **Five sections.** Reports and Insights have their own Main nav items (2026-11-29).
 - **A project's own things are its tabs:** its staged changes, trials and proposals (2026-11-29).
 - **One way in:** the Fix page (after a 👍, or deep in Reports).
-- **Links that hit a redirect:** `/jobs/<id>` (from the Widget).
 
 ## Target
 
 What the decisions (U1–U43) add up to. Once an area is rebuilt, its part of this section becomes
 the map above. **Built so far:** the frame, with the five-section Main nav and the Back link
-(2026-11-29); the Proposals, Staged and Trials tabs, and Insights' trials; All jobs folded into the Jobs tab.
+(2026-11-29); the Proposals, Staged and Trials tabs, and Insights' trials; All jobs folded into the Jobs tab; the job pane and the Sheet.
 
 ### The frame
 

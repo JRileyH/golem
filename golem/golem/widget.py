@@ -98,7 +98,7 @@ def page(parent: str, cookie_domain: str, secure: bool, project: Project | None,
         )  # fmt: skip
         body = (
             f"<nav class=tabs role=tablist>{tabs}</nav>"
-            + (f"<p class=flash>{escape(flash)}" + (f" <a href='/jobs/{asked}' target=_blank rel=noopener>Open ↗</a>" if asked else "") + "</p>" if flash else "")
+            + (f"<p class=flash>{escape(flash)}" + (f" <a href='/p/{escape(project.slug)}/jobs/{asked}' target=_blank rel=noopener>Open ↗</a>" if asked else "") + "</p>" if flash else "")
             + f"<section data-panel=ask role=tabpanel>{_ask(project, site, showing(now, [i.job for i in items], [s.job for s in sides]))}</section>"
             + f"<section data-panel=staged role=tabpanel>{_staged(project, items, now, shown, site)}</section>"
             + f"<section data-panel=trials role=tabpanel>{_trials(project, trial, sides, now, up, site)}</section>"
@@ -163,13 +163,13 @@ def _staged(project: Project, items: list[Item], viewing: str, shown: set[str], 
             acts += (f"<form method=post action=/act onsubmit='return confirm({confirm})'>{_hidden(action='staged-drop', job=job.id, back=back)}"
                      "<button>Drop</button></form>")  # fmt: skip
         rows.append(
-            f"<li><b>{escape(plan.title(job))}</b> <a href='/jobs/{job.id}' target=_blank rel=noopener title='Open in golem'>#{job.id} ↗</a>"
+            f"<li><b>{escape(plan.title(job))}</b> <a href='/p/{escape(job.slug)}/jobs/{job.id}' target=_blank rel=noopener title='Open in golem'>#{job.id} ↗</a>"
             f"<span class=sub>{escape(' · '.join(notes))}</span><div class=row>{acts}</div></li>"
         )
     return (
         f"<div class=views role=group aria-label='What this site shows you'>{buttons}</div><ul class=arms>{''.join(rows)}</ul>"
         "<p class=sub>Each is the live site with that one change on top, on its own copy of the live data, until you promote or "
-        "drop it. Promoting one rebuilds the others on top of it.</p>"
+        f"drop it. Promoting one rebuilds the others on top of it. <a href='/p/{escape(project.slug)}/staged' target=_blank rel=noopener>On golem ↗</a></p>"
     )
 
 
