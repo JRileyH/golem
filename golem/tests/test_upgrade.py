@@ -139,13 +139,14 @@ def test_the_settings_tab_shows_whats_new_and_upgrades(golem):
     golem.deployer.versions = [behind(2)]
     assert "2%20new%20commits%20on%20GitHub" in act(client, action="check-version")
     html = client.get("/settings").text
-    assert "Running <code>aaaaaaa</code>; GitHub's main has 2 new commits." in html and "Change 1" in html
+    assert "Running aaaaaaa; GitHub&#x27;s main has 2 new commits." in html and "Change 1" in html
     assert "value='upgrade'" in html and "class=dot" in html  # the Settings tab is marked
     assert "Upgrading%20to%20bbbbbbb" in act(client, action="upgrade")
     html = client.get("/settings").text
     assert "Upgrading once the running steps finish." in html and "value='upgrade'" not in html
     assert "upgrades%20itself" in act(client, action="auto-upgrade", value="on")
-    assert golem.scheduler.upgrades.auto and "Upgrade automatically: on" in client.get("/settings").text
+    assert golem.scheduler.upgrades.auto and "<span class=label>Upgrade automatically<small>" in client.get("/settings").text
+    assert "name=value value='off'><input type=hidden name=back value='/settings'><button>On</button>" in client.get("/settings").text  # on: pressing it turns it off
     act(client, action="auto-upgrade", value="off")
     assert not golem.scheduler.upgrades.auto
     client.cookies.clear()
@@ -162,4 +163,4 @@ def test_the_settings_tab_drops_a_failed_upgrade_once_golem_has_moved_on(golem):
     golem.deployer.versions = [{**behind(0, latest=NEW), "running": NEW, "checkout": NEW, "upgrade": failed}]
     act(client, action="check-version")  # upgraded by hand on the box since
     html = client.get("/settings").text
-    assert f"Running <code>{NEW[:7]}</code>, up to date." in html and "Last upgrade" not in html
+    assert f"Running {NEW[:7]}, up to date." in html and "Last upgrade" not in html

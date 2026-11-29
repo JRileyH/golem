@@ -130,14 +130,12 @@ CLIENT = """
 
 
 def panel() -> str:
-    """Turning notifications on and off for the device it's shown on (CLIENT does the work)."""
+    """Turning notifications on and off for the device it's shown on, as a setting row (CLIENT does the work)."""
     return (
-        "<section class=notify-panel id=notify><h2>Notifications</h2>"
-        "<p class=sub>When golem needs you (a question, a check-in, options to pick from) or a job is done.</p>"
-        "<p class=state>Checking…</p><div class=row-form>"
-        "<button type=button data-act=on data-on=0 class=primary>Turn on for this device</button>"
+        "<div class=setting id=notify><span class=label>Notifications<small class=state>Checking…</small></span>"
+        "<span class=control><button type=button data-act=on data-on=0 class=primary>Turn on</button>"
         "<button type=button data-act=test data-on=1 hidden>Send a test</button>"
-        "<button type=button data-act=off data-on=1 hidden class=danger>Turn off</button></div></section>"
+        "<button type=button data-act=off data-on=1 hidden class=danger>Turn off</button></span></div>"
     )
 
 

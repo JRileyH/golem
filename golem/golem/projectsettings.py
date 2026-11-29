@@ -66,7 +66,7 @@ def widget(project: Project, back: str) -> str:
 
 def tag(project: Project, tags: list[str], back: str) -> str:
     pick = select_form("tag", project.tag, tuple(tags), "none", action="setting", slug=project.slug, back=back)
-    return settings_card("Tag", setting_row("Tag", pick + "<a href=/settings#tags>The tags ›</a>", "What sort of project it is, on the projects page."), id="tag")
+    return settings_card("Tag", setting_row("Tag", pick + "<a href=/settings/tags>The tags ›</a>", "What sort of project it is, on the projects page."), id="tag")
 
 
 def names(project: Project) -> str:

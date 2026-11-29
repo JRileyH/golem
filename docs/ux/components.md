@@ -226,14 +226,13 @@ Every `/act` post. Each control names its `action`, and each action is handled i
 | `pause`, `resume` | Project settings: Pause project / Resume project |
 | `pause-all`, `resume-all` | golem Settings: All work |
 | `workers` | golem Settings: Parallel workers |
-| `widget` | golem Settings: golem on your apps (a cookie on this device) |
 | `setting` | Project settings: default mode, changes at once, widget, tag; Staged tab: Ships (YOLO); Proposals tab: how often, at most, mode |
 | `proposal-kind` | Proposals tab: What it looks for |
 | `proposal` | Proposal cards (Proposals tab, Now, Reports) |
 | `step-setting` | Sheet: This step only: model, effort |
 | `report-step` | Sheet: Create a report |
-| `default-mode` | golem Settings: Modes → Requests run in |
-| `tag-add`, `tag-rename`, `tag-color`, `tag-delete` | golem Settings: Tags |
+| `default-mode` | golem Settings → Modes: Requests run in; a Mode page: Make default |
+| `tag-add`, `tag-rename`, `tag-color`, `tag-delete` | golem Settings → Tags |
 | `trial-pick` | Trial page: Pick one; Widget: Trials tab |
 | `staged-promote`, `staged-drop` | Staged Ask card; Staged tab; Widget: Staged tab |
 | `rename`, `project-slug`, `project-delete` | Project settings: Name and address, Delete |
@@ -265,6 +264,8 @@ A list of things you manage gets a tab of its own (Modes, Tags), and a thing wit
 row's worth gets a page (a mode).
 
 ### Page tabs
+
+**Built** (2026-11-29): `pages.page_tabs`.
 
 The **Project tabs** and the new **Settings tabs** (U40) are the same component: a row of
 tabs under the Top bar, one lit, each with a Count when something in it waits.

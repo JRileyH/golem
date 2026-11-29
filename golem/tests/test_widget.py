@@ -42,16 +42,12 @@ def test_the_script_does_nothing_without_the_widgets_cookie_and_hears_only_golem
     assert "/widget/${encodeURIComponent(location.host)}" in js and 'attachShadow({ mode: "closed" })' in js
 
 
-def test_signing_in_shows_the_widget_on_golems_apps_and_signing_out_or_settings_hide_it(app):
+def test_signing_in_shows_the_widget_on_golems_apps_and_signing_out_hides_it(app):
     cookies = sign_in(app).headers.get_list("set-cookie")
     shown = next(c for c in cookies if c.startswith("golem-widget="))
     assert shown.startswith("golem-widget=1;") and "Domain=unlaunched.dev" in shown and "HttpOnly" not in shown
-    assert "Widget: on" in app.get("/settings").text
-    off = app.post("/act", data={"action": "widget", "value": "off", "back": "/settings"}, follow_redirects=False)
-    assert 'golem-widget="";' in off.headers["set-cookie"] and "Max-Age=0" in off.headers["set-cookie"]
-    assert "Widget: off" in app.get("/settings").text
-    on = app.post("/act", data={"action": "widget", "value": "on", "back": "/settings"}, follow_redirects=False)
-    assert on.headers["set-cookie"].startswith("golem-widget=1;")
+    assert "Widget:" not in app.get("/settings").text  # no switch for it on this device: signing in is it (docs/ux U21)
+    assert "Unknown" in app.post("/act", data={"action": "widget", "value": "off", "back": "/settings"}, follow_redirects=False).headers["location"]
     gone = app.post("/logout", data={"back": "/"}, follow_redirects=False).headers.get_list("set-cookie")
     assert any(c.startswith('golem-widget="";') for c in gone)
 

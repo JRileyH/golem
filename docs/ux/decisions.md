@@ -148,12 +148,14 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 - **Now:** nine cards in no particular order.
 - **Proposal:** **This device** (signed in, notifications) · **Work** (pause all, parallel workers) · **golem** (version, upgrades) · **Defaults** (modes and Requests run in, tags). Each group is one card of setting rows (U27).
 - **Call:** Yes to the groups, but Modes needs more than a settings card. Coming mode features (prompt overrides per job and so on) won't fit in one, and it already feels cramped. golem Settings gets tabs so Modes has a page of its own with cards, and each mode gets a page to view it on. Editing and deleting modes aren't supported yet, but the app should have room for them. See **U40** and **U41**.
+- **Built:** 2026-11-29.
 
 ### U21. "golem on your apps" goes
 - **Now:** Widget: on/off for this device. Signing in already turns it on, and signing out turns it off.
 - **Proposal:** remove it. The Widget shows wherever the Architect is signed in.
 - **Why:** it's the same label as Project settings' widget switch, which means something else, and it's never needed.
 - **Call:** Yes, remove it for now. It makes the project's switch look redundant. (It could come back on a general golem tab if that's easy.)
+- **Built:** 2026-11-29.
 
 ### U22. Modes stay in golem Settings; the Trials footnote goes
 - **Now:** the Modes card ends with "Trials ›".
@@ -193,6 +195,7 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 - **Now:** mostly one card per switch, each with a paragraph.
 - **Proposal:** one card per group (U20, U23). Each setting is a row: label, a short hint, and the control on the right. Long explanations go into a fold "How it works".
 - **Call:** Not as a broad rule. Settings with more involved input, like modes, need a view of their own, so the rule mustn't lock every setting into a simple row. Simple settings can be tightened into a regular format without ruling out fuller ones like editing modes. Modes *are* golem settings: that's where the Architect would look for them. Replaced by **U42**.
+- **Built:** 2026-11-29.
 
 ### U28. One Proposal card for projects and for golem itself
 - **Now:** two components (Build it / Not this / Dismiss vs Take it / Not this).
@@ -299,6 +302,7 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
   - **Tags** `/settings/tags`: each tag with its colour, rename and delete, then Add tag. "The tags" in Project settings links here.
 - **Why:** modes and tags are lists of things you manage, not switches. Each gets room to grow, and General stays a short page of setting rows.
 - **Call:** Yes. Tags might be thin for a tab of their own, but in general settings should be tabbed.
+- **Built:** 2026-11-29.
 
 ### U41. A mode has a page of its own (from U20)
 - **Proposal:** `/settings/modes/<key>`, with:
@@ -314,6 +318,7 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
   Modes are files in golem's repo today, so the page shows them read-only. Editing, adding and deleting modes are later features that land on this page and the Modes tab.
 - **Why:** a mode is a thing with parts, not one setting. Its page is the room the coming mode features need (per-job prompt overrides and the like).
 - **Call:** Yes.
+- **Built:** 2026-11-29.
 
 ### U42. Settings: simple rows, and room for more (replaces U27's rule)
 - **Proposal (a rule):**
@@ -323,6 +328,7 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
   - A feature with a page or tab of its own keeps its settings there (U26).
 - **Why:** it tidies the simple settings without locking out fuller ones like editing modes.
 - **Call:** Yes.
+- **Built:** 2026-11-29.
 
 ### U43. Approving isn't skipping (from U32)
 - **Now:** **Looks good, carry on** on a check-in *skips* the check-in. The job's Activity says "Skipped your check-in (carrying on as if you'd said it looks good)". **Go with your pick** and **Let it pick** on an options pick skip it too. The Steps list and the Sheet also offer **Skip** on these waiting steps, and on optional steps still to come (a review, docs).

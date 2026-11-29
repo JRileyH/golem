@@ -46,7 +46,7 @@ Place names are from the [vocabulary](README.md#vocabulary).
 | F19 | **A step's model and effort** | Sheet → This step only |
 | F20 | **Pause** | one project: Project settings → How golem works on it; all work: golem Settings → All work; the Banner says so on every page |
 | F21 | **How much at once** | golem Settings → Parallel workers (across projects); Project settings → Changes at once (one project) |
-| F22 | **Modes** | golem Settings → Modes (list, Requests run in); New project → Mode; Request box → Mode; Project settings → Default mode and Proposals → Mode; Reports → Triage → Mode; Request box → Compare with (trials) |
+| F22 | **Modes** | golem Settings → Modes (Requests run in, the list) and each Mode page; New project → Mode; Request box → Mode; Project settings → Default mode and Proposals → Mode; Reports → Triage → Mode; Request box → Compare with (trials) |
 
 ## Shipping
 
@@ -54,7 +54,7 @@ Place names are from the [vocabulary](README.md#vocabulary).
 | --- | --- | --- |
 | F23 | **Staged changes** (preview, promote, drop) | the Staged tab (the list, and Ships: Staged / YOLO); Request box → Ship; Staged Ask card on Now and the Job pane; Widget → Staged tab; `/staged/<id>/view` |
 | F24 | **Trials** (one change two ways, pick an arm) | the Trials tab and the Trial page under it; Request box → Compare with; Job rows "trial N, arm A"; Trial arm Ask card on Now and the Job pane; Insights → Trials: which mode won; Widget → Trials tab; a passed-over arm's Job row "Not picked" |
-| F25 | **golem's widget** | every project site; golem Settings → golem on your apps (this device); Project settings → golem's widget (lint) |
+| F25 | **golem's widget** | every project site, where the Architect is signed in; Project settings → golem's widget and lint |
 | F26 | **Lint** (golem's rules checked before every push) | Project settings → golem's widget; the `lint` step in Steps and its Sheet; a report when it can't see pages |
 
 ## Ideas golem brings

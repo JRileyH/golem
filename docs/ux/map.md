@@ -36,6 +36,10 @@ golem.<domain>
 ├── Insights  /insights                           [Insights]  pages/insights.md  (with every trial)
 │
 └── Settings  /settings                           [Settings]  pages/golem-settings.md
+      │   Settings tabs: General · Modes · Tags
+      ├── Modes  /settings/modes                  [Settings]  pages/golem-settings.md
+      │     └── Mode page  /settings/modes/<key>  [Settings]  pages/mode.md
+      └── Tags  /settings/tags                    [Settings]  pages/golem-settings.md
 
 On each project's live site (<slug>.<domain>):
 └── Widget  /widget/<site>, framed by /widget.js                           pages/widget.md
@@ -63,7 +67,10 @@ where the Back link goes when there's nowhere to go back to.
 | `/p/{slug}/proposals` | **Proposals** (a project tab) | Projects | ‹ Project | yes (sign-in card) | the Proposals project tab; "golem proposes N ›" on the Jobs pane; the project's name on its proposals on Now; notifications about proposals |
 | `/p/{slug}/settings` | **Project settings** | Projects | ‹ Project | yes (redirect) | the Settings project tab; the Project gear |
 | `/new` | **New project** | Projects | ‹ Projects | yes (redirect to Settings) | + New project; empty states on Now and Projects |
-| `/settings` | **golem Settings** | Settings | none | no (cards hidden) | Main nav; the Banner |
+| `/settings` | **golem Settings** → General | Settings | none | no (sign-in card) | Main nav; the Settings tabs; the Banner |
+| `/settings/modes` | **golem Settings** → Modes | Settings | none | no (read-only) | the Settings tabs |
+| `/settings/modes/{key}` | **Mode page** | Settings | ‹ Modes | no (read-only) | the Modes tab |
+| `/settings/tags` | **golem Settings** → Tags | Settings | none | no (read-only) | the Settings tabs; "The tags ›" in Project settings |
 | `/insights` | **Insights** | Insights | none | no | Main nav |
 | `/reports` | **Reports** | Reports | none | yes (sign-in card) | Main nav (with a Count while golem's fixes to itself wait); Now (while they wait); a Sheet's "report #N"; golem's own jobs |
 | `/reports/proposals/{proposal_id:int}` | **Fix page** | Reports | ‹ Reports | yes | after 👍 Take it; "What you decided" on Reports |
@@ -117,7 +124,7 @@ where the Back link goes when there's nowhere to go back to.
 
 What the decisions (U1–U43) add up to. Once an area is rebuilt, its part of this section becomes
 the map above. **Built so far:** the frame, with the five-section Main nav and the Back link
-(2026-11-29); the Proposals, Staged and Trials tabs, and Insights' trials; All jobs folded into the Jobs tab; the job pane and the Sheet; Project settings.
+(2026-11-29); the Proposals, Staged and Trials tabs, and Insights' trials; All jobs folded into the Jobs tab; the job pane and the Sheet; Project settings; golem Settings' tabs and the Mode page.
 
 ### The frame
 

@@ -207,16 +207,27 @@ def project_tabs(project: Project, color: int, here: str, signed_in: bool, count
     search), its staged changes, its trials, its proposals, and its settings (signed in). `here`:
     "jobs", "staged", "trials", "proposals" or "settings"; `counts`: how many wait on the Architect
     in a tab, by tab."""
-    slug, counts = project.slug, counts or {}
+    slug = project.slug
     tabs = [("jobs", f"/p/{slug}", "Jobs"), ("staged", f"/p/{slug}/staged", "Staged"), ("trials", f"/p/{slug}/trials", "Trials"),
             ("proposals", f"/p/{slug}/proposals", "Proposals")]  # fmt: skip
     if signed_in:
         tabs.append(("settings", f"/p/{slug}/settings", "Settings"))
-    return f"<nav class='subnav c{color}' aria-label='{escape(project.name)}'>" + "".join(
-        f"<a href='{escape(href)}'{' class=on aria-current=page' if key == here else ''}>{escape(label)}"
+    return page_tabs(tabs, here, project.name, counts, f"c{color}")
+
+
+SETTINGS_TABS = (("general", "/settings", "General"), ("modes", "/settings/modes", "Modes"), ("tags", "/settings/tags", "Tags"))
+
+
+def page_tabs(tabs, here: str, label: str, counts: dict[str, int] | None = None, color: str = "") -> str:
+    """A row of tabs under the Top bar (docs/ux/components.md, Page tabs): a project's, or golem
+    Settings' (SETTINGS_TABS). `tabs`: (key, address, name); `here`: the lit one's key; `counts`: how
+    many wait on the Architect in a tab, by key."""
+    counts = counts or {}
+    return f"<nav class='subnav{' ' + color if color else ''}' aria-label='{escape(label)}'>" + "".join(
+        f"<a href='{escape(href)}'{' class=on aria-current=page' if key == here else ''}>{escape(name)}"
         + (f" <b class=tab-count aria-label='{counts[key]} waiting'>{counts[key]}</b>" if counts.get(key) else "")
         + "</a>"
-        for key, href, label in tabs
+        for key, href, name in tabs
     ) + "</nav>"
 
 
@@ -765,10 +776,11 @@ def setting_row(label: str, control: str, hint: str = "") -> str:
     return f"<div class=setting><span class=label>{escape(label)}{note}</span><span class=control>{control}</span></div>"
 
 
-def settings_card(title: str, rows: str, how: str = "", id: str = "") -> str:
-    """A group of setting rows in one card, with any long explanation folded at the bottom."""
+def settings_card(title: str, rows: str, how: str = "", id: str = "", after: str = "") -> str:
+    """A group of setting rows in one card, then anything `after` them (a list), with any long
+    explanation folded at the bottom."""
     fold = f"<details class=how><summary>How it works</summary>{how}</details>" if how else ""
-    return f"<section class='card settings group'{f' id={id}' if id else ''}><h2>{escape(title)}</h2><div class=rows>{rows}</div>{fold}</section>"
+    return f"<section class='card settings group'{f' id={id}' if id else ''}><h2>{escape(title)}</h2><div class=rows>{rows}</div>{after}{fold}</section>"
 
 
 def reply_form(job: Job, placeholder: str, back: str) -> str:

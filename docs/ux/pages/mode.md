@@ -1,13 +1,13 @@
 # Mode page
 
-**New** (U41). `/settings/modes/<key>` · section **Settings** · Settings tab **Modes** lit ·
-Back link: where you came from, else ‹ Modes (U39) · read-only while modes are files in
-golem's repo (`modes.py`).
+`/settings/modes/<key>` · section **Settings** · Settings tab **Modes** lit · page above ‹ Modes ·
+`web.mode_page` → `home.mode_page` · read-only while modes are files in golem's repo
+(`modes.py`). Built 2026-11-29 (U41).
 
 What it's for: everything one mode is, in one place: the room the coming mode features
 (editing, per-job prompt overrides, a mode that doesn't wait on the Architect) will fill.
 
-## Target
+## Today
 
 ```
 ┌─ Top bar: ‹ Modes                 Claude power ──────────┐
@@ -41,7 +41,6 @@ What it's for: everything one mode is, in one place: the room the coming mode fe
 │ │ Requests that don't ask for a mode run in it.        │ │
 │ │ The default for: Tree Cards, Birdsong                │ │
 │ └──────────────────────────────────────────────────────┘ │
-│ (later: Edit, Delete; not waiting on you, U43)           │
 └──────────────────────────────────────────────────────────┘
 ```
 
@@ -52,7 +51,9 @@ What it's for: everything one mode is, in one place: the room the coming mode fe
 3. **Models**: its model config by name, then one row per entry: every step (`*`), a step by name, or a stage (`stage:<stage>`), with the model and effort.
 4. **Prompts**: its prompt set by name. golem's own set says nothing's changed; another lists what's told to every agent step (`instructions`) and each part it changes, folded.
 5. **Workflows**: the workflows it runs in place of golem's, or "golem's own".
-6. **Used by**: whether requests run in it by default, and the projects whose default it is (each → its Project settings).
+6. **Used by**: whether it's golem's default, and the projects whose default it is (each → its Project settings).
+
+Later (decisions.md, Later 2 and 3): editing, adding and deleting modes, and a setting for not waiting on the Architect.
 
 ## How you get here
 

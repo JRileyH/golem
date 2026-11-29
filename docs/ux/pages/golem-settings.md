@@ -1,52 +1,16 @@
-# golem Settings
+# golem Settings (General, Modes, Tags)
 
-`/settings` · section **Settings** · no Back link · `web.settings_page` → `home.settings`
-(home.py). Signed out: the sign-in card replaces cards 1–6.
+golem as a whole, in three **Settings tabs** (U40), each lighting the Main nav's **Settings**:
 
-What it's for: golem as a whole (this device, all work, version, modes, tags).
+| Tab | Route | Code |
+| --- | --- | --- |
+| **General** | `/settings` · no Back link · regions: work, golem | `web.settings_page` → `home.general` |
+| **Modes** | `/settings/modes` · no Back link | `web.modes_page` → `home.modes_tab` |
+| **Tags** | `/settings/tags` · no Back link | `web.tags_page` → `home.tags_card` |
 
-## Today
+A mode's own page is [mode.md](mode.md). Built 2026-11-29 (U20, U21, U40, U42).
 
-```
-┌─ Top bar:                     Settings ──────────────┐
-│ ┌ Signed in ─────────────────────────────────────┐   │ 1
-│ │ On this device…                 [Sign out]     │   │
-│ └────────────────────────────────────────────────┘   │
-│ ┌ Notifications ─────────────────────────────────┐   │ 2
-│ │ Off for this device.  [Turn on for this device]│   │
-│ └────────────────────────────────────────────────┘   │
-│ ┌ All work ──────────────────────────────────────┐   │ 3
-│ │ Paused: nothing new starts…     [Resume all]   │   │
-│ └────────────────────────────────────────────────┘   │
-│ ┌ Parallel workers ──────────────────────────────┐   │ 4
-│ │ At once [1 ▾]  (memory note)                   │   │
-│ └────────────────────────────────────────────────┘   │
-│ ┌ golem on your apps ────────────────────────────┐   │ 5
-│ │ A small golem panel…            [Widget: on]   │   │
-│ └────────────────────────────────────────────────┘   │
-│ ┌ golem ─────────────────────────────────────────┐   │ 6
-│ │ Running abc1234, up to date…  [Check now]      │   │
-│ │ [Upgrade now] [Upgrade automatically: off]     │   │
-│ └────────────────────────────────────────────────┘   │
-│ ┌ Modes ─────────────────────────────────────────┐   │ 7
-│ │ Requests run in [Claude power (golem's own) ▾] │   │
-│ │ Claude power [default]  Claude Code · models…  │   │
-│ │   ▸ Models                                     │   │
-│ │ OpenCode free  …   ▸ Models                    │   │
-│ └────────────────────────────────────────────────┘   │
-│ ┌ Tags ──────────────────────────────────────────┐   │ 8
-│ │ ▬ Game  2 projects [amethyst▾] [Game] [Rename] [Delete]
-│ │ [A new tag, like Dev Tool]           [Add tag] │   │
-│ └────────────────────────────────────────────────┘   │
-└──────────────────────────────────────────────────────┘
-```
-
-## Target
-
-golem Settings gets **Settings tabs**: General · Modes · Tags (U40). "golem on your apps"
-(U21) goes. (The links card and the Trials footnote went on 2026-11-29, U4 and U22.)
-
-**General** `/settings`: the groups from U20 that are about golem as a whole, as setting rows.
+## Today: General
 
 ```
 ┌─ Top bar:                         Settings ──────────────┐
@@ -55,21 +19,23 @@ golem Settings gets **Settings tabs**: General · Modes · Tags (U40). "golem on
 │ │ Signed in                            [Sign out]      │ │
 │ │ Notifications       Off              [Turn on]       │ │
 │ └──────────────────────────────────────────────────────┘ │
-│ ┌ Work ────────────────────────────────────────────────┐ │ 2  the Banner's "Settings ›" lands here
+│ ┌ Work ────────────────────────────────────────────────┐ │ 2  the Banner's "Settings" link lands here
 │ │ All work            Running          [Pause all]     │ │
 │ │ Parallel workers                     [1 ▾]           │ │
 │ │ ▸ How it works                                       │ │
 │ └──────────────────────────────────────────────────────┘ │
 │ ┌ golem ───────────────────────────────────────────────┐ │ 3
 │ │ Version             abc1234, up to date [Check now]  │ │
-│ │ Upgrade automatically                [off]           │ │
-│ │ ▸ What's new (3 commits)    [Upgrade now]            │ │  only when behind
+│ │ Upgrade                              [Upgrade now]   │ │  only when behind
+│ │ Upgrade automatically                [Off]           │ │
+│ │ ▾ What's new: the new commits                        │ │  only when behind
 │ └──────────────────────────────────────────────────────┘ │
 └──────────────────────────────────────────────────────────┘
 ```
 
-**Modes** `/settings/modes`: golem's default mode, then every mode, each going to its Mode page
-([mode.md](mode.md)).
+Signed out, the sign-in card replaces all three groups.
+
+## Today: Modes
 
 ```
 ├─ Settings tabs:   General  [Modes]   Tags ───────────────┤
@@ -82,10 +48,9 @@ golem Settings gets **Settings tabs**: General · Modes · Tags (U40). "golem on
 │ │ OpenCode free                                      › │ │
 │ │ OpenCode · OpenCode Zen's free models…               │ │
 │ └──────────────────────────────────────────────────────┘ │
-│ (later: [New mode])                                      │
 ```
 
-**Tags** `/settings/tags`: today's Tags card, on a tab of its own.
+## Today: Tags
 
 ```
 ├─ Settings tabs:   General   Modes  [Tags] ───────────────┤
@@ -96,32 +61,22 @@ golem Settings gets **Settings tabs**: General · Modes · Tags (U40). "golem on
 │ └──────────────────────────────────────────────────────┘ │
 ```
 
-What changes:
-- **Settings tabs** like the Project tabs; the Main nav's Settings stays lit on all three (U40).
-- **General**: three grouped cards of setting rows (U20, U42). Signed out, the sign-in card replaces This device and the controls.
-- **Modes**: "Requests run in" and the list of modes, each row → its Mode page (U40, U41). Signed out, it's read-only.
-- **Tags**: unchanged, on its own tab. Project settings → "The tags ›" links here.
-- Gone: "golem on your apps" (U21).
-
 ## Elements
 
-| # | Card | Controls | Action |
+| Tab | Group / row | Controls | Action |
 | --- | --- | --- | --- |
-| 1 | **Signed in** | Sign out | `POST /logout` |
-| 2 | **Notifications** | Turn on for this device, Send a test, Turn off. The status line says whether it's on, plus an iPhone tip | `/push/…` from the page's script |
-| 3 | **All work** | Pause all / Resume all | `pause-all`/`resume-all` |
-| 4 | **Parallel workers** | At once 1…MAX, a memory note | `workers` |
-| 5 | **golem on your apps** | Widget: on/off (a cookie on this device; signing in already sets it) | `widget` |
-| 6 | **golem** (version) | Check now, Upgrade now (asks to confirm; only when behind), Upgrade automatically: on/off; the list of new commits | `check-version`, `upgrade`, `auto-upgrade` |
-| 7 | **Modes** | Requests run in (signed in); one row per mode with a fold "Models" | `default-mode` |
-| 8 | **Tags** | Per tag: colour, rename, Delete; Add tag | `tag-add`/`-rename`/`-color`/`-delete` |
+| General | **This device** → Signed in | Sign out | `POST /logout` |
+| General | **This device** → Notifications | Turn on, Send a test, Turn off; the row's hint says whether it's on (plus an iPhone tip). Not a region, so a refresh never swaps its buttons | `/push/…` from the page's script (pwa.CLIENT) |
+| General | **Work** → All work | Pause all / Resume all | `pause-all`/`resume-all` |
+| General | **Work** → Parallel workers | 1…MAX; the hint warns when memory is tight; "How it works" has the memory note | `workers` |
+| General | **golem** → Version | Check now; the hint says what's running and how far behind | `check-version` |
+| General | **golem** → Upgrade | Upgrade now (asks first; only when behind and allowed), or why not / what's happening | `upgrade` |
+| General | **golem** → Upgrade automatically | On/Off; "What's new" folds the new commits | `auto-upgrade` |
+| Modes | **Modes** → Requests run in | golem's default mode (signed in) | `default-mode` |
+| Modes | **Modes** → the list | one row per mode: its name (→ its Mode page), Default, its harness and what it's for. "How it works" folded | links |
+| Tags | **Tags** | per tag: colour, rename, Delete; Add tag (signed in) | `tag-add`/`-rename`/`-color`/`-delete` |
 
 ## How you get here
 
-The Main nav, ‹ Settings from Trials, the Banner (to All work), the New project redirect when signed
-out, and "The tags" in Project settings. The Banner says "(Settings)" but doesn't link here.
-
-## Notes
-
-- Cards 1, 2 and 5 are about this device; 3, 4 and 6 about golem's running; 7 and 8 about defaults. They're mixed together.
-- Card 5's text mentions only trials, not the Widget's Ask and Staged tabs.
+The Main nav (General), the Settings tabs, the Banner (to General → Work), the New project
+redirect when signed out, and "The tags ›" in Project settings (to Tags).

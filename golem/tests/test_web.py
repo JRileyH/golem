@@ -539,17 +539,24 @@ def test_insights_and_modes_in_settings(golem, page):
                             "ended_at = strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now', '-1 day', '+20 minutes')")
     golem.store.db.execute("UPDATE steps SET started_at = strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now', '-1 day'), "
                             "ended_at = strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now', '-1 day', '+5 minutes') WHERE started_at IS NOT NULL")
-    html = page.get("/settings").text  # golem's modes, what each is made of
-    assert "<h2>Modes</h2>" in html and "<b>Claude power</b> <span class=badge>default</span>" in html
-    assert "OpenCode · models: OpenCode free · prompts: golem&#x27;s own" in html and "default-mode" not in html  # signed out
+    html = page.get("/settings/modes").text  # golem's modes, on Settings' Modes tab, each a row to its page
+    assert "<h2>Modes</h2>" in html and "<a href='/settings/modes/claude-power'><b>Claude power</b></a> <span class=badge>default</span>" in html
+    assert "<span class=sub>OpenCode · OpenCode on whichever" in html and "default-mode" not in html  # signed out
+    assert "<a href='/settings/modes' class=on aria-current=page>Modes</a>" in html  # the Settings tabs
+    html = page.get("/settings/modes/opencode-free").text  # a mode's page: what it's made of
+    assert "<h2>Models: OpenCode free</h2>" in html and "<span class=label>Every other step</span>" in html and "<code>free</code>" in html
+    assert "<h2>Prompts: golem&#x27;s own</h2><div class=rows><p class=sub>golem's own texts, nothing changed.</p>" in html
+    assert "<span class=label>Runs on</span><span class=control>OpenCode</span>" in html and "Make default" not in html  # signed out
+    assert page.get("/settings/modes/nope").status_code == 404
 
     sign_in(page)
     docs = by_name(golem, job, "docs")
     assert "sonnet/medium" in page.get(sheet_of(job, docs)).text  # Claude power's docs
     assert "OpenCode%20free%20mode" in act(page, action="default-mode", value="opencode-free")
     assert golem.store.get("default_mode") == "opencode-free"
-    html = page.get("/settings").text
-    assert "<option value='opencode-free' selected>OpenCode free</option>" in html and "<b>OpenCode free</b> <span class=badge>default</span>" in html
+    html = page.get("/settings/modes").text
+    assert "<option value='opencode-free' selected>OpenCode free</option>" in html and "<b>OpenCode free</b></a> <span class=badge>default</span>" in html
+    assert "Make default" in page.get("/settings/modes/claude-power").text and "Make default" not in page.get("/settings/modes/opencode-free").text
     assert "no%20mode%20called%20nope" in act(page, action="default-mode", value="nope")
     assert "Claude%20power%20mode" in act(page, action="default-mode", value="")
 
@@ -706,15 +713,17 @@ def test_how_many_workers_and_what_memory_each_has(golem, page, monkeypatch):
     assert "id=workers" not in page.get("/settings").text  # signed out: nothing to change
     sign_in(page)
     html = page.get("/settings").text
-    assert "<h2>Parallel workers</h2>" in html and "<option selected>1</option>" in html and "<option>8</option>" in html
-    assert "golem's memory cap is 1.5 GB, shared by golem and every worker.</p>" in html and "tight" not in html
+    assert "<h2>Work</h2>" in html and "<span class=label>Parallel workers<small>" in html  # a row in the Work group (docs/ux U20)
+    assert "<option selected>1</option>" in html and "<option>8</option>" in html
+    assert "golem&#x27;s memory cap is 1.5 GB, shared by golem and every worker.</p>" in html and "tight" not in html
 
     assert "Up%20to%202%20steps%20at%20once" in act(page, action="workers", value="2")
     assert golem.scheduler.workers == 2 and golem.store.get("workers") == "2"
     html = page.get("/settings").text
     assert "<option selected>2</option>" in html and "about 768 MB each at 2." in html and "tight" not in html
     act(page, action="workers", value="3")
-    assert "about 512 MB each at 3.</p><p class=hint>That's tight" in page.get("/settings").text
+    html = page.get("/settings").text
+    assert "about 512 MB each at 3.</p>" in html and "<small>That&#x27;s tight for a build and a browser each" in html
     for bad in ("0", "9", "x", ""):
         assert "Pick%201%20to%208%20workers." in act(page, action="workers", value=bad)
     assert golem.scheduler.workers == 3
@@ -725,7 +734,7 @@ def test_how_many_workers_and_what_memory_each_has(golem, page, monkeypatch):
 
 
 def test_tags_in_settings_and_on_a_project(golem, page):
-    html = page.get("/settings").text
+    html = page.get("/settings/tags").text  # Settings' Tags tab
     assert "id=tags" in html and "<b><span class=swatch></span>Game</b><span class=uses>0 projects</span>" in html and "tag-add" not in html  # signed out: a list
     sign_in(page)
     assert "Added%20the%20Dev%20Tool%20tag" in act(page, action="tag-add", value="  Dev   Tool ")
@@ -736,7 +745,8 @@ def test_tags_in_settings_and_on_a_project(golem, page):
     act(page, action="setting", slug="trees", name="tag", value="dev tool")
     assert golem.store.project("trees").tag == "Dev Tool"
     assert "<option selected>Dev Tool</option>" in page.get("/p/trees/settings").text
-    assert "<b><span class=swatch></span>Dev Tool</b><span class=uses>1 project</span>" in page.get("/settings").text
+    assert "<b><span class=swatch></span>Dev Tool</b><span class=uses>1 project</span>" in page.get("/settings/tags").text
+    assert "<a href=/settings/tags>The tags ›</a>" in page.get("/p/trees/settings").text
 
     assert "on%20its%20projects" in act(page, action="tag-rename", name="Dev Tool", value="Developer Tool")
     assert golem.store.project("trees").tag == "Developer Tool"
@@ -1277,7 +1287,7 @@ def test_installable_with_its_own_icon_and_service_worker(app):
     assert sw.headers["content-type"].startswith("text/javascript") and "showNotification" in sw.text
     assert "apple-touch-icon" in app.get("/").text and "serviceWorker.register" not in app.get("/").text  # signed out
     sign_in(app)
-    assert "serviceWorker.register" in app.get("/").text and "Turn on for this device" in app.get("/settings").text
+    assert "serviceWorker.register" in app.get("/").text and "<div class=setting id=notify>" in app.get("/settings").text
 
 
 def test_a_changed_icon_gets_a_new_url_so_no_cache_hands_out_the_old_one(app):
@@ -1405,7 +1415,7 @@ def test_there_is_no_workflow_editor_and_modes_are_in_settings(golem, page):
     for path in ("/workflows", "/workflows/1", "/workflows/1.json", "/static/flow.js", "/static/editor.js"):
         assert page.get(path).status_code == 404, path
     assert page.post("/workflows/1/save", json={}).status_code in (404, 405)
-    html = page.get("/settings").text
+    html = page.get("/settings/modes").text
     assert "id=modes" in html and "/settings/blocks" not in html and "href='/workflows'" not in html
     assert page.get("/settings/blocks").status_code == 404  # what blocks say is a mode's prompt set now
 

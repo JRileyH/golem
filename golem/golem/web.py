@@ -346,12 +346,40 @@ def create_app(
         tags = {t.name: t.color for t in store.tags()}
         return respond(request, "Projects", now_page.projects(cards, flow_names(), tags, images, signed, now), signed, here="projects")
 
+    def settings_tabs(here: str) -> str:
+        return pages.page_tabs(pages.SETTINGS_TABS, here, "Settings")
+
     async def settings_page(request: Request) -> Response:
+        """golem Settings' General tab (home.py)."""
         signed = signed_in(request)
-        body = home.settings(signed, scheduler.paused, modes.load(), store.get("default_mode") or "",
-                             store.tags(), store.tag_counts(), scheduler.upgrades, scheduler.workers, config.memory_cap(),
-                             request.cookies.get(widget.COOKIE) == "1")  # fmt: skip
-        return respond(request, "Settings", body, signed, here="settings")
+        work = home.work_card(scheduler.paused, scheduler.workers, config.memory_cap()) if signed else ""
+        version = home.version_card(scheduler.upgrades) if signed else ""
+        return respond(request, "Settings", home.general(signed, work, version), signed, here="settings", subnav=settings_tabs("general"),
+                       parts={"work": work, "golem": version})  # fmt: skip
+
+    async def modes_page(request: Request) -> Response:
+        """golem Settings' Modes tab: every mode, and the one requests run in by default (home.py)."""
+        signed = signed_in(request)
+        body = home.modes_tab(modes.load(), store.get("default_mode") or "", signed)
+        return respond(request, "Modes", body, signed, here="settings", subnav=settings_tabs("modes"))
+
+    async def mode_page(request: Request) -> Response:
+        """One mode, and what it's made of (home.mode_page)."""
+        found = modes.load()
+        m = found.get(request.path_params["key"])
+        if m is None:
+            return HTMLResponse("No such mode.", 404)
+        signed, chosen = signed_in(request), store.get("default_mode") or ""
+        default = m.key == (chosen if chosen in found else modes.DEFAULT)
+        used_by = [(p.slug, p.name) for p in sorted(store.projects(), key=lambda p: p.name.lower()) if p.mode == m.key]
+        return respond(request, m.name, home.mode_page(m, default, used_by, signed), signed, here="settings",
+                       up=("/settings/modes", "Modes"), subnav=settings_tabs("modes"))  # fmt: skip
+
+    async def tags_page(request: Request) -> Response:
+        """golem Settings' Tags tab (home.tags_card)."""
+        signed = signed_in(request)
+        body = home.tags_card(store.tags(), store.tag_counts(), signed)
+        return respond(request, "Tags", body, signed, here="settings", subnav=settings_tabs("tags"))
 
     async def step_page(request: Request) -> Response:
         step = store.step(request.path_params["step_id"])
@@ -909,10 +937,6 @@ def create_app(
             return _back(form, "Sign in first.")
         action, job, step = form.get("action", ""), _int(form.get("job")), _int(form.get("step"))
         slug, value, position = form.get("slug", ""), form.get("value", ""), _int(form.get("position"))
-        if action == "widget":  # golem's widget on its apps, on this device: its cookie
-            response = _back(form, "golem's apps show you the widget on this device." if value == "on" else "golem's apps don't show you the widget on this device.")
-            show_widget(response, KEEP_SECONDS if value == "on" else 0)
-            return response
         try:
             match action:
                 case "skip":
@@ -1041,6 +1065,9 @@ def create_app(
             Route("/new", new_create, methods=["POST"]),
             Route("/new/adopt", new_adopt, methods=["POST"]),
             Route("/settings", settings_page),
+            Route("/settings/modes", modes_page),
+            Route("/settings/modes/{key}", mode_page),
+            Route("/settings/tags", tags_page),
             Route("/jobs/{job_id:int}", job_page),
             Route("/jobs/{job_id:int}/planned/{position:int}", planned_page),
             Route("/jobs/{job_id:int}/options/{name}", option_image),
