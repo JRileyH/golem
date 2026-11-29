@@ -122,6 +122,12 @@ http:
 golem labels every project container `traefik.enable=false`, so a Traefik that
 reads Docker labels never picks them up by itself.
 
+golem's pages each hold a stream open (`/events`) that says when anything changed.
+It sends `X-Accel-Buffering: no`, so nginx passes it on at once, and a line every 15
+seconds, so an idle timeout of a minute (nginx's default) never cuts it. A proxy
+that buffers responses or drops quiet connections sooner leaves pages refreshing on
+their timer instead: every 10 seconds while something's running, else every minute.
+
 ## Checking it
 
 ```sh

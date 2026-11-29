@@ -33,6 +33,9 @@ ICONS = {"done": "✓", "skipped": "–", "running": "▶", "waiting": "?", "fai
 TABS = (("now", "/", "Now"), ("projects", "/p", "Projects"), ("settings", "/settings", "Settings"))
 # Which tab a page is under: any other (a project's, a job's, a new project) is under Projects.
 TAB_OF = {"now": "now", "settings": "settings", "insights": "settings", "reports": "settings", "trials": "settings"}
+# Marks what changes with nothing written (a running step's tail and time so far): no change is
+# announced for it (events.py), so a page showing it refreshes on its timer every 10 seconds.
+LIVE = " data-live"
 # What golem's own steps do, for their sheets.
 DOES = {
     "setup": "Makes sure the repo, the checkout and the job's issue exist.",
@@ -116,13 +119,15 @@ class SheetData:
 
 
 def page(title: str, body: str, signed_in: bool, paused: bool, flash: str = "", bottom: str = "", here: str = "",
-         up: tuple[str, str] | None = None, subnav: str = "", nav: list[NavProject] = (), behind: bool = False) -> str:  # fmt: skip
+         up: tuple[str, str] | None = None, subnav: str = "", nav: list[NavProject] = (), behind: bool = False,
+         version: str = "") -> str:  # fmt: skip
     """The page around `body` (the part the script refreshes). `here` is where it is: "home",
     "projects", "settings", "insights", "inbox" or a project's slug; the tab bar and sidebar
     light it up. A page below the top level also has the way back (`up`: where, and its name);
     `subnav` is a row of tabs under the header (a project's: project_tabs). `bottom` sticks to the
     bottom of the screen, outside the refreshed part, so what's being written there is never
-    lost. `behind` marks Settings: a new version of golem is on GitHub."""
+    lost. `behind` marks Settings: a new version of golem is on GitHub. `version` is the data's
+    as it was drawn (events.py): with it, the page listens for changes and refreshes then."""
     left = f"<a href='{escape(up[0])}' class=up>‹ {escape(up[1])}</a>" if up else ""
     tab, needs = TAB_OF.get(here, "projects"), sum(1 for p in nav if p.state == "waiting")
     marks = {"now": _count_mark(needs), "settings": "<i class=dot aria-label='new version'></i>" if behind else ""}
@@ -134,7 +139,8 @@ def page(title: str, body: str, signed_in: bool, paused: bool, flash: str = "", 
     banner = "<div class='banner paused'>Work is paused. Nothing new starts until it's resumed (Settings).</div>" if paused else ""
     flash_html = f"<div class=flash role=status>{escape(flash)}</div>" if flash else ""
     latest = "<button type=button class=to-latest hidden aria-label='To the latest message'>↓</button>" if bottom else ""
-    return f"""<!doctype html><html lang=en><meta charset=utf-8>
+    listens = f" data-version='{escape(version)}'" if version else ""
+    return f"""<!doctype html><html lang=en{listens}><meta charset=utf-8>
 <meta name=viewport content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name=theme-color content="#283035" media="(prefers-color-scheme: light)">
 <meta name=theme-color content="#0d1012" media="(prefers-color-scheme: dark)">
@@ -318,7 +324,7 @@ def working(lane: LaneData, signed_in: bool, now: datetime) -> str:
         body += tail(lane.live, signed_in, f"tail-{lane.job.id}", opened=False)
     if step.error:
         body += f"<p class=muted>Trying again: {escape(_short(step.error, 200))}</p>"
-    return f"<div class=working>{body}</div>" if body else ""
+    return f"<div class=working{LIVE if lane.live else ''}>{body}</div>" if body else ""
 
 
 def ask_card(lane: LaneData, signed_in: bool, back: str, reply: bool) -> str:
@@ -605,7 +611,7 @@ def route_strip(job: Job, chips: list, small: bool = False, ahead: int | None = 
         fill = f" style='--fill:{round(c.fill * 100)}%'" if c.container else ""
         kind = " box" if c.container else ""
         items.append(
-            f"<li class='rc {c.state}{kind}'{fill}><a href='{escape(step_href(job, c.last))}' data-sheet title='{escape(c.label)}: {c.state}'>"
+            f"<li class='rc {c.state}{kind}'{fill}{LIVE if c.state == 'now' else ''}><a href='{escape(step_href(job, c.last))}' data-sheet title='{escape(c.label)}: {c.state}'>"
             f"<i aria-hidden=true>{ROUTE_MARKS.get(c.state, '')}</i>{escape(c.label)}{again}</a></li>"
         )
     if hidden:
@@ -642,7 +648,7 @@ def route_list(lane: LaneData, chips: list, signed_in: bool, now: datetime) -> s
         optional = "<span class=opt>optional</span>" if not c.container and c.steps[0].optional and c.state == "todo" else ""
         links = "".join(_links(s.links) for s in ran if s.state in ("done", "failed"))
         rows.append(
-            f"<li class='rl {c.state}{' box' if c.container else ''}'><div class=what>"
+            f"<li class='rl {c.state}{' box' if c.container else ''}'{LIVE if c.state == 'now' else ''}><div class=what>"
             f"<a href='{escape(step_href(job, c.last))}' data-sheet><i aria-hidden=true>{ROUTE_MARKS.get(c.state, '')}</i><b>{escape(c.label)}</b>{again}</a>"
             f"{optional}<span class=meta>{_chip_meta(lane, c, now)}</span>{button}</div>"
             + (f"<p>{escape(_short(said, 300))}</p>" if said else "")
@@ -1490,8 +1496,8 @@ dialog#sheet .close { position:sticky; float:right; top:.4rem; right:.4rem; z-in
 .stack input, .stack textarea { font:inherit; font-weight:400; }
 """
 
-# Refresh the page's main part every 10 seconds without losing what's open, scrolled or being typed; show
-# times on the viewer's clock; open a step's sheet in place.
+# Refresh the page's main part when anything changed (events.py), without losing what's open, scrolled
+# or being typed; show times on the viewer's clock; open a step's sheet in place.
 SCRIPT = """
 (() => {
   const main = document.getElementById('lanes');
@@ -1624,7 +1630,41 @@ SCRIPT = """
   if (location.hash === '#end') { if (latest) toBottom(); history.replaceState(null, '', location.pathname + location.search); }
   placeLatest();
   main.querySelectorAll('.log').forEach(l => l.scrollTop = l.scrollHeight);
-  setInterval(() => refresh(), 10000);
+  // The server says the moment anything changed (/events, events.py) and the page refreshes then. Its
+  // timer is for what changes with nothing written: every 10 seconds while it shows something live
+  // ([data-live]) or has no stream to listen on, else every minute. A hidden page lets its stream go
+  // (a browser keeps few open to one site) and catches up when it's back.
+  let seen = document.documentElement.dataset.version, stream = null, last = Date.now(), busy = false, again = false;
+  function update() {  // one refresh at a time, a second apart at least: asked meanwhile, one more after
+    if (busy) { again = true; return; }
+    busy = true;
+    (async () => {
+      try {
+        do {
+          again = false; last = Date.now();
+          await refresh();
+          if (again) await new Promise(r => setTimeout(r, Math.max(0, 1000 - (Date.now() - last))));
+        } while (again);
+      } finally { busy = false; }
+    })();
+  }
+  function listen() {  // also opens it again once the browser gives up on it (golem restarting, too many open)
+    if (!seen || document.hidden || (stream && stream.readyState !== EventSource.CLOSED)) return;
+    stream = new EventSource('/events');
+    stream.onmessage = e => { if (e.data !== seen) { seen = e.data; update(); } };
+  }
+  const due = () => {
+    const live = main.querySelector('[data-live]') || (sheet.open && sheetBody.querySelector('[data-live]'));
+    const heard = stream && stream.readyState === EventSource.OPEN;
+    return Date.now() - last >= (live || !heard ? 10000 : 60000) - 500;
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { if (stream) stream.close(); stream = null; return; }
+    listen();  // its first message says whether anything changed meanwhile
+    if (due()) update();
+  });
+  setInterval(() => { if (!document.hidden) { listen(); if (due()) update(); } }, 5000);
+  listen();
   const flash = document.querySelector('.flash');
   if (flash) { setTimeout(() => flash.style.opacity = 0, 5000); setTimeout(() => flash.remove(), 5500); }
   if (location.search.includes('msg=')) {

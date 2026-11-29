@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import gzip
 import json
+import re
 import zlib
 from dataclasses import replace
 from html import escape
@@ -15,6 +16,7 @@ from starlette.testclient import TestClient
 
 from golem import plan, pwa, web
 from golem.control import Control
+from golem.events import Events
 from golem.live import LiveRuns, view
 from golem.scheduler import Outcome
 from golem.web import COOKIE, Auth, create_app
@@ -426,13 +428,13 @@ def test_a_stopped_job_and_the_step_it_was_on_are_red_not_under_way(golem, page)
     job = page.job
     start(golem, job, "mvp")
     golem.scheduler.prepare(golem.store.job(job.id))  # mvp under way
-    assert "<li class='rl now'>" in page.get(f"/p/trees/jobs/{job.id}").text
+    assert "<li class='rl now' data-live>" in page.get(f"/p/trees/jobs/{job.id}").text
     act(page, action="kill", job=job.id)
     mvp = by_name(golem, job, "mvp")
     assert mvp.state == "stopped" and mvp.ended_at  # its time stops counting
     html = page.get(f"/p/trees/jobs/{job.id}").text
     assert "<span class='badge trouble'>Stopped</span>" in html and "<li class='rl stopped'>" in html
-    assert "<li class='rl now'>" not in html and "<li class='rl next'>" not in html
+    assert "<li class='rl now'" not in html and "<li class='rl next'>" not in html
     assert "<li class='rc stopped'>" in page.get("/p/trees").text  # in the list of jobs too
     assert "<span class='badge trouble'>Stopped</span>" in page.get("/p/trees/jobs").text  # and on All jobs
     sheet = page.get(sheet_of(job, mvp)).text
@@ -1122,6 +1124,90 @@ def test_conversations_are_private_and_writing_needs_this_site(golem, app):
     assert "Sign in (Settings) to see what golem and you said" in html and "class='card ask-form'" not in html
     assert "/p/tree-cards/history" not in html and "Sign%20in" in app.get("/p/tree-cards/history", follow_redirects=False).headers["location"]
     assert "You said:" not in app.get("/p").text and "Tree Cards" in app.get("/p").text
+
+
+# --- open pages kept up to date (events.py) ----------------------------------------
+
+
+def test_a_stream_says_where_the_data_is_then_each_change_and_ends_when_the_server_stops(golem):
+    events = Events(golem.store, tick=0, heartbeat=0)
+
+    async def listen():
+        stream = events.stream()
+        assert await anext(stream) == "retry: 3000\n\n"  # a dropped stream is opened again in 3 seconds
+        assert await anext(stream) == f"data: {events.version()}\n\n"  # where it is as it opens
+        assert events.open == 1
+        assert await anext(stream) == ": still here\n\n"  # nothing changed: a line all the same, so no proxy drops it
+        golem.store.add_project("trees", "Trees", "Flashcards")  # any write, from anywhere in golem
+        moved = events.version()
+        assert await anext(stream) == f"data: {moved}\n\n"
+        events.stopping = lambda: True  # the server's going down: the stream ends, so it needn't wait
+        with pytest.raises(StopAsyncIteration):
+            await anext(stream)
+        assert events.open == 0
+
+    asyncio.run(listen())
+    assert Events(golem.store).version() != events.version()  # a restart counts from 0 again, and still moves
+
+
+def test_too_many_streams_and_pages_go_by_their_timer(golem):
+    events = Events(golem.store, limit=1)
+
+    async def two():
+        stream = events.stream()
+        await anext(stream)
+        assert events.response().status_code == 503
+        await stream.aclose()
+        assert events.open == 0 and events.response().status_code == 200
+
+    asyncio.run(two())
+
+
+def test_a_page_listens_from_where_it_was_drawn_and_marks_what_changes_unannounced(golem, page):
+    events = page.app.state.events
+    events.tick = 0
+
+    def heard() -> list[str]:
+        looks = iter([False])  # one look, then the server's stopping: the stream ends and the test reads it
+        events.stopping = lambda: next(looks, True)
+        r = page.get("/events")
+        assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
+        assert r.headers["cache-control"] == "no-store" and r.headers["x-accel-buffering"] == "no"
+        return [line.removeprefix("data: ") for line in r.text.splitlines() if line.startswith("data: ")]
+
+    html = page.get("/").text
+    drawn = re.search(r"<html lang=en data-version='([^']+)'>", html).group(1)
+    assert heard() == [drawn]  # nothing's changed since: no refresh
+    assert "data-live" not in page.get("/?part=lanes").text  # nothing running: nothing changes unannounced
+
+    steps = start(golem, page.job, "spec")
+    golem.store.update_step(plan.current(steps).id, state="running", started_at="2026-10-23T10:00:00+00:00")
+    golem.store.update_job(page.job.id, state="running")
+    assert heard() != [drawn]  # the page refreshes
+    assert "<li class='rc now' data-live>" in page.get("/").text  # its time so far moves on its own: the timer's
+    assert "<li class='rl now' data-live>" in page.get("/p/trees").text
+
+
+def test_drawing_a_page_writes_nothing_or_open_pages_would_refresh_each_other_forever(golem, page):
+    steps = start(golem, page.job, "spec")
+    golem.store.update_step(plan.current(steps).id, state="running", started_at="2026-10-23T10:00:00+00:00")
+    golem.store.update_job(page.job.id, state="running")
+    sign_in(page)
+    paths = ["/", "/p", "/p/trees", "/p/trees/jobs", "/p/trees/settings", "/settings", "/insights", "/reports", "/inbox",
+             "/new", "/trials", f"/jobs/{page.job.id}", sheet_of(page.job, plan.current(steps))]  # fmt: skip
+
+    def draw_all():
+        for path in paths:
+            html = page.get(path).text
+            if parts := re.findall(r"data-part=(\w+)", html):  # what its script refreshes
+                page.get(f"{path}?parts={','.join(parts)}")
+            elif "part=" not in path:
+                page.get(f"{path}?part=lanes")
+
+    draw_all()  # anything made on first sight is made now
+    before = golem.store.db.total_changes
+    draw_all()
+    assert golem.store.db.total_changes == before
 
 
 # --- the installable app and notifications ----------------------------------------

@@ -51,7 +51,9 @@ async def main() -> None:
     scheduler = Scheduler(settings, store, chat, harness, workspace, prompts, deploys, agents)
     bot = Bot(settings, store, chat, scheduler, harness, workspace, prompts, deployer)
 
-    server = uvicorn.Server(uvicorn.Config(create_app(settings, store, scheduler, bot, push), host="0.0.0.0", port=8000, access_log=False))
+    app = create_app(settings, store, scheduler, bot, push)
+    server = uvicorn.Server(uvicorn.Config(app, host="0.0.0.0", port=8000, access_log=False))
+    app.state.events.stopping = lambda: server.should_exit  # open pages' streams end, so a restart needn't wait on them
     log.info("started: the web app is at %s", settings.url("golem"))
     await asyncio.gather(server.serve(), scheduler.run_forever())
 

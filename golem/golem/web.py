@@ -45,6 +45,7 @@ from . import jobhistory, modes, newproject, pointing, projectpage, reports, rep
 from .cards import fallback
 from .config import Settings
 from .control import Control, ControlError
+from .events import Events
 from .glance import Glance, merged
 from .live import LiveRuns
 from .pages import LaneData, NavProject, SheetData
@@ -116,6 +117,7 @@ def create_app(
     push = push or Push(settings, store)
     control = Control(store, scheduler)
     live = LiveRuns()
+    events = Events(store)
     secure = settings.base_domain != "localhost"
     # Cookies for every site golem serves (the widget's, a trial's): set on the domain they share. Locally, the browser's own rules.
     shared = settings.base_domain if "." in settings.base_domain else None
@@ -275,7 +277,7 @@ def create_app(
         flash = request.query_params.get("msg", "")[:300]
         behind = signed and scheduler.upgrades.behind() > 0
         html = pages.page(title, body, signed, scheduler.paused, flash, bottom=bottom, here=here, up=up, subnav=subnav,
-                          nav=nav(), behind=behind)  # fmt: skip
+                          nav=nav(), behind=behind, version=events.version())  # fmt: skip
         return HTMLResponse(html, headers={"Cache-Control": "no-store"})
 
     def tabs(project: Project, here: str, signed: bool) -> str:
@@ -284,6 +286,11 @@ def create_app(
 
     async def healthz(request: Request) -> JSONResponse:
         return JSONResponse({"ok": True, "harness": settings.harness})
+
+    async def event_stream(request: Request) -> Response:
+        """Says when anything changed, for open pages to refresh then (events.py). Anyone's: it
+        carries no data, only that the data moved."""
+        return events.response()
 
     def job_lanes(signed: bool, now: datetime) -> tuple[list[LaneData], list[LaneData]]:
         """A lane for every unfinished job, in the queue's order, and for the latest finished ones."""
@@ -994,11 +1001,12 @@ def create_app(
             Route("/healthz", healthz),
         ]
     )
-    return Starlette(
+    app = Starlette(
         routes=[
             # projects.<domain> shows only the projects page; everything else is golem.<domain>.
             Host(f"projects.{settings.base_domain}", projects_host),
             Route("/healthz", healthz),
+            Route("/events", event_stream),
             Route("/projects", projects_page),
             Route("/cards/{name}", card_image),
             Route("/", index),
@@ -1044,6 +1052,8 @@ def create_app(
         ],
         middleware=[Middleware(NoFraming)],
     )
+    app.state.events = events  # for __main__ to end its streams when the server stops
+    return app
 
 
 class NoFraming:
