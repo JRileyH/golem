@@ -5,8 +5,9 @@ and why. The Architect marks each item ("U3 yes", "U7 no: make it a project tab"
 their call and reason go under **Call**.
 
 **Status (2026-11-29):** every item is marked (U1–U35, then U36–U43, which came out of the first
-marks) and built; each says when under **Built**. The rules they add up to are README's
-[Where things go](README.md#where-things-go). Ideas for later are at the bottom.
+marks) and built; each says when under **Built**. R1–R9 (reports and triage) are marked and
+being built. The rules they add up to are README's [Where things go](README.md#where-things-go).
+Ideas for later are at the bottom.
 
 Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings.md](findings.md).
 
@@ -352,6 +353,54 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 - **Why:** the Architect: "skipped" means no human looked at it, and pressing Looks good is approving it.
 - **Call:** Yes.
 - **Built:** 2026-11-29.
+
+## M. Reports and triage (2026-11-29)
+
+The Architect asked whether golem's fixes to itself read like project proposals, and for the same
+three choices, a priority, a backlog instead of a hard stop, and fixes closed by the commit that
+makes them. Marked R1–R9.
+
+### R1. A fix is a Proposal card, with its reports folded under it
+- **Now:** a fix shows triage's Problem, Change and Where paragraphs in full (up to about 4,000 characters). Each report below is a multi-line card.
+- **Proposal:** triage returns a project proposal's fields: a title (at most 8 words), what it fixes in a line, up to 4 lines on what changes, what it saw, its size, and its priority (R3). The full change and files go in the fold "How it'd be fixed" and in the prompt.
+- **Call:** Yes, with a fold of the reports it answers, closed to start, each a line like "Worker on job 87: couldn't test in a browser". Whoever files a report writes its summary as that line, in the past tense; golem adds who and where.
+
+### R2. The same three choices: Take it, Not this, Dismiss
+- **Now:** Take it or Not this, and Not this needs a why. Dismiss is refused.
+- **Proposal:** the Proposal card's three buttons. "Why?" is optional on both thumbs. **Take it** gives the prompt to copy. **Not this** closes its reports. **Dismiss** tells triage nothing and puts its reports back as New for a later triage.
+- **Call:** Yes. And the decisions mustn't grow the prompt forever: every so often a small step condenses the Architect's decisions and reasons into a short brief, and the prompt gets that brief plus only the decisions since. The same goes for project proposals.
+
+### R3. Fixes have a priority: Critical, Major or Minor
+- **Proposal:** triage rates each fix from the evidence (Critical: it stopped jobs, or keeps happening across projects; Minor: rare or cosmetic). Fixes are listed Critical first, then by how many reports back them.
+- **Call:** Yes.
+
+### R4. New reports fold into the fix they're about
+- **Proposal:** a new report that matches a fix already waiting is added to that fix, not proposed again, and triage can re-rate the fix ("now Critical: 9 more jobs stopped"). Its count goes up live as golem's own incidents repeat.
+- **Call:** Yes. Keep a backlog rather than throwing fixes away, so they come back in for free as the critical ones are dealt with. Show no more than about 5 at a time; the whole backlog is there to drill into.
+
+### R5. A backlog, its top 5 shown (replaces "a cap that replaces")
+- **Now:** at most 5 fixes wait, and triage stops completely while 5 do.
+- **Proposal (first):** a cap of 5 that triage may replace into, setting aside a lower priority fix.
+- **Call:** Pull the top 5 instead of capping or replacing: the same effect, without rediscovering the same issues. So triage never stops for the Architect; every fix it makes joins the backlog; Reports shows the top 5 by priority and the rest in a fold. The backlog itself is bounded (30): past that, the lowest are set aside, and their reports come back only if the trouble repeats (R8).
+
+### R6. Closed by the commit, not the click: Taken → Merged → Fixed
+- **Now:** Take it closes the fix and its reports at once; nothing checks the fix was made.
+- **Proposal:** each fix has an id (F12). Its prompt says to end the commit with a `Golem-Fix: F12` trailer. The version check already reads golem's main every 15 minutes; it reads those trailers too. **Taken** (prompt given) → **Merged** (a commit on main names it) → **Fixed** (golem is running it). Taken fixes are listed with the prompt again and Not doing it.
+- **Call:** Yes, if it can be done cleanly, with a way to mark one fixed by hand when it isn't picked up.
+
+### R7. A fix that didn't work shows up
+- **Now:** once the Architect clicks Take, the same incident again is a new report, though the fix isn't running yet.
+- **Proposal:** until the fix is running, repeats count up on the old report. Once golem runs it, a repeat is a new report marked "came back after F12", which triage reads first; triage also sees what was fixed lately, to spot a worker's report of the same trouble.
+- **Call:** Yes. But it mustn't become an ever-growing recheck of every fix: a fix is watched for 30 days after it's running, then it's settled.
+
+### R8. Repeat trouble isn't buried
+- **Now:** an incident triage passed on, or whose fix the Architect turned down, keeps counting up quietly, and triage never sees it again.
+- **Proposal:** it comes back as New once it's happened 5 more times or got worse, with what was said before ("you turned down F9: …"), so triage can propose it again with the new evidence.
+- **Call:** Yes: it may have been passed on because it wasn't worded well, and more examples of it failing might change the Architect's mind.
+
+### R9. A short reports list
+- **Proposal:** a report is one line (impact, the R1 line, how many times, when) with its detail folded. Reports in a waiting fix are folded on its card, so the list shows only what no fix covers.
+- **Call:** Yes.
 
 ## Later
 
