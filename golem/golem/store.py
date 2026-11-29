@@ -196,6 +196,14 @@ CREATE TABLE IF NOT EXISTS proposals (
     fix_commit TEXT NOT NULL DEFAULT '', -- the commit on main that names it (its Golem-Fix trailer)
     fixed_at TEXT                    -- when golem was first seen running it, or the Architect marked it fixed
 );
+-- What the Architect has said about a project's proposals (or, slug golem, golem's fixes to
+-- itself), condensed (digest.py): it stands in for their decisions up to `upto` in the prompts.
+CREATE TABLE IF NOT EXISTS digests (
+    slug TEXT PRIMARY KEY,
+    brief TEXT NOT NULL,
+    upto TEXT NOT NULL,              -- the decided_at of the latest decision it folds in
+    updated_at TEXT NOT NULL
+);
 -- Changes on one project that ship together (shipments.py): one job's ship steps carry them all.
 CREATE TABLE IF NOT EXISTS shipments (
     id INTEGER PRIMARY KEY,
@@ -334,9 +342,11 @@ STARTS = ("new", "change", "look", "propose", "adopt")
 TRIAGE = "triage"
 # A report the Architect asked for on a step that was stopped or failed (stepreport.py): the same.
 REPORT = "report"
+# A rewrite of what the Architect has said about golem's proposals, condensed (digest.py): the same.
+DIGEST = "digest"
 # Jobs that only look: nothing is committed, pushed or deployed, so they can run between the
 # steps of a project's change.
-LOOKS = ("look", "propose", TRIAGE, REPORT)
+LOOKS = ("look", "propose", TRIAGE, REPORT, DIGEST)
 EVERY = ("off", "hourly", "daily", "weekly")  # how often a project gets proposals
 # golem's own project, hidden from every list of projects (its slug is reserved: intake.RESERVED):
 # where its jobs about itself belong, its triage of reports about golem (triage.py).
@@ -730,6 +740,7 @@ class Store:
             )
             self.db.execute("UPDATE jobs SET slug = ? WHERE slug = ?", (new, old))
             self.db.execute("UPDATE proposals SET slug = ? WHERE slug = ?", (new, old))
+            self.db.execute("UPDATE digests SET slug = ? WHERE slug = ?", (new, old))
             self.db.execute("UPDATE shipments SET slug = ? WHERE slug = ?", (new, old))
             self.db.execute("UPDATE trials SET slug = ? WHERE slug = ?", (new, old))
             self.db.execute("UPDATE cards SET slug = ? WHERE slug = ?", (new, old))
@@ -747,6 +758,7 @@ class Store:
             self.db.execute(f"DELETE FROM runs WHERE job_id IN ({jobs})", (slug,))
             self.db.execute(f"DELETE FROM steps WHERE job_id IN ({jobs})", (slug,))
             self.db.execute("DELETE FROM proposals WHERE slug = ?", (slug,))
+            self.db.execute("DELETE FROM digests WHERE slug = ?", (slug,))
             self.db.execute("DELETE FROM shipments WHERE slug = ?", (slug,))
             self.db.execute("DELETE FROM trials WHERE slug = ?", (slug,))
             self.db.execute("DELETE FROM jobs WHERE slug = ?", (slug,))
@@ -893,7 +905,7 @@ class Store:
     ) -> Job:
         """A new job, which works in a tree of its own (Job.worktree)."""
         start = start or start_of(kind, playbook)
-        assert start in (*STARTS, TRIAGE, REPORT), start
+        assert start in (*STARTS, TRIAGE, REPORT, DIGEST), start
         assert release in ("", "staged", "live"), release
         cur = self.db.execute(
             "INSERT INTO jobs (slug, kind, request, playbook, priority, created_at, updated_at, title, worktree, start, release)"
@@ -1223,6 +1235,27 @@ class Store:
             )
         return self.job_proposals(job_id)
 
+    def decided_since(self, slug: str, since: str) -> list[Proposal]:
+        """The Architect's thumbs up or down on a project's proposals (or golem's fixes to itself) after
+        `since` (an ISO time; "" for all), the first decided first. Not those dismissed: they say nothing."""
+        rows = self.db.execute(
+            "SELECT * FROM proposals WHERE slug = ? AND state IN ('accepted', 'rejected') AND decided_at > ? ORDER BY decided_at, id",
+            (slug, since),
+        )
+        return [Proposal(**r) for r in rows]
+
+    def digest(self, slug: str) -> tuple[str, str, str] | None:
+        """What the Architect has said about the project's proposals, condensed (digest.py): (brief, upto, updated_at)."""
+        row = self.db.execute("SELECT * FROM digests WHERE slug = ?", (slug,)).fetchone()
+        return (row["brief"], row["upto"], row["updated_at"]) if row else None
+
+    def put_digest(self, slug: str, brief: str, upto: str) -> None:
+        self.db.execute(
+            "INSERT INTO digests (slug, brief, upto, updated_at) VALUES (?, ?, ?, ?)"
+            " ON CONFLICT (slug) DO UPDATE SET brief = excluded.brief, upto = excluded.upto, updated_at = excluded.updated_at",
+            (slug, brief, upto, now()),
+        )
+
     def proposal(self, proposal_id: int) -> Proposal | None:
         row = self.db.execute("SELECT * FROM proposals WHERE id = ?", (proposal_id,)).fetchone()
         return Proposal(**row) if row else None
@@ -1477,6 +1510,7 @@ class Store:
             ids = [r["id"] for r in self.db.execute(jobs, (TRIAGE,))]
             reports = self.db.execute("DELETE FROM reports").rowcount
             proposals = self.db.execute("DELETE FROM proposals WHERE slug = ?", (INTERNAL,)).rowcount
+            self.db.execute("DELETE FROM digests WHERE slug = ?", (INTERNAL,))  # it condensed decisions that are gone
             for table in ("notes", "runs", "steps"):
                 self.db.execute(f"DELETE FROM {table} WHERE job_id IN ({jobs})", (TRIAGE,))
             self.db.execute("DELETE FROM jobs WHERE start = ?", (TRIAGE,))

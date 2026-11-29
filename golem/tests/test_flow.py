@@ -967,7 +967,6 @@ def test_with_nothing_else_to_do_golem_proposes_and_the_architect_decides(golem)
 
 def test_the_architect_dismisses_a_proposal_with_no_verdict_either_way(golem):
     from golem.control import Control, ControlError
-    from golem.store import INTERNAL
 
     async def go():
         room = await idle_project(golem)

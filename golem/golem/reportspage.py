@@ -16,7 +16,7 @@ from urllib.parse import urlencode
 
 from . import triage
 from .pages import _hidden, action_form, select_form, setting_row, settings_card
-from .proposalspage import proposals_card, report_line
+from .proposalspage import learned, proposals_card, report_line
 from .store import Job, Proposal, Report
 from .watch import span
 
@@ -48,6 +48,7 @@ class Triage:
     cited: dict[int, list[Report]] = field(default_factory=dict)  # the reports each waiting fix answers, by its id
     backlog: list[Proposal] = field(default_factory=list)  # the rest of the backlog, in order
     taken: list[Proposal] = field(default_factory=list)  # fixes the Architect took that golem isn't running yet
+    brief: tuple[str, str, str] | None = None  # what golem has learned from the Architect's decisions on its fixes (digest.py)
 
 
 def page(rows: list[Report], state: str, source: str, now: datetime, t: Triage, on_fixes: int = 0) -> str:
@@ -96,7 +97,7 @@ def triage_card(t: Triage, now: datetime) -> str:
         for j, cost, step in t.jobs
     )
     lately = f"<p class=sub>Lately:</p><ol class=links-list>{jobs}</ol>" if jobs else ""
-    return settings_card("Triage", rows, how, id="triage", after=lately)
+    return settings_card("Triage", rows, how, id="triage", after=lately + learned(t.brief, now))
 
 
 def taken_card(taken: list[Proposal]) -> str:

@@ -531,6 +531,7 @@ def create_app(
         return reportspage.Triage(
             store.get("triage") == triage.ON, jobs, backlog[: triage.SHOWN_FIXES], decided, store.get("triage_mode") or "",
             tuple(mode_choices()), {p.id: store.proposal_reports(p.id) for p in backlog}, backlog[triage.SHOWN_FIXES :], taken,
+            store.digest(INTERNAL),
         )
 
     def golems_fixes() -> list[Proposal]:
@@ -710,7 +711,7 @@ def create_app(
         signed = signed_in(request)
         waiting = store.proposals(project.slug, ("open",)) if signed else []
         decided = store.proposals(project.slug, ("accepted", "rejected"), limit=20) if signed else []
-        body = proposalspage.page(project, waiting, decided, mode_choices(), signed)
+        body = proposalspage.page(project, waiting, decided, mode_choices(), signed, store.digest(project.slug), datetime.now(UTC))
         return respond(request, f"{project.name}: proposals", body, signed, here=project.slug, up=(f"/p/{project.slug}", project.name),
                        subnav=tabs(project, "proposals", signed))  # fmt: skip
 

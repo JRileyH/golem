@@ -21,8 +21,12 @@ the golem image.
   install and test the repo in golem's container, and say what it needs that
   golem can't give. It changes nothing; its answer is structured output.
 - `triage.md`: golem's triage of the reports about itself (`golem/golem/triage.py`):
-  the new reports, where golem's installed source, process files and job logs are, and
-  every earlier proposal for golem with what the Architect decided and why.
+  the new reports, where golem's installed source, process files and job logs are, the
+  fixes waiting (the backlog) to add new reports to, the fixes made lately, and what the
+  Architect decided on earlier ones and why (the older ones condensed).
+- `digest.md`: a digest job (`golem/golem/digest.py`): rewrite the short brief of what
+  the Architect wants proposed, and why, from the brief before and the decisions since,
+  so proposals and triage prompts get that instead of every decision ever made.
 - `report.md`: the standing order in every worker prompt above (`$report`): when and
   how to report something golem itself did that got in the worker's way, with
   `golem report` (`golem/golem/cli.py`, `golem/golem/reports.py`). Pasted as it is:

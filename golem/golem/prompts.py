@@ -7,7 +7,7 @@ from string import Template
 
 from . import plan, pointing
 from .config import Settings
-from .proposals import LENSES, Lens, kinds, past
+from .proposals import LENSES, Lens, history, kinds
 from .reports import KIND_HELP, WATCH_DAYS
 from .triage import SHOWN_FIXES
 from .store import Job, Project, Proposal, Step
@@ -111,9 +111,10 @@ class Prompts:
         )
 
     def proposals(self, project: Project, job: Job, intro: str, instructions: str, step: Step, branch: str, lens: Lens,
-                  jobs: list[str], said: list[str], earlier: list[Proposal]) -> str:  # fmt: skip
+                  jobs: list[str], said: list[str], earlier: list[Proposal], brief: str = "") -> str:  # fmt: skip
         """A proposals job's step: the project, what's happened lately, the lens to look through,
-        and every earlier proposal with what the Architect made of it."""
+        and what the Architect made of earlier proposals: the brief they were condensed into
+        (digest.py) and those since, word for word."""
         s = self.settings
         return self.render(
             "proposals",
@@ -128,7 +129,7 @@ class Prompts:
             lenses=", ".join(x.name for x in LENSES if x in kinds(project) or x == lens),
             jobs="\n".join(jobs) or "(none yet)",
             said="\n".join(said) or "(nothing yet)",
-            past=past(earlier),
+            past=history(brief, earlier),
             step=step.name,
             intro=intro,
             instructions=instructions,
@@ -154,7 +155,7 @@ class Prompts:
         )
 
     def triage(self, lines: list[str], reports_file: Path, cwd: Path, source: Path, version: str, earlier: list[Proposal],
-               most: int, backlog: list[str] = (), fixed: list[str] = ()) -> str:  # fmt: skip
+               most: int, backlog: list[str] = (), fixed: list[str] = (), brief: str = "") -> str:  # fmt: skip
         """golem's triage of the reports about itself (triage.py): the new reports, where golem's
         source, process files and job logs are, the fixes waiting on the Architect (the backlog,
         a line each), and the earlier ones with what the Architect made of them."""
@@ -168,7 +169,7 @@ class Prompts:
             version=version[:12] or "unknown",
             process=s.process_dir,
             logs=s.state_dir / "jobs",
-            past=past(earlier),
+            past=history(brief, earlier),
             backlog="\n".join(backlog) or "(none waiting)",
             fixed="\n".join(fixed) or "(none lately)",
             watch=WATCH_DAYS,
@@ -176,6 +177,11 @@ class Prompts:
             max=most,
             cwd=cwd,
         )
+
+    def digest(self, what: str, brief: str, decisions: list[str], words: int, cwd: Path) -> str:
+        """A digest job's step (digest.py): the brief so far and the decisions since, to condense."""
+        return self.render("digest", what=what, brief=brief or "(none yet: this is the first)", decisions="\n".join(decisions),
+                           words=words, cwd=cwd)  # fmt: skip
 
     def report_step(self, name: str, job: Job, step: Step, said: str, step_file: Path, cwd: Path, source: Path, version: str,
                     logs: Path) -> str:  # fmt: skip

@@ -1121,6 +1121,7 @@ main { flex:1; width:100%; max-width:46rem; margin:0 auto; padding:1rem max(.75r
 .proposals { margin-top:.6rem; } .proposals ol { list-style:none; padding:0; margin:.5rem 0 0; }
 .proposals .backlog { margin-top:.6rem; border-top:1px solid var(--line); padding-top:.5rem; }
 .proposals .backlog > summary { cursor:pointer; font-weight:600; }
+.learned { margin-top:.5rem; } .learned summary { cursor:pointer; font-weight:600; } .learned .brief { white-space:pre-line; font-size:.9rem; }
 .proposal { padding:.6rem 0; border-top:1px solid var(--line); } .proposal:first-child { border-top:0; }
 .proposal h4 { margin:0; font:700 1.02rem/1.3 var(--display); } .proposal p { margin:.25rem 0; font-size:.9rem; }
 .proposal .chips { display:flex; margin:.2rem 0 .3rem; } .proposal .gain { font-size:.95rem; }

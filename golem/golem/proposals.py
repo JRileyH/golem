@@ -230,6 +230,16 @@ def past(proposals: list[Proposal]) -> str:
     return "\n".join(lines) or "(none yet: these are the first)"
 
 
+def history(brief: str, recent: list[Proposal]) -> str:
+    """What the Architect made of golem's proposals, for a worker's prompt: the brief their earlier
+    decisions were condensed into (digest.py), if there's one, then those since, word for word
+    (`past`), so the prompt doesn't grow with every decision (docs/ux R2)."""
+    if not brief:
+        return past(recent)
+    since = f"\n\nSince then, newest first:\n\n{past(recent)}" if recent else ""
+    return f"Condensed from their earlier decisions:\n\n{brief.strip()}{since}"
+
+
 def request(p: Proposal) -> str:
     """The change job an accepted proposal becomes: its first line is the job's title."""
     why = f": “{p.reason}”" if p.reason else "."

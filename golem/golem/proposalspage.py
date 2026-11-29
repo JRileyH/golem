@@ -6,13 +6,16 @@ Now shows the waiting ones too, folded per project, with the same card.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from html import escape
 
 from . import proposals, reports
 from .conversation import _linked
 from .pages import _hidden, select_form, setting_row, settings_card, signin_card
 from .proposals import LENSES, WAITING, kinds
+from .digest import AFTER
 from .store import EVERY, Project, Proposal, Report
+from .watch import span
 
 PRIORITY_TONES = {"critical": "trouble", "major": "waiting", "minor": "finished"}  # a fix's priority, as a Badge's colors
 
@@ -21,11 +24,12 @@ def href(project: Project) -> str:
     return f"/p/{project.slug}/proposals"
 
 
-def page(project: Project, waiting: list[Proposal], decided: list[Proposal], modes: list[tuple[str, str]], signed_in: bool) -> str:
+def page(project: Project, waiting: list[Proposal], decided: list[Proposal], modes: list[tuple[str, str]], signed_in: bool,
+         brief: tuple[str, str, str] | None = None, now: datetime | None = None) -> str:  # fmt: skip
     back = href(project)
     if not signed_in:
         return signin_card(back)
-    return open_card(project, waiting, back) + decided_card(decided) + settings(project, modes, back)
+    return open_card(project, waiting, back) + decided_card(decided) + settings(project, modes, back, brief, now)
 
 
 def open_card(project: Project, waiting: list[Proposal], back: str) -> str:
@@ -148,9 +152,24 @@ def decided_card(decided: list[Proposal]) -> str:
     return f"<section class=card><h2>What you decided</h2><ol class=links-list>{rows}</ol></section>"
 
 
-def settings(project: Project, modes: list[tuple[str, str]], back: str) -> str:
+def learned(brief: tuple[str, str, str] | None, now: datetime | None) -> str:
+    """What golem has learned from the Architect's decisions (digest.py): the brief the prompts get
+    in place of the older ones, folded, so it's never a hidden input. "" before there's one."""
+    if not brief:
+        return ""
+    text, _, at = brief
+    when = f", {span((now or datetime.now(UTC)) - datetime.fromisoformat(at))} ago" if at else ""
+    return (
+        f"<details class=learned><summary>What golem has learned from your decisions</summary><p class=sub>Condensed by golem "
+        f"every {AFTER} decisions{when}: proposing gets this in place of the older ones.</p><p class=brief>{_linked(text)}</p></details>"
+    )
+
+
+def settings(project: Project, modes: list[tuple[str, str]], back: str, brief: tuple[str, str, str] | None = None,
+             now: datetime | None = None) -> str:  # fmt: skip
     """How often golem looks for improvements to propose, how many may wait on the Architect, the mode
-    they run in (its default mode unless the Architect says), and which kinds it looks for."""
+    they run in (its default mode unless the Architect says), and which kinds it looks for; and what
+    it has learned from the Architect's decisions (`learned`)."""
     slug = project.slug
     names = dict(modes)
     every = select_form("proposals", "" if project.proposals == "off" else project.proposals, EVERY[1:], "off",
@@ -183,4 +202,4 @@ def settings(project: Project, modes: list[tuple[str, str]], back: str) -> str:
         "on its repo as a record. One each time, so they come as a steady trickle: while as many wait on you as you "
         "allow, golem skips its turn, and the next comes the turn after you decide on one.</p>"
     )
-    return settings_card("How golem proposes", rows, how, id="how")
+    return settings_card("How golem proposes", rows, how, id="how", after=learned(brief, now))

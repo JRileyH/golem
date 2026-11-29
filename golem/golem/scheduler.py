@@ -45,7 +45,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from . import about, adopt, engine, glance, lint, modes, options, plan, proposals, reports, shipments, staged, stages, stepreport, teardown, trials, triage, turns
+from . import about, adopt, digest, engine, glance, lint, modes, options, plan, proposals, reports, shipments, staged, stages, stepreport, teardown, trials, triage, turns
 from .workflows import Library, parts_for
 from .cards import Cards
 from .config import Settings
@@ -55,7 +55,7 @@ from .history import records
 from .talk import STATUS, Talk
 from .upgrade import Upgrades
 from .prompts import Prompts
-from .store import ACTIVE, INTERNAL, LOOKS, MAX_WORKERS, REPORT, TRIAGE, Job, Project, Proposal, Shipment, Step, Store, Trial, later, now
+from .store import ACTIVE, DIGEST, INTERNAL, LOOKS, MAX_WORKERS, REPORT, TRIAGE, Job, Project, Proposal, Shipment, Step, Store, Trial, later, now
 from .watch import Steps, Tail, span
 from .workspace import JOB_BRANCHES, Workspace, WorkspaceError
 
@@ -250,7 +250,7 @@ class Scheduler:
                     continue
                 if not self.paused:
                     await self.build_accepted()
-                    if not self.fill() and (self.propose() or self.triage_reports()) is not None:
+                    if not self.fill() and (self.propose() or self.triage_reports() or self.condense()) is not None:
                         continue
                 await self.idle()
         except asyncio.CancelledError:  # golem is shutting down; the jobs carry on when it starts
@@ -347,6 +347,16 @@ class Scheduler:
         log.info("job %s: %s", job.id, job.request)
         return job
 
+    def condense(self) -> Job | None:
+        """With nothing else to do (a worker spare), a rewrite of the brief golem's proposals prompts
+        have of what the Architect decided, once enough decisions have come since (digest.py)."""
+        slug = digest.due(self.store, spare=self.counted() < self.workers)
+        if not slug:
+            return None
+        job = digest.start(self.store, slug)
+        log.info("job %s: %s", job.id, job.request)
+        return job
+
     async def build_accepted(self) -> None:
         """A change job for each proposal the Architect accepted, once its project has room for another
         change (one at a time, unless it allows more: turns.py)."""
@@ -385,11 +395,11 @@ class Scheduler:
         One golem doesn't have (any more), its start type's fallback, and the Architect is told. A triage
         job took its copy when it was made, from golem's code (triage.py), as does a report job
         (stepreport.py): no workflow is one."""
-        if job.start in (TRIAGE, REPORT):
+        if job.start in (TRIAGE, REPORT, DIGEST):
             if job.graph:
                 return job
             mode = plan.mode_of(self.store, job)
-            made = triage if job.start == TRIAGE else stepreport
+            made = {TRIAGE: triage, REPORT: stepreport, DIGEST: digest}[job.start]
             snap = {**made.snapshot(), "mode": mode.record()}
             return self.store.update_job(job.id, workflow=job.start, mode=mode.key, graph=json.dumps(snap), graph_hash=engine.digest(snap))
         project = self.store.project(job.slug)
@@ -664,10 +674,11 @@ class Scheduler:
             self.store.update_job(job.id, state="parked", attempts=attempts, retry_at=later(wait), resume_session=None)
             log.warning("job %s attempt %s failed: %s", job.id, attempts, error)
             return
-        if job.start in ("propose", TRIAGE, REPORT):  # nothing waits on it: no reason to interrupt the Architect, just stop
+        if job.start in ("propose", TRIAGE, REPORT, DIGEST):  # nothing waits on it: no reason to interrupt the Architect, just stop
             self.store.update_job(job.id, state="failed", attempts=0, resume_session=None)
             self.store.stop_steps(job.id)
-            what = {TRIAGE: "triaging the reports about golem", REPORT: f"the report you asked for on step #{stepreport.step_of(job)}"}
+            what = {TRIAGE: "triaging the reports about golem", REPORT: f"the report you asked for on step #{stepreport.step_of(job)}",
+                    DIGEST: "condensing what you decided on golem's proposals"}  # fmt: skip
             what = what.get(job.start, "looking for proposals")
             await self.say(project, f"I couldn't finish {what}: {error[:300]}", notice=True)
             return
@@ -704,9 +715,12 @@ class Scheduler:
             prompt, resume = self.prompts.resume(feedback), job.resume_session
         elif job.start == "propose":
             jobs, said = self.history(project, job)
-            earlier = [p for p in self.store.proposals(project.slug, limit=proposals.PAST_SHOWN) if p.job_id != job.id]
+            brief = self.store.digest(project.slug)  # decisions up to its `upto` are condensed in it (digest.py)
+            earlier = [p for p in self.store.proposals(project.slug, limit=proposals.PAST_SHOWN)
+                       if p.job_id != job.id and (p.state == "open" or not brief or (p.decided_at or "") > brief[1])]  # fmt: skip
             lens = proposals.lens(self.store, job)
-            prompt, resume = self.prompts.proposals(project, job, intro, instructions, step, branch, lens, jobs, said, earlier), None
+            prompt, resume = self.prompts.proposals(project, job, intro, instructions, step, branch, lens, jobs, said, earlier,
+                                                    brief[0] if brief else ""), None  # fmt: skip
         elif job.start == "look":
             busy = self.store.active_job(project.slug, questions=False) is not None
             jobs, said = self.history(project, job)
@@ -715,6 +729,8 @@ class Scheduler:
             prompt, resume = self.triage_prompt(job, project), None
         elif job.start == REPORT:
             prompt, resume = self.report_prompt(job, project), None
+        elif job.start == DIGEST:
+            prompt, resume = self.digest_prompt(job, project), None
         else:
             lessons_path = self.lessons_path(project)
             lessons = lessons_path.read_text() if lessons_path.exists() else ""
@@ -728,6 +744,8 @@ class Scheduler:
             schema = triage.SCHEMA
         elif job.start == REPORT:
             schema = stepreport.SCHEMA
+        elif job.start == DIGEST:
+            schema = digest.SCHEMA
         if outputs:  # its verdict is the output it takes, or blocked
             schema = {**VERDICT_SCHEMA, "properties": {**VERDICT_SCHEMA["properties"], "verdict": {"enum": [*(o["name"] for o in outputs), "blocked"]}}}
         turns = step.max_turns or FIX_TURNS
@@ -783,6 +801,10 @@ class Scheduler:
             return Outcome("done", message or f"Proposed {len(made)} fix(es) to golem.", links)
         if job.start == REPORT:  # nor here: its verdict is the report, or it tries again
             return await self.file_asked_report(job, v, message)
+        if job.start == DIGEST:  # nor here: its verdict is the brief, or it tries again
+            if not digest.keep(self.store, job, v.get("brief")):
+                return Outcome("error", problem="no brief: it needs the new brief")
+            return Outcome("done", message or "Condensed the Architect's decisions.")
         if v["verdict"] == "blocked":
             return Outcome("blocked", message, links, session_id=result.session_id)
         if not looking:
@@ -796,11 +818,26 @@ class Scheduler:
         read = triage.shown(self.store, job)
         path = self.checkout(project, job) / "reports.json"
         triage.write_reports(path, read)
-        earlier = [p for p in self.store.proposals(INTERNAL, ("accepted", "rejected"), limit=proposals.PAST_SHOWN)]
+        brief = self.store.digest(INTERNAL)  # decisions up to its `upto` are condensed in it (digest.py)
+        earlier = [p for p in self.store.proposals(INTERNAL, ("accepted", "rejected"), limit=proposals.PAST_SHOWN)
+                   if not brief or (p.decided_at or "") > brief[1]]  # fmt: skip
         backlog = [triage.backlog_line(p, self.store.proposal_reports(p.id)) for p in triage.ranked(self.store) if p.job_id != job.id]
         lines = [triage.line(r) for r in triage.asked_first(read)]
         fixed = [triage.fixed_line(p, datetime.now(UTC)) for p in self.store.fixed_lately()]
-        return self.prompts.triage(lines, path, path.parent, triage.SOURCE, self.version(), earlier, triage.MAX_PER_RUN, backlog, fixed)
+        return self.prompts.triage(lines, path, path.parent, triage.SOURCE, self.version(), earlier, triage.MAX_PER_RUN, backlog, fixed,
+                                   brief[0] if brief else "")  # fmt: skip
+
+    def digest_prompt(self, job: Job, project: Project) -> str:
+        """A digest job's prompt (digest.py): the brief so far for its project (or golem's fixes) and the decisions since."""
+        slug, _ = digest.of(job)
+        brief = self.store.digest(slug)
+        if slug == INTERNAL:
+            what = "fixes to golem itself, from its triage of the reports its workers file about it"
+        else:
+            named = self.store.project(slug)
+            what = f"improvements to {named.name if named else slug}, one of the Architect's projects"
+        lines = [digest.line(p) for p in digest.folded(self.store, job)]
+        return self.prompts.digest(what, brief[0] if brief else "", lines, digest.WORDS, self.checkout(project, job))
 
     def report_prompt(self, job: Job, project: Project) -> str:
         """A report job's prompt (stepreport.py): what golem knows of the step, written out in full

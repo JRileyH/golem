@@ -30,8 +30,8 @@ $said
 
 # Proposals so far
 
-Every proposal made for this project, newest first, with what the Architect
-decided and why when they said:
+What the Architect decided on the proposals made for this project and why, when they
+said (the older ones condensed), and those still waiting on them:
 
 $past
 

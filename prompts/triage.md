@@ -69,7 +69,8 @@ was meant to fix, set `after` to its number, and say in `saw` what the fix misse
 
 # What the Architect decided
 
-Earlier fixes, newest first, with what the Architect decided and why when they said:
+Earlier fixes, with what the Architect decided and why when they said (the older ones
+condensed):
 
 $past
 
