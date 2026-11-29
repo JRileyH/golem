@@ -1631,19 +1631,30 @@ class Scheduler:
         if job.staged != staged.STAGED or job.state != "waiting" or at is None or at.kind != staged.BLOCK:
             raise ValueError(f"Job {job.id} isn't staged and ready to promote" + (": its preview is being built again on top of what went live."
                              if job.staged == staged.STAGED and job.state in ACTIVE else "."))  # fmt: skip
-        self.store.update_job(job.id, staged=staged.PROMOTE, state="queued", attempts=0)
-        self.wake()
+        self.store.update_job(job.id, staged=staged.PROMOTE)
+        await self.answered(job.id)
         return f"Promoted {plan.title(job)}: shipping it to the live site."
+
+    async def answered(self, job_id: int) -> None:
+        """The Architect's decision at a staged change's promote block or a trial's pick, taken on as
+        they make it, as approving a check-in is: the block's done, with what it would say once a
+        worker got to it, and the job's queued at its next step. So a job they've decided on never
+        still looks like it's waiting on them while every worker is busy."""
+        job = self.store.job(job_id)
+        project, step = self.store.project(job.slug), plan.current(self.store.steps(job_id))
+        decided = await (self.do_promote if step.kind == staged.BLOCK else self.do_pick)(job, project, step)
+        await self.settle(job, project, step, decided)
+        self.wake()
 
     async def drop(self, job: Job) -> str:
         """The Architect drops a staged change: its PR closes, and its preview and copy of the data go."""
         if job.staged not in staged.UNPROMOTED or job.state not in ACTIVE:
             raise ValueError(f"Job {job.id} isn't a staged change waiting on you.")
         at = plan.current(self.store.steps(job.id))
+        self.store.update_job(job.id, staged=staged.DROP)
         if job.state == "waiting" and at is not None and at.kind == staged.BLOCK:
-            self.store.update_job(job.id, staged=staged.DROP, state="queued", attempts=0)  # on to its End, which closes its PR
+            await self.answered(job.id)  # on to its End, which closes its PR
         else:  # still being built or rebuilt: no more to look at
-            self.store.update_job(job.id, staged=staged.DROP)
             self.kill(job.id)
             await self.close_staged(job)
         await self.stop_variant(job.slug, staged.variant(job))
@@ -1706,7 +1717,7 @@ class Scheduler:
         why = self.unpicked(trial)
         for job in arms:
             if job.state in ACTIVE and trials.at_pick(job, self.store.steps(job.id)):
-                self.store.update_job(job.id, state="queued", attempts=0)  # on from its pick: to ship, or to close its PR
+                await self.answered(job.id)  # on from its pick: to ship, or to close its PR
             elif job.arm != pick:  # still working, or over: its PR (if any) goes
                 if job.state in ACTIVE:
                     self.kill(job.id)

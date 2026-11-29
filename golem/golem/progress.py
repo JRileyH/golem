@@ -45,6 +45,7 @@ NAMES = {
     "examine": "Look into it",
     "answer": "Answer you",
 }
+DECIDED = {"promote": "You promoted it", "pick": "You picked it"}  # the Architect's turn over, its work on its way to ship
 SHIPPING = {"lint": "checking golem's rules", "push": "pushing", "pr": "opening a PR", "checks": "waiting for CI",
             "merge": "merging", "deploy": "deploying"}  # fmt: skip
 
@@ -59,6 +60,8 @@ class Piece:
     def name(self) -> str:
         s = self.step
         own = s.kind == "agent" or (s.kind in ("checkin", "choose") and s.name != s.kind)  # a block named for itself
+        if s.kind in DECIDED and s.state == "done" and s.port == "ship":
+            return DECIDED[s.kind]
         return NAMES.get(s.name if own else s.kind, s.name.replace("-", " ").capitalize())
 
     @property

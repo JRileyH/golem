@@ -246,6 +246,23 @@ def test_the_widget_shows_each_staged_change_to_view_promote_or_drop(golem, app)
     assert '"stale": true' in html and "Nothing staged on Trees." in html  # live now: the site shows the live site again
 
 
+def test_promoting_is_done_with_at_once_though_no_worker_has_got_to_it_yet(golem, app):
+    live(golem)
+    app.post("/login", data={"password": "pw", "back": "/"})
+    job = golem.store.add_job("trees", "change", "add a quiz mode", "feature", title="Quiz Mode")
+    asyncio.run(golem.finish())
+    assert "<li class='rc waiting'" in app.get(f"/p/trees/jobs/{job.id}").text  # its promote chip: your turn
+
+    app.post("/act", data={"action": "staged-promote", "job": job.id, "back": f"/p/trees/jobs/{job.id}"})
+    job = golem.store.job(job.id)  # no worker has picked it up: it's queued to ship
+    promote = next(s for s in golem.store.steps(job.id) if s.kind == "promote")
+    assert (job.state, promote.state, promote.port, promote.summary) == ("queued", "done", "ship", "You promoted it: shipping it to the live site.")
+    page = app.get(f"/p/trees/jobs/{job.id}").text
+    assert "rc waiting" not in page and "Promote to live" not in page and "title='promote: done'" in page
+    assert "You promoted it: ready to ship." in page
+    assert "You promoted it: ready to ship." in app.get("/p/trees/jobs").text  # its row in the list says so too
+
+
 def test_its_page_asks_to_promote_it_and_the_settings_and_request_box_say_how_changes_ship(golem, app):
     live(golem)
     app.post("/login", data={"password": "pw", "back": "/"})
