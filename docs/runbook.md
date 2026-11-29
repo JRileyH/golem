@@ -313,7 +313,9 @@ It lists what will go and asks you to type `reset`. Then it deletes every report
 golem's fixes to itself (waiting, taken or decided) and what golem learned from your decisions
 on them, and golem's own jobs about them (triages, reports you asked for, digests) with their
 logs. Triage stays on or off as it was, with its mode; projects, their jobs and proposals aren't
-touched. golem keeps running; if one of those jobs is under way it says so and deletes nothing:
+touched. It runs inside the running golem, so golem must be up and upgraded to a version that
+has it: pulling the checkout isn't enough, since golem's code is built into its image (upgrade
+from Settings, or `just up`). If one of those jobs is under way it says so and deletes nothing:
 wait for it, or stop it, and run it again. No page offers this: it's on the box only.
 
 ## Removing golem

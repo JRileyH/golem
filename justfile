@@ -77,7 +77,12 @@ nuke:
 reset-reports:
     #!/usr/bin/env bash
     set -euo pipefail
-    reset() { docker compose run --rm --no-deps golem python -m golem.resetreports "$@"; }
+    # In the running golem, so it's the code that's live: the image holds golem's code, so a pulled checkout isn't enough.
+    if ! docker compose exec -T golem python -c "import golem.resetreports" 2>/dev/null; then
+        echo "The running golem doesn't have this command yet (or isn't running): upgrade it first, from Settings or with just up, then run this again." >&2
+        exit 1
+    fi
+    reset() { docker compose exec -T golem python -m golem.resetreports "$@"; }
     status=0
     reset || status=$?
     if (( status == 3 )); then exit 0; elif (( status != 0 )); then exit "$status"; fi
