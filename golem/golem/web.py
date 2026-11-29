@@ -431,7 +431,9 @@ def create_app(
             source = request.query_params.get("source", "")
             source = source if source in reports.SOURCES else ""
             rows = store.reports((state,) if state else None, source, limit=reportspage.SHOWN)
-            body = reportspage.page(rows, state, source, datetime.now(UTC), triage_info())
+            waiting = {p.id for p in store.proposals(INTERNAL, ("open",))}
+            listed = [r for r in rows if r.proposal_id not in waiting]  # those on a waiting fix are folded on its card (docs/ux R9)
+            body = reportspage.page(listed, state, source, datetime.now(UTC), triage_info(), len(rows) - len(listed))
         return respond(request, "Reports", body, signed, here="reports")
 
     def trial_rows(trials_: list) -> list[tuple]:

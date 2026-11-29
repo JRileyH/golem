@@ -50,9 +50,12 @@ class Triage:
     taken: list[Proposal] = field(default_factory=list)  # fixes the Architect took that golem isn't running yet
 
 
-def page(rows: list[Report], state: str, source: str, now: datetime, t: Triage) -> str:
+def page(rows: list[Report], state: str, source: str, now: datetime, t: Triage, on_fixes: int = 0) -> str:
+    """`rows` leave out the reports on a fix waiting above, `on_fixes` of them (docs/ux R9)."""
     filters = _filters("state", state, STATES, {"source": source}) + _filters("source", source, SOURCES, {"state": state})
     body = "<div class=card><ol class=reports>" + "".join(_row(r, now) for r in rows) + "</ol></div>" if rows else "<p class=empty>No reports here.</p>"
+    if on_fixes:
+        body += f"<p class=hint>{on_fixes} more {'are' if on_fixes != 1 else 'is'} folded on the fixes waiting above.</p>"
     # what waits on the Architect, then what happened, then the feature's settings (docs/ux decision U25)
     return (
         f"<section class=reports-page>{proposals_card(t.waiting, '/reports', golems=True, cited=t.cited, backlog=t.backlog)}"

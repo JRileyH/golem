@@ -1083,6 +1083,8 @@ def test_golems_fixes_are_cards_the_worst_first_with_their_reports_folded(golem,
     assert main.index("Put chromium in the image") < main.index("Tidy the deploy skill") < main.index("<h2 class=section-title>Reports</h2>")
     assert "<p class=chips><span class='badge trouble'>Critical</span><span class=chip>environment</span><span class=chip>small</span>" in main
     assert "<span class='badge finished'>Minor</span>" in main and "<summary>How it'd be fixed</summary>" in main
+    listed = page.get("/reports?state=").text.split("<h2 class=section-title>Reports</h2>")[1]  # not again in the list (docs/ux R9)
+    assert "couldn&#x27;t test in a browser" not in listed and "2 more are folded on the fixes waiting above." in listed
     assert "<details class=fix-reports><summary>The 2 reports it answers</summary>" in main
     assert f"<li>Worker on <a href='/p/trees/jobs/{page.job.id}'>job {page.job.id}</a>: couldn&#x27;t test in a browser" in main
     assert f"Incident on <a href='/p/trees/jobs/{page.job.id}'>job {page.job.id}</a>: merge failed: GraphQL <span class=muted>2×</span>" in main
