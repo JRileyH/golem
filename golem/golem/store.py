@@ -1352,6 +1352,14 @@ class Store:
         assert state in ("accepted", "dismissed"), state
         self.db.execute("UPDATE reports SET state = ? WHERE proposal_id = ?", (state, proposal_id))
 
+    def untriage_reports(self, proposal_id: int) -> int:
+        """The reports a fix to golem cites, back as new with what triage said of them gone, for a
+        later triage: the Architect dismissed the fix (docs/ux R2). Returns how many."""
+        cur = self.db.execute(
+            "UPDATE reports SET state = 'new', proposal_id = NULL, triage_job = NULL, note = '' WHERE proposal_id = ?", (proposal_id,)
+        )
+        return cur.rowcount
+
     def clear_reports(self) -> tuple[int, int, list[int]]:
         """Forget the reports about golem and its triage of them, for when a big change to golem
         left them out of date: every report, golem's proposals for itself (waiting or decided) and

@@ -20,8 +20,8 @@ Architect decided on them.
 │ │ Seen 2 reports, 2 jobs stopped                       │ │
 │ │ ▸ How it'd be fixed                                  │ │
 │ │ ▸ The 2 reports it answers                           │ │
-│ │ [Why? (needed to turn it down)]                      │ │
-│ │ [👍 Take it]  [👎 Not this]                          │ │
+│ │ [Why? (optional)]                                    │ │
+│ │ [👍 Take it]  [👎 Not this]                 Dismiss  │ │
 │ └──────────────────────────────────────────────────────┘ │
 │ Reports                                                  │ 2
 │ [New] Triaged  Taken  Dismissed  All                     │
@@ -46,7 +46,7 @@ Architect decided on them.
 
 ## Elements
 
-1. **golem proposes fixes to itself** (only while some wait), the worst first (`triage.rank`: Critical, Major, Minor, then the oldest; R3): the one Proposal card (`proposalspage.proposals_card`, golem's words), laid out like a project's (R1): the title; the **priority** as a Badge (Critical red, Major amber, Minor plain), the area and size; what it fixes; up to 4 lines of what changes; **Seen** (the evidence); the folds **How it'd be fixed** (the plan, for the session that makes it) and **The N reports it answers** (a report line each, with how often: `proposalspage.fix_reports`); **Why?** (needed to turn one down); **👍 Take it** / **👎 Not this** (`proposal`). Taking one opens the Fix page. A fix from before cards shows its body instead.
+1. **golem proposes fixes to itself** (only while some wait), the worst first (`triage.rank`: Critical, Major, Minor, then the oldest; R3): the one Proposal card (`proposalspage.proposals_card`, golem's words), laid out like a project's (R1): the title; the **priority** as a Badge (Critical red, Major amber, Minor plain), the area and size; what it fixes; up to 4 lines of what changes; **Seen** (the evidence); the folds **How it'd be fixed** (the plan, for the session that makes it) and **The N reports it answers** (a report line each, with how often: `proposalspage.fix_reports`); **Why?** (optional); **👍 Take it** / **👎 Not this** / **Dismiss** (`proposal`; R2). Taking one opens the Fix page. Not this closes its reports. Dismiss tells triage nothing and puts its reports back as New, for a later triage. A fix from before cards shows its body instead.
 2. **Reports**: the heading and hint; the **state filter** (New, default / Triaged / Taken / Dismissed / All) and **source filter** (All / Workers' / Golem's / Yours); then the reports (up to 200) in a card, **a line each** (R9): the impact (blocked/costly/minor), the report's line (`proposalspage.report_line`: who, on which job, and what happened, "Worker on job 87: couldn't test in a browser", the job a link; R1), and how often and when ("3× · 2h ago"). Opening one shows #id · kind · project · step · model · golem sha · when it first happened, triage's word on it, and its detail.
 3. **What you decided** (when any): 👍/👎, the title (taken ones → Fix page), and the reason.
 4. **Triage**, setting rows: **Triage** On/Off, **Mode**, **Clear** (Clear all reports and triage: danger, long confirm); then "Lately:" (recent triage jobs, job #N → its Step page, with state, age and cost); "How it works" folded.
@@ -68,4 +68,4 @@ session in golem's repo…"; **Copy the prompt**; and the prompt in a read-only 
 ## Notes
 
 - The Main nav's Count shows how many of golem's fixes to itself wait on the Architect.
-- golem's fixes use the same Proposal card as a project's proposals, with their own words: Take it / Not this, and Why? needed to turn one down (U28).
+- golem's fixes use the same Proposal card as a project's proposals, with their own words: Take it / Not this / Dismiss, Why? optional (U28, R2).

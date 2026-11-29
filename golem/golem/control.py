@@ -365,13 +365,11 @@ class Control:
             raise ControlError("That proposal has been decided already.")
         reason = " ".join(reason.split())[:1000]
         if p.slug == INTERNAL:  # a fix to golem itself (triage.py): the Architect makes it, so nothing's built
-            if not accepted and not reason:
-                raise ControlError("Say why you're turning it down: golem's triage learns from it.")
             p = self.store.decide_proposal(p.id, accepted, reason)
             self.store.decide_reports(p.id, "accepted" if accepted else "dismissed")
             if accepted:
                 return f"Took “{p.title}”: paste its prompt into a Claude Code session in golem's repo."
-            return f"Turned down “{p.title}”. golem's triage takes that into account next time."
+            return f"Turned down “{p.title}”." + (" golem's triage takes why into account next time." if reason else "")
         p = self.store.decide_proposal(p.id, accepted, reason)
         project = self._project(p.slug)
         await self.scheduler.record_decision(p)
@@ -385,12 +383,16 @@ class Control:
 
     async def dismiss(self, proposal_id: int) -> str:
         """The Architect clears a proposal off their list without a thumbs up or down: it stops waiting on
-        them, and workers never see it, so it tells golem nothing and the idea is free to come back."""
+        them, and workers never see it, so it tells golem nothing and the idea is free to come back. A
+        fix to golem itself (triage.py) puts its reports back as new, for a later triage (docs/ux R2)."""
         p = self.store.proposal(proposal_id)
         if p is None or p.state != "open":
             raise ControlError("That proposal has been decided already.")
-        if p.slug == INTERNAL:  # its reports are taken or dismissed with it, and triage learns from why
-            raise ControlError("Take golem's fixes to itself or turn them down, saying why.")
+        if p.slug == INTERNAL:
+            n = self.store.untriage_reports(p.id)
+            self.store.dismiss_proposal(p.id)
+            back = f" its {n} report{'s go' if n != 1 else ' goes'} back to the next triage." if n else ""
+            return f"Dismissed “{p.title}”, telling triage nothing:{back}" if back else f"Dismissed “{p.title}”, telling triage nothing."
         p = self.store.dismiss_proposal(p.id)
         await self.scheduler.record_decision(p)
         return f"Dismissed “{p.title}”, with no feedback: golem may propose it again."

@@ -43,22 +43,27 @@ def proposals_card(waiting: list[Proposal], back: str, golems: bool = False, cit
     """golem's proposals awaiting the Architect, each with a thumbs up or down and room for why: the
     one Proposal card (docs/ux decision U28). A project's, oldest first: 👍 builds it, and Dismiss
     takes one off the list saying nothing. golem's own fixes to itself (`golems`, triage.py), in the
-    order given (triage.rank): 👍 takes it (its prompt opens, for the Architect to make), and turning
-    one down needs a why; each with its priority and, folded, the reports it answers (`cited`, by id)."""
+    order given (triage.rank): 👍 takes it (its prompt opens, for the Architect to make), and Dismiss
+    puts its reports back for a later triage (docs/ux R2); each with its priority and, folded, the
+    reports it answers (`cited`, by id)."""
     if not waiting:
         return ""
+    dismiss = "<button name=value value=dismiss class='quiet dismiss' title='{}'>Dismiss</button>"
     if golems:
         title, about = "golem proposes fixes to itself", (
             "From its triage of the reports about golem. Taking one gives you a prompt to paste into a Claude Code session "
-            "in golem's repo; golem never changes itself. Saying why you turn one down steers what triage proposes next.")
-        why, buttons = "Why? (needed to turn it down)", "<button name=value value=accept class=primary>👍 Take it</button><button name=value value=reject>👎 Not this</button>"
+            "in golem's repo; golem never changes itself. Saying why, either way, steers what triage proposes next. "
+            "Dismiss takes one off your list and tells triage nothing: its reports go back for a later triage.")
+        why, buttons = "Why? (optional)", (
+            "<button name=value value=accept class=primary>👍 Take it</button><button name=value value=reject>👎 Not this</button>"
+            + dismiss.format("Off your list with no feedback: its reports go back for a later triage"))
     else:
         title, about = "golem proposes", (
             "A thumbs up builds it. Saying why, either way, steers what golem proposes next. Dismiss takes one off your list "
             "and tells golem nothing.")
         why, buttons = "Why? (optional)", (
             "<button name=value value=accept class=primary>👍 Build it</button><button name=value value=reject>👎 Not this</button>"
-            "<button name=value value=dismiss class='quiet dismiss' title='Off your list with no feedback: golem may suggest it again'>Dismiss</button>")
+            + dismiss.format("Off your list with no feedback: golem may suggest it again"))
     cited = cited or {}
     items = "".join(
         f"<li class=proposal><h4>{escape(p.title)}</h4>{_proposal(p, golems)}{fix_reports(cited.get(p.id, []))}"

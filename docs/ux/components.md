@@ -179,8 +179,8 @@ Posts to `/p/<slug>/ask`. Signed in only. Code: `projectpage.ask_form`.
 ```
 
 On the Jobs pane (folded: "golem proposes N") and on Now (folded per project). golem's
-proposals for itself use a variant on Reports and Now: 👍 Take it / 👎 Not this, with "Why?"
-needed to turn one down; a **priority** Badge first in the chips (Critical, Major, Minor: R3);
+proposals for itself use a variant on Reports and Now: 👍 Take it / 👎 Not this / Dismiss
+(Dismiss puts its reports back for a later triage: R2); a **priority** Badge first in the chips (Critical, Major, Minor: R3);
 "How it'd be fixed" for the plan; and, on Reports, a fold **The N reports it answers**, a
 **Report line** each (R1). They're listed the worst first, not the oldest. Code:
 `proposalspage.proposals_card` (`golems=True` for golem's own, `cited=` for the reports).
@@ -308,12 +308,12 @@ step waiting on the Architect, so there's nothing to check. The other variants s
 **Built** (2026-11-29): `proposalspage.proposals_card(…, golems=True)` for golem's own.
 
 One component, `proposals_card`, for a project's proposals and for golem's fixes to itself. The
-variants differ only in their words and whether Why? is needed:
+variants differ only in their words (since R2, Why? is optional on both):
 
 | Variant | Buttons | Why? |
 | --- | --- | --- |
 | A project's proposal (Proposals tab, Now) | 👍 Build it · 👎 Not this · Dismiss | optional |
-| golem's fix to itself (Reports, Now) | 👍 Take it · 👎 Not this | needed to turn one down |
+| golem's fix to itself (Reports, Now) | 👍 Take it · 👎 Not this · Dismiss | optional |
 
 ### Badge (U29)
 

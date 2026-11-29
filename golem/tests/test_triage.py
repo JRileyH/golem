@@ -166,6 +166,31 @@ def test_why_the_architect_turned_a_fix_down_goes_to_the_next_triage(golem):
     run(go())
 
 
+def test_the_architect_takes_turns_down_or_dismisses_a_fix_why_optional(golem):
+    async def go():
+        made = reports(golem, 5)
+        golem.store.put("triage", "on")
+        golem.scheduler.triage_reports()
+        golem.harness.script = [RunResult("verdict", answer([proposal("Fix the port", [made[0].id]), proposal("Back off", [made[1].id], "code"),
+                                                             proposal("Say it plainly", [made[2].id])], [{"report": made[3].id, "why": "GitHub was down"}]),
+                                          session_id="s")]  # fmt: skip
+        await golem.step()
+        port, backoff, plainly = sorted(golem.store.proposals(INTERNAL), key=lambda p: p.id)
+
+        said = await golem.control.decide(backoff.id, False, "")  # no why needed (docs/ux R2)
+        assert said == "Turned down “Back off”." and golem.store.report(made[1].id).state == "dismissed"
+        said = await golem.control.dismiss(plainly.id)  # tells triage nothing; its reports go back for a later triage
+        assert said == "Dismissed “Say it plainly”, telling triage nothing: its 1 report goes back to the next triage."
+        back = golem.store.report(made[2].id)
+        assert (back.state, back.proposal_id, back.triage_job, back.note) == ("new", None, None, "")
+        assert golem.store.report(made[3].id).note == "GitHub was down"  # one it passed on stays as it was
+        assert [p.id for p in golem.store.proposals(INTERNAL)] == [backoff.id, port.id]  # a dismissed one is as if never proposed
+        await golem.control.decide(port.id, True, "")
+        assert golem.store.report(made[0].id).state == "accepted"
+
+    run(go())
+
+
 def test_a_triage_that_fails_or_asks_never_troubles_the_architect(golem):
     async def go():
         reports(golem, 5)
