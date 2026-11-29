@@ -135,7 +135,8 @@ def fix_reports(cited: list[Report]) -> str:
         return ""
     lines = "".join(f"<li>{report_line(r)}{f' <span class=muted>{r.count}×</span>' if r.count > 1 else ''}</li>" for r in cited)
     n = len(cited)
-    return f"<details class=fix-reports><summary>The {n} report{'s' if n != 1 else ''} it answers</summary><ul>{lines}</ul></details>"
+    said = f"The {n} reports it answers" if n != 1 else "The report it answers"
+    return f"<details class=fix-reports><summary>{said}</summary><ul>{lines}</ul></details>"
 
 
 def decided_card(decided: list[Proposal]) -> str:
