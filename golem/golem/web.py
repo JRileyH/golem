@@ -39,9 +39,9 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Host, Route, Router
 
-from . import brand, config, conversation, gallery, home, insights, intake, ledger, options, pages, plan, pwa, turns
+from . import brand, config, gallery, home, insights, intake, ledger, options, pages, plan, pwa, turns
 from . import now as now_page
-from . import jobhistory, modes, newproject, pointing, projectpage, proposalspage, reports, reportspage, staged, stagedpage, stepreport, trials, trialspage, triage, widget
+from . import jobhistory, modes, newproject, pointing, projectpage, projectsettings, proposalspage, reports, reportspage, staged, stagedpage, stepreport, trials, trialspage, triage, widget
 from .cards import fallback
 from .config import Settings
 from .control import Control, ControlError
@@ -653,7 +653,7 @@ def create_app(
         signed = signed_in(request)
         if not signed:
             return _back({"back": f"/p/{project.slug}"}, "Sign in (Settings) to change a project.")
-        page = conversation.settings_page(project, [t.name for t in store.tags()], modes=mode_choices())
+        page = projectsettings.page(project, [t.name for t in store.tags()], modes=mode_choices())
         return respond(request, f"{project.name}: settings", page, signed, here=project.slug, up=(f"/p/{project.slug}", project.name),
                        subnav=tabs(project, "settings", signed))  # fmt: skip
 

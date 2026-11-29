@@ -83,3 +83,4 @@ local demo. The decision pass (`decisions.md`) turns these into proposals.
 | Links to the `/jobs/<id>` redirect | straight to the Job pane (U16) | 2026-11-29 |
 | The Ship select showed where it's ignored | in the Request box's Options, only where the project can be staged, set aside for a trial (U11) | 2026-11-29 |
 | "Looks good, carry on" skipped the check-in | Approve: the Architect's answer, recorded as approved (U32, U43) | 2026-11-29 |
+| Project settings was ten cards, two of them not settings | five groups of setting rows; the widget switch says it's about lint (U23, U24) | 2026-11-29 |

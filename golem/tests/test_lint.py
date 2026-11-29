@@ -206,8 +206,10 @@ def test_the_widget_is_a_projects_setting_on_its_settings_page(golem: Golem):
     golem.store.add_project("trees", "Trees", "Tree flashcards.")
     app.post("/login", data={"password": "pw", "back": "/"})
     html = app.get("/p/trees/settings").text
-    assert "<h2>golem's widget</h2>" in html and "<button>Widget: on</button>" in html and golem.store.project("trees").widget
+    assert "<h2>golem&#x27;s widget and lint</h2>" in html and golem.store.project("trees").widget
+    assert "<span class=label>Lint: widget on every page<small>" in html and "<button>On</button>" in html  # it says what it does (docs/ux U24)
+    assert "<b>Ask</b>" in html and "<b>Staged</b>" in html and "<b>Trials</b>" in html  # what each of the widget's tabs does (U34)
     r = app.post("/act", data={"action": "setting", "slug": "trees", "name": "widget", "value": "off", "back": "/p/trees/settings"})
     assert "Trees: golem&#x27;s widget is off, and golem&#x27;s lint doesn&#x27;t look for it." in r.text
-    assert "<button>Widget: off</button>" in r.text and not golem.store.project("trees").widget
+    assert "<button>Off</button>" in r.text and not golem.store.project("trees").widget
     assert not golem.store.move_project("trees", "tree-cards").widget  # it goes with the project

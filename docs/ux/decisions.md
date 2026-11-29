@@ -167,11 +167,13 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 - **Now:** ten cards.
 - **Proposal:** **How it runs** (default mode, changes at once, pause) · **golem's widget and lint** · **Tag** · **Name and address** · **Delete**. YOLO moves to Staged (U8), Proposals to their tab (U10), and the job cards and list go (U12, U13).
 - **Call:** Yes: "project settings can afford to be tightened up".
+- **Built:** 2026-11-29.
 
 ### U24. The project's widget switch says what it does
 - **Now:** "golem's widget", Widget: on/off. It decides whether lint requires the Widget on its pages.
 - **Proposal:** label it **"Lint: widget on every page: on/off"**, with the text "Turn off for a project with no pages, like an API."
 - **Call:** Yes.
+- **Built:** 2026-11-29.
 
 ## H. Reports
 
@@ -231,6 +233,7 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 - **Now:** golem Settings' and Project settings' widget text mention only trials.
 - **Proposal:** a line that says what each widget tab does (the device card goes with U21, so this is the project's).
 - **Call:** Yes.
+- **Built:** 2026-11-29.
 
 ### U35. The Banner links to where you resume
 - **Now:** "…until it's resumed (Settings)." with no link.

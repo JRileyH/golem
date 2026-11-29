@@ -645,7 +645,10 @@ def test_kinds_of_proposal_are_all_on_until_the_architect_unticks_one(golem, pag
 def test_how_many_changes_at_once_is_a_project_setting(golem, page):
     sign_in(page)
     html = page.get("/p/trees/settings").text
-    assert "<h2>Changes at once</h2>" in html and "<option selected>1</option>" in html and "<option>4</option>" in html
+    assert "<h2>How it runs</h2>" in html and "<span class=label>Changes at once<small>" in html  # a row in its group (docs/ux U23)
+    assert "<option selected>1</option>" in html and "<option>4</option>" in html
+    assert [h for h in re.findall(r"<h2>([^<]+)</h2>", html.split("<main")[1].split("</main>")[0])] == [
+        "How it runs", "golem&#x27;s widget and lint", "Tag", "Name and address", "Delete"]  # and nothing else
     assert "up%20to%202%20changes%20at%20once" in act(page, action="setting", slug="trees", name="parallel_jobs", value="2")
     assert golem.store.project("trees").parallel_jobs == 2 and "<option selected>2</option>" in page.get("/p/trees/settings").text
     for bad in ("0", "5", "x", ""):
