@@ -10,7 +10,7 @@ What it's for: searching and filtering every job a project has had.
 
 ```
 ┌─ Top bar: ‹ Tree Cards        Tree Cards: all jobs ┐
-├─ Project tabs:  Jobs  [All jobs]  Settings ────────┤
+├─ Jobs  [All jobs]  Proposals  Settings ────────────┤
 │ ┌ Search ────────────────────────────────────────┐ │ 1
 │ │ [Words from its title or request, or its #] [Search]
 │ │ State [Any ▾]   Workflow [Any ▾]   Clear       │ │

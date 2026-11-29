@@ -63,7 +63,7 @@ class Push:
         if project and said.job_id:
             job = self.store.job(said.job_id)
             if job and job.start == "propose":
-                url = f"/p/{project.slug}#proposals"
+                url = f"/p/{project.slug}/proposals"  # its Proposals tab
             else:
                 url = f"/p/{project.slug}/jobs/{said.job_id}" + (f"#/steps/{said.step_id}" if said.step_id else "")
             tag = f"job-{said.job_id}"  # a newer notification about the job replaces the last

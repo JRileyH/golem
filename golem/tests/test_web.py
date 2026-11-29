@@ -558,7 +558,10 @@ def test_proposals_how_often_and_thumbs_up_or_down(golem, page):
     ])  # fmt: skip
     assert "golem proposes" not in page.get("/p/trees").text  # signed out: not shown
     sign_in(page)
-    html = page.get("/p/trees").text
+    html = page.get("/p/trees").text  # the Jobs tab: a line to the Proposals tab, which counts them
+    assert "<a href='/p/trees/proposals'><b>golem proposes 2 ›</b></a> <span class=muted>Offline &lt;mode&gt;, Bigger cards</span>" in html
+    assert "Proposals <b class=tab-count aria-label='2 waiting'>2</b></a>" in html and "Fill the screen." not in html
+    html = page.get("/p/trees/proposals").text
     assert "golem proposes" in html and "Offline &lt;mode&gt;" in html and "Fill the screen.<br><br>Why: small." in html
     assert "<p class=chips><span class=chip>features</span><span class=chip>medium</span></p><p class=gain>Works on hikes.</p>" in html
     assert "<ul class=changes><li>Opens offline</li><li>Says when it&#x27;s &lt;stale&gt;</li></ul>" in html
@@ -577,23 +580,28 @@ def test_proposals_how_often_and_thumbs_up_or_down(golem, page):
     assert f"job%20{built.id}%20builds%20it" in location and built.request.startswith("Bigger cards\n\nFill the screen.")
     assert "golem proposes" not in page.get("/p/trees").text  # nothing left to decide
 
-    html = page.get("/p/trees/settings").text
-    assert "<h2>Proposals</h2>" in html and "<option value='' selected>off</option>" in html
+    html = page.get("/p/trees/proposals").text
+    assert "<h2>How golem proposes</h2>" in html and "<option value='' selected>off</option>" in html
+    assert "Nothing waiting on you. Proposals are off for it" in html and "class=tab-count" not in html
+    assert "How golem proposes" not in page.get("/p/trees/settings").text  # the feature's settings are on its tab
 
     again = golem.store.add_job("trees", "change", "Look at its polish for things to propose", "proposals")
     golem.store.update_job(again.id, state="done")
     [unused] = golem.store.add_proposals("trees", again.id, "polish", [("Sounds", "Clicks.")])
     location = act(page, action="proposal", proposal=unused.id, value="dismiss", reason="ignored")
     assert "Dismissed%20%E2%80%9CSounds%E2%80%9D" in location and golem.store.proposal(unused.id).reason == ""
-    assert "Sounds" not in page.get("/p/trees/settings").text  # not among what the Architect said: they said nothing
-    assert "👎 Offline &lt;mode&gt;<span class=sub>“always online”</span>" in html and f"👍 Bigger cards <a href='/jobs/{built.id}'>" in html
-    act(page, action="setting", slug="trees", name="proposals", value="hourly")
-    assert golem.store.project("trees").proposals == "hourly" and "<option selected>hourly</option>" in page.get("/p/trees/settings").text
+    assert "Sounds" not in page.get("/p/trees/proposals").text  # not among what the Architect decided: they said nothing
+    assert "👎 Offline &lt;mode&gt;<span class=sub>“always online”</span>" in html
+    assert f"👍 Bigger cards <a href='/p/trees/jobs/{built.id}'>job #{built.id}</a>" in html  # the job's own address
+    location = act(page, action="setting", slug="trees", name="proposals", value="hourly", back="/p/trees/proposals")
+    assert location.startswith("/p/trees/proposals?msg=")
+    assert golem.store.project("trees").proposals == "hourly" and "<option selected>hourly</option>" in page.get("/p/trees/proposals").text
+    assert "golem looks hourly, when there's nothing else to do." in page.get("/p/trees/proposals").text
     assert golem.store.messages("trees")[-1].text != "Proposals hourly, when there's nothing else to do, from the status page."  # the flash says it
     assert "can%27t%20be%20yearly" in act(page, action="setting", slug="trees", name="proposals", value="yearly")
-    assert "<option selected>5</option>" in page.get("/p/trees/settings").text  # waiting on the Architect at most: 5 unless they say
+    assert "<option selected>5</option>" in page.get("/p/trees/proposals").text  # waiting on the Architect at most: 5 unless they say
     act(page, action="setting", slug="trees", name="proposals_max", value="10")
-    assert golem.store.project("trees").proposals_max == 10 and "<option selected>10</option>" in page.get("/p/trees/settings").text
+    assert golem.store.project("trees").proposals_max == 10 and "<option selected>10</option>" in page.get("/p/trees/proposals").text
     assert "Pick%20how%20many" in act(page, action="setting", slug="trees", name="proposals_max", value="7")
     assert "Pick%20how%20many" in act(page, action="setting", slug="trees", name="proposals_max", value="")
     act(page, action="setting", slug="trees", name="proposals", value="")
@@ -604,7 +612,7 @@ def test_kinds_of_proposal_are_all_on_until_the_architect_unticks_one(golem, pag
     from golem.proposals import LENSES
 
     sign_in(page)
-    html = page.get("/p/trees/settings").text
+    html = page.get("/p/trees/proposals").text
     assert html.count("name=value value=on checked") == len(LENSES)  # every kind, each ticked
     for x in LENSES:  # what each kind asks the worker to look at, word for word
         assert f"<b>{x.name.capitalize()}</b></label><span class=sub>{escape(x.focus)}</span>" in html
@@ -613,7 +621,7 @@ def test_kinds_of_proposal_are_all_on_until_the_architect_unticks_one(golem, pag
     assert golem.store.project("trees").proposals_off == "features"
     act(page, action="proposal-kind", slug="trees", name="security")
     assert golem.store.project("trees").proposals_off == "features,security"  # in LENSES order
-    html = page.get("/p/trees/settings").text
+    html = page.get("/p/trees/proposals").text
     assert html.count("name=value value=on checked") == len(LENSES) - 2
     assert not [m for m in golem.store.messages("trees") if "proposals about" in m.text]  # the flash says it, and the settings show it
     act(page, action="proposal-kind", slug="trees", name="features", value="on")
@@ -1077,8 +1085,8 @@ def test_every_page_is_a_click_from_anywhere(golem, page):
         assert "<nav class=tabs" in html and "<nav class=side" in html, path  # the tab bar, and the sidebar on a wide screen
         assert "href='/p/birds/settings'" in html and "href='/settings'" in html, path  # another project's settings, golem's
         assert "class=count aria-label='1 needs you'>1</b>" in html, path  # trees is waiting on the Architect
-    html = page.get("/p/trees/settings").text  # a project's own tabs: its jobs, all of them, and settings
-    assert ("<a href='/p/trees'>Jobs</a><a href='/p/trees/jobs'>All jobs</a>"
+    html = page.get("/p/trees/settings").text  # a project's own tabs: its jobs, all of them, its proposals and settings
+    assert ("<a href='/p/trees'>Jobs</a><a href='/p/trees/jobs'>All jobs</a><a href='/p/trees/proposals'>Proposals</a>"
             "<a href='/p/trees/settings' class=on aria-current=page>Settings</a></nav>") in html  # fmt: skip
     assert "<li class='c1 on'><a href='/p/trees'>" in html  # lit up in the sidebar
     assert "href=/new" in html and "href='/workflows'" not in html  # a new project, for the Architect; no Workflows tab
@@ -1459,10 +1467,10 @@ def test_a_project_page_lists_its_latest_jobs_and_all_of_them_are_a_search_away(
 
 def test_proposals_and_triage_each_pick_a_mode_where_they_are_set(golem, page):
     sign_in(page)
-    html = page.get("/p/trees/settings").text
-    assert "<span>Mode</span>" in html and "<option value='' selected>Its default mode</option>" in html
+    html = page.get("/p/trees/proposals").text
+    assert "<span class=label>Mode</span>" in html and "<option value='' selected>Its default mode</option>" in html
     assert "proposals%20run%20in%20OpenCode%20free%20mode" in act(page, action="setting", slug="trees", name="proposals_mode", value="opencode-free")
-    assert "<option value='opencode-free' selected>OpenCode free</option>" in page.get("/p/trees/settings").text
+    assert "<option value='opencode-free' selected>OpenCode free</option>" in page.get("/p/trees/proposals").text
     assert "triage%20runs%20in%20OpenCode%20free%20mode" in act(page, action="triage-mode", value="opencode-free")
     html = page.get("/reports").text
     assert "value='triage-mode'" in html and "<option value='opencode-free' selected>OpenCode free</option>" in html

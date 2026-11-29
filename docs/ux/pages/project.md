@@ -12,7 +12,7 @@ Desktop (56rem and wider): two panes.
 
 ```
 ┌─ Top bar: ‹ Projects            Tree Cards ───────────────────────────────────────────┐
-├─ Project tabs:  [Jobs]  All jobs  Settings ───────────────────────────────────────────┤
+├─ [Jobs]  All jobs  Proposals ②  Settings ─────────────────────────────────────────────┤
 │ ┌ Jobs pane ─────────────────────────┐ ┌ Job pane ─────────────────────────────────┐ │
 │ │ A flashcard game for northeastern…│ │ ┌ Head card ────────────────────────────┐ │ │
 │ │ Site ↗  Repo ↗                    │1│ │ Tree Flashcard Game        [Needs you]│ │ │ 7
@@ -22,8 +22,7 @@ Desktop (56rem and wider): two panes.
 │ │ │ Compare with[Nothing▾]        │ │ │ │ ┌ Ask card ─────────────────────────┐ │ │ │
 │ │ │ Ship[Staged▾]           [Ask] │ │ │ │ └───────────────────────────────────┘ │ │ │
 │ │ └───────────────────────────────┘ │ │ │ ▸ Add a note                          │ │ │
-│ │ ┌ ▸ golem proposes 2: …─────────┐ │3│ │ [Run next] [Run last] [Stop job]      │ │ │
-│ │ └───────────────────────────────┘ │ │ └───────────────────────────────────────┘ │ │
+│ │ golem proposes 2 › Units, Dark… │3│ │ [Run next] [Run last] [Stop job]      │ │ │
 │ │ ■ Jobs                            │4│ ┌ Steps ────────────────────────────────┐ │ │ 8
 │ │ ┌ Job row (selected) ───────────┐ │ │ │ ✓ set up 4m …                         │ │ │
 │ │ ├ Job row ──────────────────────┤ │ │ │ ? your check-in  your turn     [Skip] │ │ │
@@ -47,7 +46,7 @@ Desktop:
 
 ```
 ┌─ Top bar: ‹ Now                 Tree Cards ────────────────────────────────────────────┐
-├─ Project tabs:  [Jobs]   Staged ①   Trials   Proposals ②   Settings ───────────────────┤
+├─ [Jobs]   Staged ①   Trials   Proposals ②   Settings ──────────────────────────────────┤
 │ ┌ Jobs pane ─────────────────────────┐ ┌ Job pane ───────────────────────────────────┐ │
 │ │ A flashcard game for northeastern… │ │ ┌ Head card ──────────────────────────────┐ │ │ 7
 │ │ Site ↗  Repo ↗                     │1│ │ Tree Flashcard Game          [Needs you]│ │ │
@@ -91,7 +90,7 @@ from, else ‹ Tree Cards (U39).
 What changes:
 1. Project head: unchanged.
 2. **Request box**: the text and Ask always shown; Workflow, Mode, Compare with and Ship in an **Options** fold, laid out as a grid. Its summary names any that aren't the default. Ship is hidden where it can't apply (U11).
-3. **Proposals**: a one-line link, "golem proposes N ›", to the Proposals tab (U10).
+3. Proposals: built (2026-11-29).
 4. **Search**: All jobs' words box and its State and Workflow filters (in a fold), at the top of the list. Searching swaps the list in place (U7).
 5. **Jobs**: the list. With a search it shows the matches, 50 at a time; without, the 12 newest plus any older one still under way.
 6. **Pager**: ‹ Newer / Older ›, replacing "Search all N jobs ›".
@@ -105,7 +104,7 @@ What changes:
 
 1. **Project head**: the project's summary, then Site ↗ and Repo ↗ (new tab).
 2. **Request box** "Ask for…" (signed in): text, **Workflow** (Auto, Change, Design pass, Options, Question), **Mode** (Auto + modes; hidden with no modes), **Compare with** (Nothing + modes → starts a trial), **Ship** (Staged / YOLO: straight to live), **Ask**. A normal job opens its Job pane; a trial opens the Trial page. (`projectpage.ask_form`)
-3. **Proposals** (signed in, while any are open): folded "golem proposes N" + titles, which opens to the Proposal card. (`projectpage.proposals_part`)
+3. **Proposals** (signed in, while any are open): a line, "golem proposes N ›" and their titles, to the Proposals tab. (`projectpage.proposals_part`)
 4. **Jobs**: Job rows, the 12 newest plus any older one still under way, the open one highlighted. (`projectpage.jobs_part`)
 5. **"Search all N jobs ›"** → All jobs, only when there are more.
 

@@ -89,7 +89,7 @@ What changes:
 2. **golem's news**: highlighted conditions ("Out of Claude usage…", "Upgrading golem…"), then a fold of up to 5 status messages. Messages about golem itself also land here, including the Architect's own 👍/👎 on golem's fixes. (`now._news`)
 3. **Needs you**:
    - a **Job card** with its **Ask card** for each job waiting on the Architect;
-   - **Proposal cards**, folded per project: "<project> golem proposes N: titles…" with a Thumbs badge;
+   - **Proposal cards**, folded per project: "<project> golem proposes N: titles…" with a Thumbs badge; the project's name goes to its Proposals tab;
    - golem's fixes to itself, folded: "golem proposes N fix(es) to itself", linking to Reports.
 
    (`now._card`, `now._proposals`)

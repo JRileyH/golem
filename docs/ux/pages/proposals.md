@@ -1,16 +1,17 @@
 # Proposals (a project tab)
 
-**New** (U10). `/p/<slug>/proposals` · section **Projects** · project tab **Proposals**, with a
-count of proposals waiting · Back link: where you came from, else ‹ <Project> (U39).
+`/p/<slug>/proposals` · section **Projects** · project tab **Proposals**, with a count of
+proposals waiting · page above ‹ <Project> · signed in (otherwise the sign-in card) ·
+`web.project_proposals` → `proposalspage.page` (proposalspage.py). Built 2026-11-29 (U10).
 
 What it's for: everything about the project's proposals in one place: those waiting on the
 Architect, what they decided, and how golem proposes.
 
-## Target
+## Today
 
 ```
 ┌─ Top bar: ‹ Tree Cards          Tree Cards: proposals ───┐
-├─ Jobs  Staged  Trials  [Proposals ②]  Settings ──────────┤
+├─ Jobs  All jobs  [Proposals ②]  Settings ────────────────┤
 │ ┌ Proposal card ───────────────────────────────────────┐ │ 1
 │ │ Remember each recipe's units                         │ │
 │ │ [features] [small]                                   │ │
@@ -37,11 +38,11 @@ Architect, what they decided, and how golem proposes.
 
 ## Elements
 
-1. **Proposal cards**: the open proposals, in the one Proposal card (U28): **Why?**, **👍 Build it** (it becomes a change job), **👎 Not this**, **Dismiss** (`proposal`). Empty: "Nothing proposed right now." plus when golem looks next, or "Proposals are off" with the How often setting below.
-2. **What you decided**: today's "What you said lately", moved from Project settings. Each one has 👍/👎, its title, the job it became (→ the Job pane, not the `/jobs/<id>` redirect, U16), and the reason.
-3. **How golem proposes**: the setting rows from today's Proposals card in Project settings: How often, At most waiting on you, Mode, and one checkbox per kind (`setting proposals…`, `proposal-kind`).
+1. **golem proposes**: the open proposals, oldest first, each a Proposal card: **Why?**, **👍 Build it** (it becomes a change job), **👎 Not this**, **Dismiss** (`proposal`). Empty: "Nothing waiting on you." and how often golem looks, or that proposals are off.
+2. **What you decided** (the latest 20, when there are any): 👍/👎, its title, the job it became (→ the Job pane), and the reason.
+3. **How golem proposes**: setting rows: How often, At most waiting on you, Mode (when there are modes), and What it looks for, one checkbox per kind (`setting proposals…`, `proposal-kind`). "How it works" is folded.
 
 ## How you get here
 
-The Proposals project tab; "golem proposes N ›" on the Jobs pane; the per-project fold on Now
-(Needs you) links here too.
+The Proposals project tab; "golem proposes N ›" on the Jobs pane; the project's name on its
+proposals fold on Now (Needs you); a notification about a proposal.

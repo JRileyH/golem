@@ -202,14 +202,19 @@ def sidebar(nav: list[NavProject], here: str, signed_in: bool, marks: dict[str, 
     )
 
 
-def project_tabs(project: Project, color: int, here: str, signed_in: bool) -> str:
-    """A project's own row of tabs, on each of its pages: its jobs (the latest, then all of them to
-    search), and its settings (signed in). `here`: "jobs", "all" or "settings"."""
-    tabs = [("jobs", f"/p/{project.slug}", "Jobs"), ("all", f"/p/{project.slug}/jobs", "All jobs")]
+def project_tabs(project: Project, color: int, here: str, signed_in: bool, counts: dict[str, int] | None = None) -> str:
+    """A project's own row of tabs, on each of its pages (docs/ux decision U6): its jobs (the latest,
+    then all of them to search), its proposals, and its settings (signed in). `here`: "jobs", "all",
+    "proposals" or "settings"; `counts`: how many wait on the Architect in a tab, by tab."""
+    slug, counts = project.slug, counts or {}
+    tabs = [("jobs", f"/p/{slug}", "Jobs"), ("all", f"/p/{slug}/jobs", "All jobs"), ("proposals", f"/p/{slug}/proposals", "Proposals")]
     if signed_in:
-        tabs.append(("settings", f"/p/{project.slug}/settings", "Settings"))
+        tabs.append(("settings", f"/p/{slug}/settings", "Settings"))
     return f"<nav class='subnav c{color}' aria-label='{escape(project.name)}'>" + "".join(
-        f"<a href='{escape(href)}'{' class=on aria-current=page' if key == here else ''}>{escape(label)}</a>" for key, href, label in tabs
+        f"<a href='{escape(href)}'{' class=on aria-current=page' if key == here else ''}>{escape(label)}"
+        + (f" <b class=tab-count aria-label='{counts[key]} waiting'>{counts[key]}</b>" if counts.get(key) else "")
+        + "</a>"
+        for key, href, label in tabs
     ) + "</nav>"
 
 
@@ -766,6 +771,19 @@ def select_form(name: str, current: str, values: tuple[str, ...], unset: str, la
     )
 
 
+def setting_row(label: str, control: str, hint: str = "") -> str:
+    """One simple setting (docs/ux/components.md, Setting row): its label, a short hint under it if
+    it needs one, and its control on the right."""
+    note = f"<small>{escape(hint)}</small>" if hint else ""
+    return f"<div class=setting><span class=label>{escape(label)}{note}</span><span class=control>{control}</span></div>"
+
+
+def settings_card(title: str, rows: str, how: str = "", id: str = "") -> str:
+    """A group of setting rows in one card, with any long explanation folded at the bottom."""
+    fold = f"<details class=how><summary>How it works</summary>{how}</details>" if how else ""
+    return f"<section class='card settings group'{f' id={id}' if id else ''}><h2>{escape(title)}</h2><div class=rows>{rows}</div>{fold}</section>"
+
+
 def reply_form(job: Job, placeholder: str, back: str) -> str:
     return (
         f"<form method=post action=/act class=reply data-send>{_hidden(action='note', job=job.id, back=back)}"
@@ -1004,10 +1022,12 @@ h1, h2, h3 { margin:0; }
 .top h1 .lockup { display:block; height:1.4rem; width:auto; margin:.05rem 0 -.05rem; }
 .top .up { grid-column:1; color:var(--nav-muted); font-size:.95rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .top .up:hover { color:var(--nav-ink); }
-.subnav { display:flex; justify-content:center; gap:.25rem; overflow-x:auto; background:var(--card); box-shadow:0 2px 0 var(--edge);
+.subnav { display:flex; justify-content:flex-start; gap:.25rem; overflow-x:auto; background:var(--card); box-shadow:0 2px 0 var(--edge);
   padding:0 max(.75rem, env(safe-area-inset-left)); scrollbar-width:none; }
 .subnav a { padding:.6rem .85rem .45rem; color:var(--muted); font-size:.9rem; font-weight:600; white-space:nowrap; border-bottom:3px solid transparent; }
 .subnav a.on { color:var(--ink); border-bottom-color:var(--pc, var(--accent)); }
+.subnav a:first-child { margin-left:auto; } .subnav a:last-child { margin-right:auto; }  /* centred, and scrolls from the first when it overflows */
+.tab-count { display:inline-block; min-width:1.15rem; padding:0 .3rem; margin-left:.2rem; border-radius:1px; background:var(--s-wait); color:var(--s-wait-on); font-size:.72rem; font-weight:700; line-height:1.15rem; text-align:center; }
 .count { position:absolute; top:.05rem; left:calc(50% + .3rem); min-width:1.1rem; height:1.1rem; padding:0 .3rem; border-radius:1px;
   background:var(--s-wait); color:var(--s-wait-on); font-size:.68rem; font-weight:700; line-height:1.1rem; text-align:center; }
 .side { display:none; }
@@ -1200,7 +1220,7 @@ main:has(> .panes) { max-width:min(100%, 96rem); }
 .ask-row label { display:flex; align-items:center; gap:.3rem; font-size:.8rem; color:var(--muted); }
 .ask-row select { max-width:9.5rem; min-height:34px; font-size:.82rem; }
 .ask-row button { margin-left:auto; }
-.proposals-here summary { cursor:pointer; }
+.proposals-here { margin:.2rem .1rem .9rem; font-size:.92rem; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .job-rows { list-style:none; padding:0; margin:0 0 1rem; display:flex; flex-direction:column; gap:.4rem; }
 .job-row { background:var(--card); border-radius:var(--radius); box-shadow:0 2px 0 var(--edge); padding:.55rem .75rem .45rem; border-left:3px solid transparent; }
 .job-row.on { border-left-color:var(--accent); background:color-mix(in srgb, var(--card) 88%, var(--accent)); }
@@ -1324,6 +1344,16 @@ textarea[rows="1"]::placeholder { white-space:nowrap; overflow:hidden; text-over
   .tag-list:not(.readonly) > .tag + .tag > :nth-child(-n+3) { margin-top:.75rem; }
 }
 .adopt > summary { cursor:pointer; color:var(--muted); font-size:.9rem; font-weight:600; }
+/* Setting rows in a grouped card (setting_row, settings_card) */
+.group .rows { margin-top:.35rem; }
+.setting { display:flex; align-items:center; justify-content:space-between; gap:.75rem 1rem; padding:.6rem 0; border-top:1px solid var(--line); flex-wrap:wrap; }
+.setting:first-child { border-top:0; }
+.setting .label { display:flex; flex-direction:column; gap:.1rem; min-width:10rem; flex:1; }
+.setting .label small { color:var(--muted); font-size:.85rem; }
+.setting .control { display:flex; gap:.4rem; align-items:center; flex-wrap:wrap; }
+.setting .control.wide, .setting.wide .control { flex-basis:100%; }
+.group .how { margin-top:.5rem; } .group .how summary { color:var(--muted); font-size:.9rem; cursor:pointer; }
+.group .how p { color:var(--muted); font-size:.9rem; }
 .lenses { list-style:none; padding:0; margin:.4rem 0 0; } .lenses li { padding:.45rem 0; border-top:1px solid var(--line); }
 .lenses li:first-child { border-top:0; } .lenses label { display:flex; gap:.45rem; align-items:center; }
 .lenses input[type=checkbox] { width:20px; height:20px; flex:none; margin:0; padding:0; accent-color:var(--accent); } .lenses .sub { display:block; margin:.15rem 0 0 1.75rem; }

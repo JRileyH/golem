@@ -245,6 +245,8 @@ How the components change with the decisions.
 
 ### Setting row (U42)
 
+**Built** (2026-11-29): `pages.setting_row` and `pages.settings_card`, first on the Proposals tab.
+
 A simple setting is a row in a grouped card: the label on the left with a short hint under it if
 needed, and the control on the right. Long explanations go in a fold at the bottom of the card.
 

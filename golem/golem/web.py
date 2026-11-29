@@ -40,7 +40,7 @@ from starlette.routing import Host, Route, Router
 
 from . import brand, config, conversation, gallery, home, insights, intake, ledger, options, pages, plan, pwa, turns
 from . import now as now_page
-from . import jobhistory, modes, newproject, pointing, projectpage, reports, reportspage, staged, stepreport, trials, trialspage, triage, widget
+from . import jobhistory, modes, newproject, pointing, projectpage, proposalspage, reports, reportspage, staged, stepreport, trials, trialspage, triage, widget
 from .cards import fallback
 from .config import Settings
 from .control import Control, ControlError
@@ -280,8 +280,9 @@ def create_app(
         return HTMLResponse(html, headers={"Cache-Control": "no-store"})
 
     def tabs(project: Project, here: str, signed: bool) -> str:
-        """A project's tabs: its jobs, all of them, and its settings."""
-        return pages.project_tabs(project, colors().get(project.slug, 1), here, signed)
+        """A project's tabs (pages.project_tabs), each with how many wait on the Architect in it."""
+        counts = {"proposals": len(store.proposals(project.slug, ("open",)))} if signed else {}
+        return pages.project_tabs(project, colors().get(project.slug, 1), here, signed, counts)
 
     async def healthz(request: Request) -> JSONResponse:
         return JSONResponse({"ok": True, "harness": settings.harness})
@@ -556,7 +557,7 @@ def create_app(
         more = f"/p/{project.slug}/jobs" if total > len(jobs) else ""
         parts = {
             "jobs": projectpage.jobs_part(lanes_, job.id if job else None, flows_, now, total, more),
-            "proposals": projectpage.proposals_part(project, store.proposals(project.slug, ("open",)), back) if signed else "",
+            "proposals": projectpage.proposals_part(project, store.proposals(project.slug, ("open",))) if signed else "",
         }
         details = ""
         if job:
@@ -635,10 +636,21 @@ def create_app(
         if not signed:
             return _back({"back": f"/p/{project.slug}"}, "Sign in (Settings) to change a project.")
         data, jobs = project_lanes(project, signed)
-        decided = store.proposals(project.slug, ("accepted", "rejected"), limit=20)
-        page = conversation.settings_page(project, data[0], jobs, [t.name for t in store.tags()], decided, more=data[1:], modes=mode_choices())
+        page = conversation.settings_page(project, data[0], jobs, [t.name for t in store.tags()], more=data[1:], modes=mode_choices())
         return respond(request, f"{project.name}: settings", page, signed, here=project.slug, up=(f"/p/{project.slug}", project.name),
                        subnav=tabs(project, "settings", signed))  # fmt: skip
+
+    async def project_proposals(request: Request) -> Response:
+        """A project's Proposals tab (proposalspage.py)."""
+        project = visible_project(request.path_params["slug"])
+        if project is None:
+            return HTMLResponse("No such project.", 404)
+        signed = signed_in(request)
+        waiting = store.proposals(project.slug, ("open",)) if signed else []
+        decided = store.proposals(project.slug, ("accepted", "rejected"), limit=20) if signed else []
+        body = proposalspage.page(project, waiting, decided, mode_choices(), signed)
+        return respond(request, f"{project.name}: proposals", body, signed, here=project.slug, up=(f"/p/{project.slug}", project.name),
+                       subnav=tabs(project, "proposals", signed))  # fmt: skip
 
     # --- making a project (newproject.py) ------------------------------------
 
@@ -989,6 +1001,7 @@ def create_app(
             Route("/p", projects_list),
             Route("/p/{slug}", project_page),
             Route("/p/{slug}/settings", project_settings),
+            Route("/p/{slug}/proposals", project_proposals),
             Route("/p/{slug}/jobs", project_jobs_page),
             Route("/p/{slug}/jobs/{job_id:int}", project_job_page),
             Route("/p/{slug}/ask", project_ask, methods=["POST"]),

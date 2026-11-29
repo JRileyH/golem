@@ -1,7 +1,7 @@
 """A project's page: its jobs on one side, the one being looked at on the other.
 
 On the left, the way to ask for something (always a job of its own, with its workflow and mode
-picked or left to golem), golem's proposals for the project while there are some, and its latest
+picked or left to golem), a line to its Proposals tab while golem's proposals wait, and its latest
 jobs and any still under way, newest first, each drawn by its route; the rest are on its All jobs
 page, to search (jobhistory.py). On the right, the job: where it is, what it's cost and what it
 needs from the Architect (answered right there), a note for its next step, its steps as a list, its
@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 from html import escape
 
 from . import modes, plan, route, trials
-from .conversation import proposals_card, thread
+from .conversation import thread
 from .ledger import Row
 from .pages import (LaneData, _count, _hidden, _money, action_form, ask_card, badge, headline, region, request_card, route_list,
                     route_strip, trail, working)  # fmt: skip
@@ -107,14 +107,15 @@ def ask_form(project: Project, picks: Picks) -> str:
     )
 
 
-def proposals_part(project: Project, waiting: list[Proposal], back: str) -> str:
+def proposals_part(project: Project, waiting: list[Proposal]) -> str:
+    """While golem's proposals wait on the Architect, a line to the Proposals tab (proposalspage.py)."""
     if not waiting:
         return ""
     oldest = sorted(waiting, key=lambda p: p.id)
     titles = ", ".join(p.title for p in oldest[:3]) + ("…" if len(waiting) > 3 else "")
     return (
-        f"<details class='card proposals-here' id=proposals data-key=proposals-{escape(project.slug)}><summary><b>golem proposes {len(waiting)}</b> "
-        f"<span class=muted>{escape(titles)}</span></summary>{proposals_card(waiting, back)}</details>"
+        f"<p class=proposals-here><a href='/p/{escape(project.slug)}/proposals'><b>golem proposes {len(waiting)} ›</b></a> "
+        f"<span class=muted>{escape(titles)}</span></p>"
     )
 
 

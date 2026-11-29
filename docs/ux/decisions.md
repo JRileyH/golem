@@ -77,6 +77,7 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 - **Proposal:** a **Proposals** tab with the open proposals (Proposal cards), then "What you decided", then its settings (how often, at most waiting, mode, kinds). The Jobs pane's fold becomes a one-line "golem proposes N ›" link to the tab. Now keeps them under Needs you.
 - **Why:** everything about a project's proposals in one place, with the feature's settings beside it.
 - **Call:** Yes.
+- **Built:** 2026-11-29.
 
 ## C. The Project page
 

@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from html import escape
 
 from . import plan, reportspage, route
-from .conversation import proposals_card
+from .proposalspage import proposals_card
 from .pages import LaneData, ask_card, badge, headline, route_strip, signin_card, when, _dt
 from .store import INTERNAL, Proposal, Project, Said
 from .watch import span
@@ -114,7 +114,7 @@ def _proposals(project: Project, items: list[Proposal]) -> str:
         )
     return (
         f"<details class='card proposals-now' data-key=proposals-{escape(project.slug)}><summary class=card-head><h2>"
-        f"<a href='/p/{escape(project.slug)}'>{escape(project.name)}</a><span class=job-title>golem proposes {len(items)}: "
+        f"<a href='/p/{escape(project.slug)}/proposals'>{escape(project.name)}</a><span class=job-title>golem proposes {len(items)}: "
         f"<span class=muted>{escape(titles)}</span></span></h2><span class='badge waiting'>Thumbs</span></summary>"
         f"{proposals_card(items, '/')}</details>"
     )

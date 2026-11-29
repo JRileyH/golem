@@ -61,7 +61,7 @@ Place names are from the [vocabulary](README.md#vocabulary).
 
 | # | Feature | Where it shows up |
 | --- | --- | --- |
-| F27 | **Project proposals** | Jobs pane → "golem proposes N"; Now → Needs you, folded per project; Project settings → Proposals (how often, at most, mode, kinds, What you said lately) |
+| F27 | **Project proposals** | the Proposals tab (open ones, What you decided, How golem proposes); Jobs pane → "golem proposes N ›" (a link to it); Now → Needs you, folded per project |
 | F28 | **Reports about golem** | Reports; Sheet → Create a report |
 | F29 | **golem's fixes to itself** | Reports → golem proposes fixes to itself; Now → Needs you (folded, while some wait); Fix page; Reports → What you decided |
 | F30 | **Triage** (reports → fixes) | Reports → Triage |

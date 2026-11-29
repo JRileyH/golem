@@ -1,10 +1,10 @@
-"""A job's activity, golem's proposals, and a project's settings page, phone first.
+"""A job's activity, and a project's settings page, phone first.
 
 A job's activity is its messages oldest first, the Architect's on the right (thread), on its
-pane (projectpage.py). golem's proposals for a project are here too, each to thumbs up or down
-(proposals.py). A project's settings page has its default mode, pausing, changes at once,
-staging, golem's widget and its tag; how often golem proposes things, and which kinds; the
-jobs' places in the queue and stopping them; its jobs; renaming, moving and deleting.
+pane (projectpage.py). A project's settings page has its default mode, pausing, changes at once,
+staging, golem's widget and its tag; the jobs' places in the queue and stopping them; its jobs;
+renaming, moving and deleting. golem's proposals, and how it proposes, are the project's
+Proposals tab (proposalspage.py).
 """
 
 from __future__ import annotations
@@ -12,100 +12,18 @@ from __future__ import annotations
 import re
 from html import escape
 
-from . import plan, proposals
+from . import plan
 from .pages import LaneData, _hidden, _pause, job_controls, select_form
-from .proposals import LENSES, WAITING, kinds
-from .store import CHANGES_AT_ONCE, EVERY, Job, Project, Proposal, Said
+from .store import CHANGES_AT_ONCE, Job, Project, Said
 from .talk import STATUS
 
 URL_RE = re.compile(r"https?://[^\s<>\"']+[^\s<>\"'.,;:!?)\]]")
 
 
-def settings_page(project: Project, lane: LaneData, jobs: list[Job], tags: list[str], decided: list[Proposal] = (),
-                  more: list[LaneData] = (), modes: list[tuple[str, str]] = ()) -> str:  # fmt: skip
+def settings_page(project: Project, lane: LaneData, jobs: list[Job], tags: list[str], more: list[LaneData] = (),
+                  modes: list[tuple[str, str]] = ()) -> str:  # fmt: skip
     controls = "".join(job_controls(x) for x in (lane, *more))
-    return settings_html(project, tags, modes) + proposals_settings(project, decided, modes) + controls + jobs_html(jobs) + _danger(project)
-
-
-def proposals_card(waiting: list[Proposal], back: str) -> str:
-    """golem's proposals awaiting the Architect, oldest first, each with a thumbs up (build it) or down and room for why."""
-    if not waiting:
-        return ""
-    items = "".join(
-        f"<li class=proposal><h4>{escape(p.title)}</h4>{_proposal(p)}"
-        f"<form method=post action=/act>{_hidden(action='proposal', proposal=p.id, back=back)}"
-        f"<input name=reason placeholder='Why? (optional)' aria-label='Why, for {escape(p.title)}' maxlength=1000>"
-        "<div class=row-form><button name=value value=accept class=primary>👍 Build it</button>"
-        "<button name=value value=reject>👎 Not this</button>"
-        "<button name=value value=dismiss class='quiet dismiss' title='Off your list with no feedback: golem may suggest it again'>Dismiss</button></div></form></li>"
-        for p in reversed(waiting)
-    )
-    return (
-        "<section class='card proposals'><h2>golem proposes</h2><p class=sub>A thumbs up builds it. "
-        "Saying why, either way, steers what golem proposes next. Dismiss takes one off your list and tells golem nothing."
-        f"</p><ol>{items}</ol></section>"
-    )
-
-
-def _proposal(p: Proposal) -> str:
-    """A proposal's card, to take in at a glance: its kind and size, what it gets the Architect, what changes,
-    what golem saw and what it costs, with the worker's plan folded away. One from before cards
-    has only its body."""
-    c = proposals.card(p)
-    if not c:
-        return f"<p class=muted>{escape(p.lens)}</p><p>{_linked(p.body)}</p>"
-    chips = "".join(f"<span class=chip>{escape(x)}</span>" for x in (p.lens, c.get("size")) if x)
-    changes = "".join(f"<li>{_linked(x)}</li>" for x in c.get("changes") or [])
-    facts = "".join(f"<p class=fact><b>{k}</b> {_linked(c[f])}</p>" for k, f in (("Seen", "saw"), ("Trade-off", "tradeoff")) if c.get(f))
-    folded = f"<details class=plan><summary>How it'd be built</summary><p>{_linked(c['plan'])}</p></details>" if c.get("plan") else ""
-    return (
-        f"<p class=chips>{chips}</p>" + (f"<p class=gain>{_linked(c['gain'])}</p>" if c.get("gain") else "")
-        + (f"<ul class=changes>{changes}</ul>" if changes else "") + facts + folded
-    )  # fmt: skip
-
-
-def proposals_settings(project: Project, decided: list[Proposal], modes: list[tuple[str, str]] = ()) -> str:
-    """How often golem looks for improvements to propose, how many may wait on the Architect, the mode they
-    run in (its default mode unless the Architect says), and what the Architect made of the latest."""
-    slug, back = project.slug, f"/p/{project.slug}/settings"
-    names = dict(modes)
-    own = f"Its default ({names[project.mode]})" if project.mode in names else "Its default mode"
-    mode = select_form("proposals_mode", project.proposals_mode if project.proposals_mode in names else "", tuple(names), own, names,
-                       action="setting", slug=slug, back=back) if names else ""  # fmt: skip
-    every = select_form("proposals", "" if project.proposals == "off" else project.proposals, EVERY[1:], "off",
-                        action="setting", slug=slug, back=back)  # fmt: skip
-    most = (
-        f"<form method=post action=/act class=inline>{_hidden(action='setting', name='proposals_max', slug=slug, back=back)}"
-        "<select name=value aria-label='proposals waiting' onchange='this.form.submit()'>"
-        + "".join(f"<option{' selected' if n == project.proposals_max else ''}>{n}</option>" for n in WAITING)
-        + "</select></form>"
-    )
-    on = kinds(project)
-    boxes = "".join(
-        f"<li><form method=post action=/act>{_hidden(action='proposal-kind', name=x.name, slug=slug, back=back)}"
-        f"<label><input type=checkbox name=value value=on{' checked' if x in on else ''} onchange='this.form.submit()'>"
-        f"<b>{escape(x.name.capitalize())}</b></label><span class=sub>{escape(x.focus)}</span></form></li>"
-        for x in LENSES
-    )
-    rows = "".join(
-        f"<li>{'👍' if p.state == 'accepted' else '👎'} {escape(p.title)}"
-        + (f" <a href='/jobs/{p.built_by}'>#{p.built_by}</a>" if p.built_by else "")
-        + (f"<span class=sub>“{escape(p.reason)}”</span>" if p.reason else "")
-        + "</li>"
-        for p in decided
-    )
-    return (
-        "<section class='card settings'><h2>Proposals</h2><p class=sub>When there's nothing else to do, golem looks "
-        "it over for one kind of improvement at a time (features, security, polish…) and proposes the best it finds "
-        "for you to thumbs up or down, each also an issue on its repo as a record. One each time, so they come as a "
-        "steady trickle: while as many wait on you as you allow, golem skips its turn, and the next comes the turn "
-        f"after you decide on one.</p><div class=row-form><span>How often</span>{every}"
-        f"<span>At most waiting on you</span>{most}" + (f"<span>Mode</span>{mode}" if mode else "") + "</div>"
-        "<p class=sub>What it looks for, one kind each time, in this order. Each kind's line is what golem "
-        f"asks the worker to look at; untick the ones this project doesn't need.</p><ul class=lenses>{boxes}</ul>"
-        + (f"<p class=sub>What you said lately:</p><ol class=links-list>{rows}</ol>" if rows else "")
-        + "</section>"
-    )
+    return settings_html(project, tags, modes) + controls + jobs_html(jobs) + _danger(project)
 
 
 def thread(said: list[Said], empty: str) -> str:
