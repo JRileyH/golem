@@ -78,7 +78,7 @@ def _card(lane: LaneData, flows: dict[str, str], signed_in: bool, now: datetime,
         f"<p class=sub>{_what(lane, flows)} · <a href='{href}'>job #{job.id}</a> · {headline(lane, now)}</p>"
         + route_strip(job, route.chips(job, lane.steps), ahead=4)
         + note
-        + (ask_card(lane, signed_in, back="/", reply=True) if ask else "")
+        + (ask_card(lane, signed_in, back="/") if ask else "")
         + "</section>"
     )
 

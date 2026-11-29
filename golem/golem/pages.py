@@ -1,15 +1,15 @@
 """The web app's HTML, phone first: the page around everything, and the pieces the pages are
-made of (home.py, conversation.py). Every page has the same way around: the tab bar (Home,
-Projects, Settings) on a phone, and on a wide screen a sidebar with those and every project,
-each a click from its conversation or its settings. A project's pages share a row of tabs
-of their own: its conversation, its settings, and the job being looked at.
+made of (now.py, projectpage.py, home.py, conversation.py). Every page has the same frame: the
+main nav (Now, Projects, Settings) in a tab bar on a phone, and on a wide screen in a sidebar with
+every project, each a click from its page or its settings. A project's pages share a row of
+project tabs: its jobs, all of them to search, and its settings. docs/ux/ names every part.
 
-A project's job shows as a card: where it is in a line of words, what the running step is
-doing, and its pieces of work as a checklist (progress.py). Each piece opens a sheet: what
-it did (with its runs and transcript), what it's doing (a live tail), or, before it starts,
-when it should and what it will run on, with the changes allowed (control.py). What golem
-is waiting on the Architect for shows as an ask: try the site, pick an option (side by side, a
-button each), or answer. The insights page shows where the time and Claude usage go.
+A job shows as its route through its workflow, a chip a block (route.py); each chip opens a
+sheet: what the step did (with its runs and transcript), what it's doing (a live tail), or,
+before it starts, when it should and what it will run on, with the changes allowed
+(control.py). What golem is waiting on the Architect for shows as an ask card: try the site,
+pick an option (side by side, a button each), promote a staged change, compare a trial's
+arms, or answer. The insights page shows where the time and Claude usage go.
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ DOES = {
     "merge": "Squash-merges the pull request into main.",
     "deploy": "Waits for CI on main, then deploys it. Done only once the site answers; if the deployer refuses it, a fix step goes in.",
     "checkin": "Shows you the live site and waits for your reply. Skipping it means “looks good, carry on”.",
-    "choose": "Shows you the options the step before made, in its conversation, and waits for your pick. "
+    "choose": "Shows you the options the step before made and waits for your pick. "
     "Your pick and what you say about it go to the next step, which builds it; asking for other options "
     "makes another round. Skipping it lets the next step pick the strongest.",
     "alert": "Tells you it's live. Always the last step, after the last deploy.",
@@ -118,16 +118,15 @@ class SheetData:
 # --- the page -------------------------------------------------------------------------
 
 
-def page(title: str, body: str, signed_in: bool, paused: bool, flash: str = "", bottom: str = "", here: str = "",
+def page(title: str, body: str, signed_in: bool, paused: bool, flash: str = "", here: str = "",
          up: tuple[str, str] | None = None, subnav: str = "", nav: list[NavProject] = (), behind: bool = False,
          version: str = "") -> str:  # fmt: skip
-    """The page around `body` (the part the script refreshes). `here` is where it is: "home",
-    "projects", "settings", "insights", "inbox" or a project's slug; the tab bar and sidebar
-    light it up. A page below the top level also has the way back (`up`: where, and its name);
-    `subnav` is a row of tabs under the header (a project's: project_tabs). `bottom` sticks to the
-    bottom of the screen, outside the refreshed part, so what's being written there is never
-    lost. `behind` marks Settings: a new version of golem is on GitHub. `version` is the data's
-    as it was drawn (events.py): with it, the page listens for changes and refreshes then."""
+    """The page around `body` (the part the script refreshes). `here` is where it is: "now",
+    "projects", "settings", "insights", "reports", "trials", "new" or a project's slug; the tab bar
+    and sidebar light it up. A page below the top level also has the way back (`up`: where, and its
+    name); `subnav` is a row of tabs under the header (a project's: project_tabs). `behind` marks
+    Settings: a new version of golem is on GitHub. `version` is the data's as it was drawn
+    (events.py): with it, the page listens for changes and refreshes then."""
     left = f"<a href='{escape(up[0])}' class=up>‹ {escape(up[1])}</a>" if up else ""
     tab, needs = TAB_OF.get(here, "projects"), sum(1 for p in nav if p.state == "waiting")
     marks = {"now": _count_mark(needs), "settings": "<i class=dot aria-label='new version'></i>" if behind else ""}
@@ -138,7 +137,6 @@ def page(title: str, body: str, signed_in: bool, paused: bool, flash: str = "", 
     new = "<a class=new-project href=/new aria-label='New project'><b>+</b><span> New project</span></a>" if signed_in else ""
     banner = "<div class='banner paused'>Work is paused. Nothing new starts until it's resumed (Settings).</div>" if paused else ""
     flash_html = f"<div class=flash role=status>{escape(flash)}</div>" if flash else ""
-    latest = "<button type=button class=to-latest hidden aria-label='To the latest message'>↓</button>" if bottom else ""
     listens = f" data-version='{escape(version)}'" if version else ""
     return f"""<!doctype html><html lang=en{listens}><meta charset=utf-8>
 <meta name=viewport content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -149,7 +147,7 @@ def page(title: str, body: str, signed_in: bool, paused: bool, flash: str = "", 
 <link rel=manifest href=/manifest.webmanifest>{pwa.touch_icon()}
 <meta name=apple-mobile-web-app-capable content=yes><meta name=apple-mobile-web-app-title content=Golem>
 <div class=bar><header class=top>{left}<h1>{brand.LOCKUP if title == "golem" else escape(title)}</h1>{new}</header>{subnav}</div>
-{banner}{flash_html}<main id=lanes>{body}</main><div class=dock>{latest}{bottom}{tabs}</div>
+{banner}{flash_html}<main id=lanes>{body}</main><div class=dock>{tabs}</div>
 {sidebar(nav, here, signed_in, marks)}
 <dialog id=sheet aria-label='Step'><button class='quiet close' aria-label=Close>✕</button><div class=sheet-body></div></dialog>
 <script>{SCRIPT}</script>{f"<script>{pwa.CLIENT}</script>" if signed_in else ""}</html>"""
@@ -206,10 +204,8 @@ def _count_mark(n: int) -> str:
     return f"<b class=count aria-label='{n} need{'s' if n == 1 else ''} you'>{n}</b>" if n else ""
 
 
-# The tab bar's icons: a house, two speech bubbles, a gear; and the sidebar's bars, for insights.
+# The main nav's icons, in the tab bar and the sidebar: a pulse, two speech bubbles, a gear.
 ICONS_SVG = {
-    "insights": "<svg viewBox='0 0 24 24' aria-hidden=true><path d='M4 20V11h3.5v9zm6.25 0V4h3.5v16zM16.5 20v-6H20v6z'/></svg>",
-    "home": "<svg viewBox='0 0 24 24' aria-hidden=true><path d='M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'/></svg>",
     # Now: a pulse, what's happening.
     "now": "<svg viewBox='0 0 24 24' aria-hidden=true><path d='M2 13h4.2l2.3-6 4 12 3-9 1.6 3H22v2h-5.9l-.6-1.2-3.1 9.3-4-12.1L7.6 15H2z'/></svg>",
     "projects": "<svg viewBox='0 0 24 24' aria-hidden=true><path d='M4 4h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-4 3v-3H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z'/>"
@@ -324,10 +320,9 @@ def working(lane: LaneData, signed_in: bool, now: datetime) -> str:
     return f"<div class=working{LIVE if lane.live else ''}>{body}</div>" if body else ""
 
 
-def ask_card(lane: LaneData, signed_in: bool, back: str, reply: bool) -> str:
+def ask_card(lane: LaneData, signed_in: bool, back: str) -> str:
     """What golem is waiting on the Architect for, with what answers it: try the site and say how it
-    is, pick an option, or answer a question. `reply` adds a box to answer in (the project's
-    own page has its composer for that)."""
+    is, pick an option, or answer a question, with a box to answer in."""
     job, step = lane.job, plan.current(lane.steps)
     if job is None or job.state != "waiting" or step is None:
         return ""
@@ -364,7 +359,7 @@ def ask_card(lane: LaneData, signed_in: bool, back: str, reply: bool) -> str:
             body += f"<p class=muted>{escape(_short(step.error, 300))}</p>"
         hint, placeholder = "", "Your answer or a hint…"
     if signed_in:
-        body += (f"<p class=hint>{escape(hint)}</p>" if hint else "") + (reply_form(job, placeholder, back) if reply else "")
+        body += (f"<p class=hint>{escape(hint)}</p>" if hint else "") + reply_form(job, placeholder, back)
     return f"<section class='ask c{lane.color}'>{body}</section>"
 
 
@@ -832,10 +827,6 @@ def _links(links: dict[str, str]) -> str:
     return "<div class=links>" + "".join(f"<a href='{escape(v)}'>{escape(k)} ↗</a>" for k, v in safe) + "</div>"
 
 
-def _out_links(lane: LaneData) -> str:
-    return f"<a href='{escape(lane.site)}'>Site ↗</a><a href='{escape(lane.repo)}'>Code ↗</a>"
-
-
 def _pause(p: Project, back: str) -> str:
     if p.paused:
         return action_form("resume", "Resume project", slug=p.slug, back=back)
@@ -872,29 +863,6 @@ def _doing(lane: LaneData, s: Step, now: datetime) -> str:
             "promote": "staged, waiting for you to promote it"}.get(s.kind, plan.label(s))  # fmt: skip
 
 
-def _waiting_words(lane: LaneData) -> str:
-    step = plan.current(lane.steps)
-    if step and step.kind == "checkin":
-        return "is waiting for you to try it"
-    if step and step.kind == "choose":
-        return "is waiting for you to pick an option"
-    if step and step.kind == "pick":
-        return "is waiting for you to pick one of its trial's arms"
-    if step and step.kind == "promote":
-        return "is staged, waiting for you to promote it or drop it"
-    return "has a question for you" if lane.job.resume_session else "needs a hint from you"
-
-
-def _spent(lane: LaneData) -> str:
-    runs = [t for t in lane.tallies.values() if t.runs]
-    if not runs:
-        return ""
-    cost = sum(t.cost for t in runs)
-    tokens = sum(t.tokens for t in runs)
-    took = sum(_took(lane, s) for s in lane.steps if s.state in ("done", "failed") and s.kind not in plan.ASKS)
-    return f"So far: {span(timedelta(seconds=took))} of work, {_money(cost)} of usage, {_count(tokens)} tokens."
-
-
 def _took(lane: LaneData, s: Step) -> float:
     """Seconds a step took: an agent step's runs, or golem's step start to end."""
     tally = lane.tallies.get(s.id)
@@ -903,12 +871,6 @@ def _took(lane: LaneData, s: Step) -> float:
     if s.started_at and s.ended_at:
         return (_dt(s.ended_at) - _dt(s.started_at)).total_seconds()
     return 0.0
-
-
-def _took_row(first: Step, last: Step) -> str:
-    if not (first.started_at and last.ended_at):
-        return ""
-    return f"<time class=took>{last.ended_at[11:16]} · {span(_dt(last.ended_at) - _dt(first.started_at))}</time>"
 
 
 def _seconds(run: dict) -> float:
@@ -949,10 +911,6 @@ def _count(n: int) -> str:
 
 def _n(count: int, word: str) -> str:
     return f"{count} {word}{'' if count == 1 else 's'}"
-
-
-def _and(names: list[str]) -> str:
-    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
 def _mark(line: Line) -> str:
@@ -1068,9 +1026,6 @@ main { flex:1; width:100%; max-width:46rem; margin:0 auto; padding:1rem max(.75r
   width:max-content; max-width:calc(100% - 2rem); padding:.6rem 1.1rem; border-radius:var(--radius);
   box-shadow:0 3px 0 rgb(0 0 0 / .3); transition:opacity .4s; background:var(--ember); color:#f2ede8; }
 .dock { position:sticky; bottom:0; z-index:4; }
-.to-latest { position:absolute; right:max(.9rem, env(safe-area-inset-right), calc((100% - 46rem) / 2)); bottom:calc(100% + .3rem); width:40px; height:40px; padding:0;
-  border-radius:var(--radius); background:var(--card); color:var(--ink); font-size:1.15rem; box-shadow:0 0 0 1px var(--line), 0 3px 0 var(--edge); }
-.to-latest[hidden] { display:none; }
 .tabs { display:flex; justify-content:center; background:var(--card); border-top:1px solid var(--line);
   padding:.3rem max(.5rem, env(safe-area-inset-left)) max(.35rem, env(safe-area-inset-bottom)); }
 .tabs a { position:relative; flex:1; max-width:9rem; display:flex; flex-direction:column; align-items:center; gap:.1rem; color:var(--muted);
@@ -1105,24 +1060,6 @@ main { flex:1; width:100%; max-width:46rem; margin:0 auto; padding:1rem max(.75r
 .badge.trouble { background:var(--s-bad); color:var(--s-bad-on); } .badge.finished { background:var(--s-fin); color:var(--s-fin-on); }
 .badge.aside { background:var(--stone); color:var(--muted); }  /* dropped, or not picked: over, neither shipped nor in trouble */
 .plan { margin-top:.6rem; } .plan > summary { cursor:pointer; color:var(--muted); font-size:.85rem; font-weight:600; }
-.pieces { list-style:none; padding:0; margin:.4rem 0 0; position:relative; }
-.piece { display:flex; flex-wrap:wrap; align-items:center; gap:.15rem .5rem; padding:.32rem 0; position:relative; }
-.piece > a { display:flex; align-items:center; gap:.6rem; color:var(--ink); flex:1 1 auto; min-width:0; }
-.piece .mark { position:relative; z-index:1; flex:0 0 1.35rem; height:1.35rem; border-radius:1px; display:grid; place-items:center; font-size:.72rem;
-  font-weight:700; color:var(--mark-ink); border:2px solid var(--grey); background:var(--card); }
-.piece:not(:last-child)::before { content:""; position:absolute; left:calc(.675rem - 2px); top:1.2rem; bottom:-.45rem; width:4px; background:var(--line); }
-.piece.done .mark { background:var(--pc, var(--good)); border-color:var(--pc, var(--good)); }
-.piece.done:not(:last-child)::before { background:var(--pc, var(--good)); }
-.piece.now .mark { border-color:var(--pc, var(--accent)); }
-.piece.now .mark::after { content:""; width:.55rem; height:.55rem; border-radius:1px; background:var(--pc, var(--accent)); }
-.piece.now .name { font-weight:700; }
-.piece.waiting .mark { background:var(--warning); border-color:var(--warning); }
-.piece.waiting .name { font-weight:700; }
-.piece.failed .mark { background:var(--critical); border-color:var(--critical); }
-.piece.skipped .mark { border-style:dashed; color:var(--muted); } .piece.skipped .name { text-decoration:line-through; color:var(--muted); }
-.piece.todo .name { color:var(--muted); }
-.piece .meta { margin-left:auto; color:var(--muted); font-size:.82rem; font-variant-numeric:tabular-nums; white-space:nowrap; }
-.piece .why { flex-basis:100%; margin:0 0 0 1.95rem; color:var(--muted); font-size:.8rem; }
 .live { font-size:.7rem; font-weight:700; color:var(--fin-fg); background:var(--fin-bg); border-radius:1px; padding:0 .4rem; }
 .opt { font-size:.7rem; color:var(--muted); border:1px solid var(--line); border-radius:1px; padding:0 .35rem; }
 .dots { display:inline-flex; gap:2px; align-items:center; flex:none; }
@@ -1166,18 +1103,6 @@ main { flex:1; width:100%; max-width:46rem; margin:0 auto; padding:1rem max(.75r
 .compact li > a:first-child { color:var(--ink); font:700 1.02rem/1.3 var(--display); display:flex; align-items:baseline; }
 .compact .muted { margin:0; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .compact .when { margin-left:auto; color:var(--muted); font-size:.82rem; white-space:nowrap; }
-.threads { list-style:none; padding:0; margin:0; background:var(--card); border-radius:var(--radius); box-shadow:0 2px 0 var(--edge); }
-.threads li { display:flex; align-items:center; border-top:1px solid var(--line); } .threads li:first-child { border-top:0; }
-.threads .gear { padding:.7rem 1rem .7rem .4rem; color:var(--muted); } .threads .gear svg { width:20px; height:20px; fill:currentColor; display:block; }
-.threads .gear:hover { color:var(--ink); }
-.threads a.thread { flex:1; min-width:0; display:grid; grid-template-columns:auto 1fr auto; gap:.1rem .7rem; padding:.7rem 1rem; color:var(--ink); }
-.threads .avatar { grid-row:1 / 3; width:2.4rem; height:2.4rem; border-radius:var(--radius); background:var(--pc, var(--nav)); color:var(--mark-ink);
-  display:grid; place-items:center; font:700 1.2rem var(--display); align-self:center; box-shadow:inset 0 -3px 0 var(--lip-strong); }
-.threads li.c0 .avatar { background:var(--ember); color:var(--ember-ink); } .threads .avatar .mark { width:1.55rem; height:1.55rem; }
-.threads b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:700 1.02rem/1.35 var(--display); }
-.threads .when { color:var(--muted); font-size:.78rem; justify-self:end; }
-.threads .last { grid-column:2 / 4; color:var(--muted); font-size:.88rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.threads .last .badge { margin-right:.35rem; }
 .next h3, .done summary { font-size:.75rem; text-transform:uppercase; letter-spacing:.09em; color:var(--muted); margin:.75rem 0 .3rem; }
 .done summary { cursor:pointer; }
 .steps { list-style:none; padding:0; margin:0; }
@@ -1227,7 +1152,6 @@ main:has(> .project-grid) { max-width:min(100%, 78rem); }
 .project-card .shot { display:block; margin:-.85rem -1rem .6rem; aspect-ratio:16/9; overflow:hidden; border-radius:var(--radius) var(--radius) 0 0; background:var(--bg); }
 .project-card .shot img { width:100%; height:100%; object-fit:cover; object-position:top; display:block; }
 .proposals-now summary { cursor:pointer; list-style:none; } .proposals-now summary::-webkit-details-marker { display:none; }
-.proposals-now summary .count-pill { margin-left:auto; }
 .project-grid { display:grid; gap:.9rem; grid-template-columns:repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); align-items:start; }
 .arms { display:grid; gap:.9rem; grid-template-columns:repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); align-items:start; margin:.9rem 0; }
 .arm.picked { box-shadow:0 0 0 2px var(--accent); } .arm .better { color:var(--ink); }
@@ -1251,7 +1175,6 @@ main:has(> .panes) { max-width:min(100%, 96rem); }
 }
 .project-head { margin:0 0 .8rem; } .project-head p { margin:0 0 .3rem; color:var(--muted); font-size:.92rem; }
 .project-head .out { display:flex; gap:.8rem; font-size:.88rem; }
-@media (max-width:55.99rem) { .job-pane .steps-card > h2 { display:none; } }
 .ask-form { display:flex; flex-direction:column; gap:.45rem; }
 .ask-label { font:700 1.02rem var(--display); }
 .ask-form textarea { font:inherit; font-size:16px; line-height:1.35; padding:.55rem .8rem; border-radius:var(--radius); border:1px solid var(--line);
@@ -1314,11 +1237,6 @@ main:has(> .panes) { max-width:min(100%, 96rem); }
 /* Stage blocks (stages.py): what one is told, and Settings → Blocks */
 pre.told { white-space:pre-wrap; word-break:break-word; font:.84rem/1.5 var(--mono); background:var(--bg);
   padding:.75rem .85rem; border-radius:var(--radius); margin:.5rem 0; max-height:70vh; overflow:auto; }
-.block-part h3 { display:flex; flex-wrap:wrap; align-items:baseline; gap:.2rem .5rem; font-size:.95rem; margin:0 0 .5rem; }
-.block-part h3 .muted { font-weight:400; font-size:.85rem; }
-.block-part textarea { width:100%; box-sizing:border-box; font:.85rem/1.5 var(--mono); padding:.6rem .7rem;
-  border-radius:var(--radius); border:1px solid var(--line); background:var(--bg); color:var(--ink); resize:vertical; }
-.block-part form.stack { display:flex; flex-direction:column; gap:.5rem; }
 /* The header's way to a new project; on a wide screen the sidebar has it */
 .top .new-project { grid-column:3; justify-self:end; display:inline-flex; align-items:center; gap:.2rem; padding:.3rem .7rem; border-radius:var(--radius);
   background:var(--rust, var(--accent)); color:#fff; font-weight:700; font-size:.88rem; white-space:nowrap; text-decoration:none; }
@@ -1349,7 +1267,7 @@ button.quiet, summary.quiet { background:transparent; border:0; box-shadow:none;
 button { white-space:nowrap; }
 input:not([type=checkbox]):focus-visible, textarea:focus-visible { outline:0; border-color:var(--accent); }
 .reply { display:flex; gap:.4rem; margin:.5rem 0 0; width:100%; align-items:flex-end; }
-.reply textarea, .composer textarea { flex:1; font:inherit; font-size:16px; line-height:1.35; padding:.55rem .8rem; border-radius:var(--radius);
+.reply textarea { flex:1; font:inherit; font-size:16px; line-height:1.35; padding:.55rem .8rem; border-radius:var(--radius);
   border:2px solid var(--line); background:var(--card); color:var(--ink); resize:none; max-height:40vh; min-height:42px; }
 textarea[rows="1"]::placeholder { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .signin-card form { margin-top:.6rem; } .signin-card input[type=password] { font:inherit; font-size:16px; padding:.45rem .7rem; border-radius:var(--radius);
@@ -1395,12 +1313,7 @@ textarea[rows="1"]::placeholder { white-space:nowrap; overflow:hidden; text-over
 .jobs ol { padding-left:1.1rem; margin:.5rem 0 0; } .jobs li { margin:.2rem 0; font-size:.9em; }
 .links-list { list-style:none; padding:0; margin:0; } .links-list li { padding:.45rem 0; border-top:1px solid var(--line); }
 .links-list li:first-child { border-top:0; } .links-list .sub { display:block; }
-.dock .composer { padding:.9rem max(.75rem, env(safe-area-inset-left)) max(.6rem, env(safe-area-inset-bottom));
-  background:linear-gradient(transparent, var(--bg) 30%); }
-.dock .tabs { margin-top:0; } .dock .composer + .tabs { padding-top:.3rem; } .dock:has(.tabs) .composer { padding-bottom:.5rem; }
-.composer { max-width:46rem; margin:0 auto; display:flex; gap:.4rem; align-items:flex-end; }
-.composer textarea { box-shadow:0 2px 0 var(--edge); }
-.composer .send { display:flex; gap:.3rem; flex-wrap:wrap; justify-content:flex-end; }
+.dock .tabs { margin-top:0; }
 button.primary { background:var(--accent) var(--rust); color:var(--accent-ink); min-height:42px; box-shadow:inset 0 -3px 0 var(--lip-strong); }
 button.quiet-button { min-height:42px; }
 button:disabled { opacity:.6; cursor:progress; }
@@ -1587,8 +1500,6 @@ SCRIPT = """
       last = day;
     });
   }
-  const atBottom = () => window.innerHeight + window.scrollY >= document.body.scrollHeight - 120;
-  const toBottom = () => window.scrollTo(0, document.body.scrollHeight);
   document.querySelectorAll('form[data-send]').forEach(form => {
     const box = form.querySelector('textarea');
     const fit = () => { box.style.height = 'auto'; box.style.height = box.scrollHeight + 2 + 'px'; };
@@ -1599,15 +1510,9 @@ SCRIPT = """
       setTimeout(() => { form.querySelectorAll('button').forEach(b => b.disabled = true); button.textContent = 'Sending…'; });
     });
   });
-  const latest = document.querySelector('.to-latest');  // shown in a conversation scrolled up from its latest message
-  const placeLatest = () => { if (latest) latest.hidden = !main.querySelector('.messages') || atBottom(); };
-  latest?.addEventListener('click', () => window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'}));
-  window.addEventListener('scroll', placeLatest, {passive: true});
   const oldRefresh = refresh;
-  refresh = async () => { const stay = atBottom(); await oldRefresh(); dates(main); if (stay && latest) toBottom(); placeLatest(); };
+  refresh = async () => { await oldRefresh(); dates(main); };
   clocks(document.body); dates(main);
-  if (location.hash === '#end') { if (latest) toBottom(); history.replaceState(null, '', location.pathname + location.search); }
-  placeLatest();
   main.querySelectorAll('.log').forEach(l => l.scrollTop = l.scrollHeight);
   // The server says the moment anything changed (/events, events.py) and the page refreshes then. Its
   // timer is for what changes with nothing written: every 10 seconds while it shows something live

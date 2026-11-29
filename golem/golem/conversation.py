@@ -1,12 +1,10 @@
-"""Conversations, and a project's settings, phone first.
+"""A job's activity, golem's proposals, and a project's settings page, phone first.
 
-A conversation is messages oldest first, the Architect's on the right (thread): golem's own (the
-inbox, where new ideas are written, with its golem-wide news), a project's history (what was
-said before jobs had their own activity), and each job's activity on its pane
-(projectpage.py). golem's proposals for a project are here too, each to thumbs up or down
-(proposals.py). A project's settings page has what the !commands do: its default mode,
-pausing, renaming, moving and deleting; how often golem proposes things, and which kinds; the
-jobs' places in the queue and stopping them; and its jobs.
+A job's activity is its messages oldest first, the Architect's on the right (thread), on its
+pane (projectpage.py). golem's proposals for a project are here too, each to thumbs up or down
+(proposals.py). A project's settings page has its default mode, pausing, changes at once,
+staging, golem's widget and its tag; how often golem proposes things, and which kinds; the
+jobs' places in the queue and stopping them; its jobs; renaming, moving and deleting.
 """
 
 from __future__ import annotations

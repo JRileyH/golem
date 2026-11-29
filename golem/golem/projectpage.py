@@ -187,7 +187,7 @@ def head_part(lane: LaneData, flows: dict[str, str], signed_in: bool, now: datet
         + (costs(cost, active) if cost else "")
         + (f"<p class=answer>{escape(answer)}</p>" if answer else "")
         + (working(lane, signed_in, now) if active else "")
-        + ask_card(lane, signed_in, back=back, reply=True)
+        + ask_card(lane, signed_in, back=back)
         + note
         + controls
         + "</header>"

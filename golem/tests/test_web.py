@@ -863,8 +863,7 @@ def test_a_new_project_is_named_on_its_form(golem, app, monkeypatch):
     assert r.headers["location"] == f"/p/trees/jobs/{job.id}?msg=" + quote("Started Tree Cards: Tree Flashcard Game.")  # on to its page
     project = golem.store.project("trees")
     assert (project.name, project.tag, job.mode, job.state) == ("Tree Cards", "Game", "opencode-free", "queued")
-    assert app.get("/inbox", follow_redirects=False).headers["location"] == "/"  # golem's own conversation is no more
-    assert "Ask%20on%20a%20project" in app.post("/say", data={"channel": "inbox", "text": "hi"}, follow_redirects=False).headers["location"]
+    assert app.get("/inbox").status_code == 404 and app.post("/say", data={"text": "hi"}).status_code in (404, 405)  # chat is long gone
 
 
 def test_the_new_project_page_adopts_a_repo(golem, app):
@@ -1182,7 +1181,7 @@ def test_drawing_a_page_writes_nothing_or_open_pages_would_refresh_each_other_fo
     golem.store.update_step(plan.current(steps).id, state="running", started_at="2026-10-23T10:00:00+00:00")
     golem.store.update_job(page.job.id, state="running")
     sign_in(page)
-    paths = ["/", "/p", "/p/trees", "/p/trees/jobs", "/p/trees/settings", "/settings", "/insights", "/reports", "/inbox",
+    paths = ["/", "/p", "/p/trees", "/p/trees/jobs", "/p/trees/settings", "/settings", "/insights", "/reports",
              "/new", "/trials", f"/jobs/{page.job.id}", sheet_of(page.job, plan.current(steps))]  # fmt: skip
 
     def draw_all():

@@ -10,8 +10,7 @@ Signed in with GOLEM_WEB_PASSWORD, it's how the Architect works with golem: aski
 project's page (always a job of its own: bot.ask), replying to what a job asks and adding
 notes, and the web app's own controls (control.py): skipping optional steps, reordering the
 queue, pausing, stopping, a step's own model and effort, and modes (a request's, a project's
-default, golem's). golem's own
-conversation still takes new ideas (`/say`, bot.py), until the New project form.
+default, golem's). New projects start on the New project form (newproject.py).
 
 The sign-in cookie is an expiry signed with a key made from a random secret in the
 database and the password, so changing the password signs everyone out. It lasts 90
@@ -51,7 +50,7 @@ from .live import LiveRuns
 from .pages import LaneData, NavProject, SheetData
 from .push import Push
 from .scheduler import Scheduler
-from .store import ACTIVE, INTERNAL, LOOKS, TRIAGE, Job, Project, Said, Step, Store
+from .store import ACTIVE, INTERNAL, LOOKS, TRIAGE, Job, Project, Step, Store
 from .talk import STATUS
 
 if TYPE_CHECKING:
@@ -264,7 +263,7 @@ def create_app(
             out.append(NavProject(p.slug, p.name, palette.get(p.slug, 1), state))
         return out
 
-    def respond(request: Request, title: str, body: str, signed: bool, bottom: str = "", here: str = "",
+    def respond(request: Request, title: str, body: str, signed: bool, here: str = "",
                 up: tuple[str, str] | None = None, subnav: str = "", parts: dict[str, str] | None = None) -> Response:  # fmt: skip
         """A page; or, for its script's refresh, the parts it asks for (a page in regions: pages.region)
         or the whole of its main part."""
@@ -275,12 +274,12 @@ def create_app(
             return HTMLResponse(body, headers={"Cache-Control": "no-store"})
         flash = request.query_params.get("msg", "")[:300]
         behind = signed and scheduler.upgrades.behind() > 0
-        html = pages.page(title, body, signed, scheduler.paused, flash, bottom=bottom, here=here, up=up, subnav=subnav,
+        html = pages.page(title, body, signed, scheduler.paused, flash, here=here, up=up, subnav=subnav,
                           nav=nav(), behind=behind, version=events.version())  # fmt: skip
         return HTMLResponse(html, headers={"Cache-Control": "no-store"})
 
     def tabs(project: Project, here: str, signed: bool) -> str:
-        """A project's tabs: its jobs, settings, and what was said before jobs had their own activity."""
+        """A project's tabs: its jobs, all of them, and its settings."""
         return pages.project_tabs(project, colors().get(project.slug, 1), here, signed)
 
     async def healthz(request: Request) -> JSONResponse:
@@ -713,15 +712,6 @@ def create_app(
             return new_page(request, adopting=newproject.Filled(form, {"": said}), status=400)
         return _back({"back": projectpage.href(job)}, said)
 
-    async def inbox_page(request: Request) -> Response:
-        """Where golem's own conversation was: what it says now is on Now."""
-        return RedirectResponse("/", 302)
-
-    async def say(request: Request) -> Response:
-        """Where writing to golem went: requests are a project page's Ask box, new projects the New project form."""
-        form = await _form(request)
-        return _back({"back": _safe(form.get("back", "")) or "/"}, "Ask on a project's page, or start a project with New project.")
-
     # --- the installable app and its notifications (pwa.py, push.py) ---------
 
     async def manifest(request: Request) -> Response:
@@ -771,7 +761,7 @@ def create_app(
             case "unsubscribe":
                 store.forget_subscription(str(body.get("endpoint", "")))
             case "test":
-                sent = await push.to_all({"title": "golem", "body": "Notifications work.", "url": "/inbox", "tag": "test"})
+                sent = await push.to_all({"title": "golem", "body": "Notifications work.", "url": "/", "tag": "test"})
                 return JSONResponse({"sent": sent})
             case _:
                 return JSONResponse({"error": "No such thing."}, 404)
@@ -1004,8 +994,6 @@ def create_app(
             Route("/new", new_create, methods=["POST"]),
             Route("/new/adopt", new_adopt, methods=["POST"]),
             Route("/settings", settings_page),
-            Route("/inbox", inbox_page),
-            Route("/say", say, methods=["POST"]),
             Route("/jobs/{job_id:int}", job_page),
             Route("/jobs/{job_id:int}/planned/{position:int}", planned_page),
             Route("/jobs/{job_id:int}/options/{name}", option_image),

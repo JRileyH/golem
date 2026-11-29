@@ -2,8 +2,8 @@
 
 The messages that want the Architect's attention (a question, a check-in, options to pick from, a job
 done, a usage limit) are pushed; news they can read later isn't. This is standard Web Push with VAPID: golem makes its key pair on first
-start and keeps it in the database, and each device that turns notifications on (the
-inbox page) registers its subscription. A device the push service says is gone is
+start and keeps it in the database, and each device that turns notifications on (Settings →
+Notifications) registers its subscription. A device the push service says is gone is
 forgotten.
 """
 
