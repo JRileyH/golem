@@ -187,6 +187,7 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 - **Proposal:** fixes waiting · reports (with filters) · What you decided · Triage (its settings, last).
 - **Why:** what needs the Architect first, then what happened. The feature's settings go last, on its own page.
 - **Call:** Yes.
+- **Built:** 2026-11-29.
 
 ## I. Components
 
@@ -204,6 +205,7 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 - **Now:** two components (Build it / Not this / Dismiss vs Take it / Not this).
 - **Proposal:** one component; golem's own fixes use different button words and require "Why?" to turn one down.
 - **Call:** Yes.
+- **Built:** 2026-11-29.
 
 ### U29. One Badge
 - **Now:** `pages.badge` and `jobhistory.badge` differ.

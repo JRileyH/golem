@@ -37,24 +37,33 @@ def open_card(project: Project, waiting: list[Proposal], back: str) -> str:
     return f"<section class='card proposals'><h2>golem proposes</h2><p class=empty>Nothing waiting on you. {when}</p></section>"
 
 
-def proposals_card(waiting: list[Proposal], back: str) -> str:
-    """golem's proposals awaiting the Architect, oldest first, each with a thumbs up (build it) or down and room for why."""
+def proposals_card(waiting: list[Proposal], back: str, golems: bool = False) -> str:
+    """golem's proposals awaiting the Architect, oldest first, each with a thumbs up or down and room
+    for why: the one Proposal card (docs/ux decision U28). A project's: 👍 builds it, and Dismiss takes
+    one off the list saying nothing. golem's own fixes to itself (`golems`, triage.py): 👍 takes it
+    (its prompt opens, for the Architect to make), and turning one down needs a why."""
     if not waiting:
         return ""
+    if golems:
+        title, about = "golem proposes fixes to itself", (
+            "From its triage of the reports about golem. Taking one gives you a prompt to paste into a Claude Code session "
+            "in golem's repo; golem never changes itself. Saying why you turn one down steers what triage proposes next.")
+        why, buttons = "Why? (needed to turn it down)", "<button name=value value=accept class=primary>👍 Take it</button><button name=value value=reject>👎 Not this</button>"
+    else:
+        title, about = "golem proposes", (
+            "A thumbs up builds it. Saying why, either way, steers what golem proposes next. Dismiss takes one off your list "
+            "and tells golem nothing.")
+        why, buttons = "Why? (optional)", (
+            "<button name=value value=accept class=primary>👍 Build it</button><button name=value value=reject>👎 Not this</button>"
+            "<button name=value value=dismiss class='quiet dismiss' title='Off your list with no feedback: golem may suggest it again'>Dismiss</button>")
     items = "".join(
         f"<li class=proposal><h4>{escape(p.title)}</h4>{_proposal(p)}"
         f"<form method=post action=/act>{_hidden(action='proposal', proposal=p.id, back=back)}"
-        f"<input name=reason placeholder='Why? (optional)' aria-label='Why, for {escape(p.title)}' maxlength=1000>"
-        "<div class=row-form><button name=value value=accept class=primary>👍 Build it</button>"
-        "<button name=value value=reject>👎 Not this</button>"
-        "<button name=value value=dismiss class='quiet dismiss' title='Off your list with no feedback: golem may suggest it again'>Dismiss</button></div></form></li>"
-        for p in reversed(waiting)
+        f"<input name=reason placeholder='{why}' aria-label='Why, for {escape(p.title)}' maxlength=1000>"
+        f"<div class=row-form>{buttons}</div></form></li>"
+        for p in sorted(waiting, key=lambda p: p.id)
     )
-    return (
-        "<section class='card proposals'><h2>golem proposes</h2><p class=sub>A thumbs up builds it. "
-        "Saying why, either way, steers what golem proposes next. Dismiss takes one off your list and tells golem nothing."
-        f"</p><ol>{items}</ol></section>"
-    )
+    return f"<section class='card proposals'><h2>{title}</h2><p class=sub>{about}</p><ol>{items}</ol></section>"
 
 
 def _proposal(p: Proposal) -> str:
@@ -63,7 +72,7 @@ def _proposal(p: Proposal) -> str:
     has only its body."""
     c = proposals.card(p)
     if not c:
-        return f"<p class=muted>{escape(p.lens)}</p><p>{_linked(p.body)}</p>"
+        return f"<p class=muted>{escape(p.lens)}</p><p class=fix-body>{_linked(p.body)}</p>"
     chips = "".join(f"<span class=chip>{escape(x)}</span>" for x in (p.lens, c.get("size")) if x)
     changes = "".join(f"<li>{_linked(x)}</li>" for x in c.get("changes") or [])
     facts = "".join(f"<p class=fact><b>{k}</b> {_linked(c[f])}</p>" for k, f in (("Seen", "saw"), ("Trade-off", "tradeoff")) if c.get(f))

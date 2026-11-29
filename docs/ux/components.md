@@ -180,7 +180,7 @@ Posts to `/p/<slug>/ask`. Signed in only. Code: `projectpage.ask_form`.
 
 On the Jobs pane (folded: "golem proposes N") and on Now (folded per project). golem's
 proposals for itself use a variant on Reports and Now: 👍 Take it / 👎 Not this, with "Why?"
-needed to turn one down. Code: `conversation.proposals_card`, `reportspage.proposals_card`.
+needed to turn one down. Code: `proposalspage.proposals_card` (`golems=True` for golem's own).
 
 ## Badge
 
@@ -293,6 +293,8 @@ pick** and **Let it pick** are answers too. None of them is a skip, and the card
 step waiting on the Architect, so there's nothing to check. The other variants stay as they are.
 
 ### Proposal card (U28)
+
+**Built** (2026-11-29): `proposalspage.proposals_card(…, golems=True)` for golem's own.
 
 One component, `proposals_card`, for a project's proposals and for golem's fixes to itself. The
 variants differ only in their words and whether Why? is needed:

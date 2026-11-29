@@ -10,39 +10,6 @@ Architect decided on them.
 ## Today
 
 ```
-┌─ Top bar:                        Reports ──────────────────┐
-│ ┌ golem proposes fixes to itself ────────────────────────┐ │ 1  only when some wait
-│ │ title · lens · body                                    │ │
-│ │ [Why? (needed to turn it down)]  [👍 Take it][👎 Not this]
-│ └────────────────────────────────────────────────────────┘ │
-│ ┌ Triage ────────────────────────────────────────────────┐ │ 2
-│ │ what triage does…                                      │ │
-│ │ [Triage: off]  Mode [golem's default ▾]                │ │
-│ │ [Clear all reports and triage]                         │ │
-│ │ Lately: job #N  state · age · cost                     │ │
-│ └────────────────────────────────────────────────────────┘ │
-│ ┌ What you decided ──────────────────────────────────────┐ │ 3  only when any
-│ │ 👍 Fix the port… “reason”                              │ │
-│ └────────────────────────────────────────────────────────┘ │
-│ Reports                                                    │ 4
-│ [New] Triaged  Taken  Dismissed  All                       │ 5
-│ [All] Workers'  Golem's  Yours                             │ 6
-│ ┌ Report card ───────────────────────────────────────────┐ │ 7
-│ │ [blocked] kind · a worker · 2h · 3 times since…        │ │
-│ │ summary                                                │ │
-│ │ slug · label · job #N · model · golem sha              │ │
-│ │ ▸ Detail     Triage: …                                 │ │
-│ └────────────────────────────────────────────────────────┘ │
-└────────────────────────────────────────────────────────────┘
-```
-
-## Target
-
-Reports is a Main nav section of its own, with a Count while golem's fixes to itself wait
-(U1). No Back link. The order puts what needs the Architect first and the feature's settings
-last (U25).
-
-```
 ┌─ Top bar:                         Reports ───────────────┐
 │ ┌ golem proposes fixes to itself ──────────────────────┐ │ 1  only when some wait
 │ │ Proposal card (the one component, U28):              │ │
@@ -59,32 +26,22 @@ last (U25).
 │ │ 👍 Fix the port… → Fix page   “reason”               │ │
 │ └──────────────────────────────────────────────────────┘ │
 │ ┌ Triage ──────────────────────────────────────────────┐ │ 4
-│ │ Triage                              [off]            │ │
+│ │ Triage                              [Off]            │ │
 │ │ Mode                                [golem's default ▾]│
-│ │ ▸ How it works · Lately: job #N …                    │ │
-│ │ [Clear all reports and triage]                       │ │
+│ │ Clear               [Clear all reports and triage]   │ │
+│ │ Lately: job #N …  ▸ How it works                     │ │
 │ └──────────────────────────────────────────────────────┘ │
 ├──────────────────────────────────────────────────────────┤
 │ ∿Now② ▣Projects ⚑Reports① ◔Insights ⚙Settings            │
 └──────────────────────────────────────────────────────────┘
 ```
 
-What changes:
-- Built (2026-11-29): in the Main nav, with a Count (U1, U3); no longer linked from golem Settings (U4).
-- Order: fixes waiting · reports · What you decided · Triage (U25).
-- golem's fixes use the one Proposal card, with their own button words and Why? needed to turn one down (U28).
-- Triage's settings become setting rows (U42).
-- The Fix page is unchanged: ‹ Reports, section Reports.
-
 ## Elements
 
-1. **golem proposes fixes to itself**: per fix, its title, lens and body; **Why?** (needed to turn one down); **👍 Take it** / **👎 Not this** (`proposal`). Taking one opens the Fix page.
-2. **Triage**: **Triage: on/off**, **Mode**, **Clear all reports and triage** (danger, long confirm); "Lately:" lists recent triage jobs (job #N → its Step page) with state, age and cost.
-3. **What you decided**: 👍/👎, the title (taken ones → Fix page), and your reason.
-4. **Reports** heading and hint.
-5. **State filter**: New (default) / Triaged / Taken / Dismissed / All.
-6. **Source filter**: All / Workers' / Golem's / Yours.
-7. **Report cards** (up to 200): impact (blocked/costly/minor), kind, who and when, how often since; summary; slug · label · job # · model · golem sha; a fold "Detail" and a triage note.
+1. **golem proposes fixes to itself** (only while some wait): the one Proposal card (`proposalspage.proposals_card`, golem's words): title, lens, body; **Why?** (needed to turn one down); **👍 Take it** / **👎 Not this** (`proposal`). Taking one opens the Fix page.
+2. **Reports**: the heading and hint; the **state filter** (New, default / Triaged / Taken / Dismissed / All) and **source filter** (All / Workers' / Golem's / Yours); **Report cards** (up to 200): impact (blocked/costly/minor), kind, who and when, how often since; summary; slug · label · job # · model · golem sha; a fold "Detail" and a triage note.
+3. **What you decided** (when any): 👍/👎, the title (taken ones → Fix page), and the reason.
+4. **Triage**, setting rows: **Triage** On/Off, **Mode**, **Clear** (Clear all reports and triage: danger, long confirm); then "Lately:" (recent triage jobs, job #N → its Step page, with state, age and cost); "How it works" folded.
 
 ## Fix page
 
@@ -103,4 +60,4 @@ session in golem's repo…"; **Copy the prompt**; and the prompt in a read-only 
 ## Notes
 
 - The Main nav's Count shows how many of golem's fixes to itself wait on the Architect.
-- golem's own proposals use a different card from project proposals (Take it / Not this, with Why? required to turn one down).
+- golem's fixes use the same Proposal card as a project's proposals, with their own words: Take it / Not this, and Why? needed to turn one down (U28).

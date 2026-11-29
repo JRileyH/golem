@@ -15,7 +15,8 @@ from html import escape
 from urllib.parse import urlencode
 
 from . import triage
-from .pages import _hidden, action_form, select_form
+from .pages import action_form, select_form, setting_row, settings_card
+from .proposalspage import proposals_card
 from .store import Job, Proposal, Report
 from .watch import span
 
@@ -50,27 +51,10 @@ class Triage:
 def page(rows: list[Report], state: str, source: str, now: datetime, t: Triage) -> str:
     filters = _filters("state", state, STATES, {"source": source}) + _filters("source", source, SOURCES, {"state": state})
     body = "<ol class=reports>" + "".join(_row(r, now) for r in rows) + "</ol>" if rows else "<p class=empty>No reports here.</p>"
-    head = proposals_card(t.waiting, "/reports") + triage_card(t, now) + decided_card(t.decided)
-    return f"<section class=reports-page>{head}<h2 class=section-title>Reports</h2>{ABOUT}{filters}{body}</section>"
-
-
-def proposals_card(waiting: list[Proposal], back: str) -> str:
-    """golem's proposals for itself awaiting the Architect, oldest first: take one (its prompt opens) or
-    turn it down, saying why."""
-    if not waiting:
-        return ""
-    items = "".join(
-        f"<li class=proposal><h4>{escape(p.title)}</h4><p class=muted>{escape(p.lens)}</p><p class=fix-body>{escape(p.body)}</p>"
-        f"<form method=post action=/act>{_hidden(action='proposal', proposal=p.id, back=back)}"
-        f"<input name=reason placeholder='Why? (needed to turn it down)' aria-label='Why, for {escape(p.title)}' maxlength=1000>"
-        "<div class=row-form><button name=value value=accept class=primary>👍 Take it</button>"
-        "<button name=value value=reject>👎 Not this</button></div></form></li>"
-        for p in sorted(waiting, key=lambda p: p.id)
-    )
+    # what waits on the Architect, then what happened, then the feature's settings (docs/ux decision U25)
     return (
-        "<section class='card proposals'><h2>golem proposes fixes to itself</h2><p class=sub>From its triage of the "
-        "reports below. Taking one gives you a prompt to paste into a Claude Code session in golem's repo; golem "
-        f"never changes itself. Saying why you turn one down steers what triage proposes next.</p><ol>{items}</ol></section>"
+        f"<section class=reports-page>{proposals_card(t.waiting, '/reports', golems=True)}<h2 class=section-title>Reports</h2>"
+        f"{ABOUT}{filters}{body}{decided_card(t.decided)}{triage_card(t, now)}</section>"
     )
 
 
@@ -82,29 +66,29 @@ CLEAR = (
 
 
 def triage_card(t: Triage, now: datetime) -> str:
-    toggle = action_form("triage", "Triage: on" if t.on else "Triage: off", value="off" if t.on else "on", back="/reports")
+    """Triage's settings, as setting rows (docs/ux decision U42): on or off, the mode it runs in,
+    and clearing it all; then its latest jobs."""
+    toggle = action_form("triage", "On" if t.on else "Off", value="off" if t.on else "on", back="/reports")
     names = dict(t.modes)
-    mode = select_form("triage-mode", t.mode if t.mode in names else "", tuple(names), "golem's default mode", names,
-                       action="triage-mode", back="/reports") if names else ""  # fmt: skip
-    clear = action_form("reports-clear", "Clear all reports and triage", back="/reports", confirm=CLEAR, danger=True)
+    rows = setting_row("Triage", toggle, "golem's own look at the new reports: what in golem causes them, and what to change.")
+    if names:
+        rows += setting_row("Mode", select_form("triage-mode", t.mode if t.mode in names else "", tuple(names), "golem's default mode", names,
+                                                action="triage-mode", back="/reports"))  # fmt: skip
+    rows += setting_row("Clear", action_form("reports-clear", "Clear all reports and triage", back="/reports", confirm=CLEAR, danger=True),
+                        "Once they're out of date.")  # fmt: skip
     how = (
-        f"When golem has nothing else to do, at most every {_hours(triage.MIN_GAP)} hours, once {triage.BATCH} reports are "
+        f"<p>When golem has nothing else to do, at most every {_hours(triage.MIN_GAP)} hours, once {triage.BATCH} reports are "
         f"new, the oldest has waited {_hours(triage.WAIT)} hours or one you asked for has waited "
         f"{_hours(triage.ASKED_WAIT)} hour{'' if _hours(triage.ASKED_WAIT) == 1 else 's'}, "
-        f"and while fewer than {triage.MAX_OPEN} of its proposals wait on you. It reads yours first."
+        f"and while fewer than {triage.MAX_OPEN} of its proposals wait on you. It reads yours first.</p>"
     )
-    rows = "".join(
+    jobs = "".join(
         (f"<li><a href='/steps/{step}'>job #{j.id}</a>" if step else f"<li>job #{j.id}")
         + f" {escape(j.state)} · {span(now - datetime.fromisoformat(j.created_at))} ago · ${cost:.2f}</li>"
         for j, cost, step in t.jobs
     )
-    return (
-        "<section class='card settings'><h2>Triage</h2><p class=sub>golem's own look at the new reports: what in golem "
-        f"causes them, and what to change. {how}</p><div class=row-form>{toggle}"
-        + (f"<span>Mode</span>{mode}" if mode else "") + f"{clear}</div>"
-        + (f"<p class=sub>Lately:</p><ol class=links-list>{rows}</ol>" if rows else "")
-        + "</section>"
-    )
+    lately = f"<p class=sub>Lately:</p><ol class=links-list>{jobs}</ol>" if jobs else ""
+    return settings_card("Triage", rows, how, id="triage", after=lately)
 
 
 def decided_card(decided: list[Proposal]) -> str:

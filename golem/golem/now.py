@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from html import escape
 
-from . import plan, reportspage, route
+from . import plan, route
 from .projectpage import workflow_words
 from .proposalspage import proposals_card
 from .pages import LaneData, ask_card, badge, headline, route_strip, signin_card, when, _dt
@@ -109,7 +109,7 @@ def _proposals(project: Project, items: list[Proposal]) -> str:
             f"<details class='card proposals-now' data-key=proposals-golem><summary class=card-head><h2>"
             f"<a href='/reports'>golem</a><span class=job-title>golem proposes {len(items)} fix(es) to itself: "
             f"<span class=muted>{escape(titles)}</span></span></h2><span class='badge waiting'>Thumbs</span></summary>"
-            f"{reportspage.proposals_card(items, '/')}</details>"
+            f"{proposals_card(items, '/', golems=True)}</details>"
         )
     return (
         f"<details class='card proposals-now' data-key=proposals-{escape(project.slug)}><summary class=card-head><h2>"

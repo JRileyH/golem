@@ -1016,9 +1016,13 @@ def test_the_architect_takes_a_fix_golem_proposes_to_itself_or_turns_it_down(gol
     html = page.get("/").text
     assert "golem proposes 2 fix(es) to itself" in html and "Fix the port in skills/deploy.md" in html and "👍 Take it" in html
     html = page.get("/reports").text
-    assert "golem proposes fixes to itself" in html and "Triage: off" in html and "Back off on GitHub errors" in html
+    assert "golem proposes fixes to itself" in html and "Back off on GitHub errors" in html and "👍 Take it" in html
+    assert "<span class=label>Triage<small>" in html and "name=value value='on'><input type=hidden name=back value='/reports'><button>Off</button>" in html
+    main = html.split("<main")[1]  # what waits first, then the reports, what was decided, and triage's settings last (docs/ux U25)
+    assert main.index("golem proposes fixes to itself") < main.index("<h2 class=section-title>Reports</h2>") < main.index("<h2>Triage</h2>")
+    assert "Dismiss" not in main.split("<h2 class=section-title>Reports</h2>")[0]  # the one Proposal card, golem's words (U28)
     assert "golem%20triages" in act(page, action="triage", value="on") and golem.store.get("triage") == "on"
-    assert "Triage: on" in page.get("/reports").text
+    assert "<button>On</button>" in page.get("/reports").text
 
     assert "Say%20why" in act(page, action="proposal", proposal=backoff.id, value="reject", back="/reports")
     assert golem.store.proposal(backoff.id).state == "open"  # turning one down needs why
