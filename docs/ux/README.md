@@ -15,11 +15,12 @@ and `brand.py`.
 | [components.md](components.md) | The pieces pages are made of, each drawn and named |
 | [features.md](features.md) | Every feature, with every place it shows up |
 | [findings.md](findings.md) | The audit: what's buried, duplicated, dead or broken |
+| [decisions.md](decisions.md) | Where each thing goes: numbered proposals (U1…) and the Architect's call on each |
 | [pages/](pages/) | One file per page: its wireframe, each element in order, and how you get there |
 
-**Status (2026-11-28):** this is the app as it is today, written before the decision pass.
-`decisions.md` will hold the decisions (U1…), and once they're made each page file gets a
-**Target** wireframe beside its **Today** one.
+**Status (2026-11-28):** this is the app as it is today. [decisions.md](decisions.md) has a
+proposal for every item, each waiting on the Architect's call. Once they're decided, each page
+file gets a **Target** wireframe beside its **Today** one.
 
 ## Vocabulary
 
