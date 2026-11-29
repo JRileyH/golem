@@ -947,10 +947,6 @@ class Store:
     def project_job_count(self, slug: str) -> int:
         return self.db.execute("SELECT COUNT(*) FROM jobs WHERE slug = ?", (slug,)).fetchone()[0]
 
-    def has_history(self, slug: str) -> bool:
-        """Whether anything was said in a project's conversation before jobs had their own activity."""
-        return self.db.execute("SELECT 1 FROM messages WHERE channel = ? AND job_id IS NULL LIMIT 1", (slug,)).fetchone() is not None
-
     def active_job_ids(self) -> set[int]:
         """Every unfinished job's id."""
         marks = ", ".join("?" * len(ACTIVE))

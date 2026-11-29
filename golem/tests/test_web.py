@@ -615,7 +615,7 @@ def test_kinds_of_proposal_are_all_on_until_the_architect_unticks_one(golem, pag
     assert golem.store.project("trees").proposals_off == "features,security"  # in LENSES order
     html = page.get("/p/trees/settings").text
     assert html.count("name=value value=on checked") == len(LENSES) - 2
-    assert "No proposals about its security now, from the status page." in [m.text for m in golem.store.messages("trees")]
+    assert not [m for m in golem.store.messages("trees") if "proposals about" in m.text]  # the flash says it, and the settings show it
     act(page, action="proposal-kind", slug="trees", name="features", value="on")
     assert golem.store.project("trees").proposals_off == "security"
 
@@ -1058,7 +1058,7 @@ def test_golems_own_project_is_never_shown_or_changed(golem, page):
     sign_in(page)
     for path in ("/", "/p", "/settings"):
         assert "its jobs about how golem works" not in page.get(path).text and "/p/golem" not in page.get(path).text, path
-    for path in ("/p/golem", "/p/golem/settings", "/p/golem/jobs", f"/p/golem/jobs/{triage.id}", "/p/golem/history"):
+    for path in ("/p/golem", "/p/golem/settings", "/p/golem/jobs", f"/p/golem/jobs/{triage.id}"):
         assert page.get(path).status_code == 404, path
     assert page.post("/p/golem/ask", data={"text": "hi"}).status_code == 404
     assert "No%20project%20called%20golem" in act(page, action="pause", slug=INTERNAL)
@@ -1089,23 +1089,13 @@ def test_every_page_is_a_click_from_anywhere(golem, page):
     assert "class=gear" not in html and "href='/p/trees/settings'" not in html  # signed out: no settings to go to
 
 
-def test_a_long_conversation_shows_its_latest_messages_first(golem, app):
-    from golem.web import SHOWN
-
-    golem.store.add_project("trees", "Trees", "")
-    for n in range(SHOWN + 5):
-        golem.store.add_message("trees", "golem", f"note {n}.")
-    sign_in(app)
-    assert "href='/p/trees/history'>History</a>" in app.get("/p/trees").text  # said before jobs had their own activity
-    html = app.get("/p/trees/history").text
-    assert f"note {SHOWN + 4}." in html and "note 5." in html and "note 4." not in html
-    assert f"href='?show={2 * SHOWN}' data-earlier>Show earlier messages" in html
-    html = app.get(f"/p/trees/history?part=lanes&show={2 * SHOWN}").text  # what the link loads in place
-    assert "note 0." in html and "Show earlier" not in html
-    for n in range(SHOWN + 1):
+def test_golems_news_on_now_is_its_latest(golem, app):
+    for n in range(10):
         golem.store.add_message("status", "golem", f"news {n}.")
-    html = app.get("/").text  # golem's news, its latest, on Now
-    assert f"news {SHOWN}." in html and "news 0." not in html
+    sign_in(app)
+    html = app.get("/").text
+    assert "news 9." in html and "news 0." not in html
+    assert app.get("/p/trees/history").status_code == 404  # a project's old conversation, History, is gone
 
 
 def test_conversations_are_private_and_writing_needs_this_site(golem, app):
@@ -1122,7 +1112,6 @@ def test_conversations_are_private_and_writing_needs_this_site(golem, app):
     app.post("/logout", follow_redirects=False)
     html = app.get("/p/tree-cards").text
     assert "Sign in (Settings) to see what golem and you said" in html and "class='card ask-form'" not in html
-    assert "/p/tree-cards/history" not in html and "Sign%20in" in app.get("/p/tree-cards/history", follow_redirects=False).headers["location"]
     assert "You said:" not in app.get("/p").text and "Tree Cards" in app.get("/p").text
 
 
@@ -1381,7 +1370,6 @@ def test_a_project_page_opens_on_what_needs_the_architect_else_whats_running_els
     assert chosen(newest_first()).id == b.id
     golem.store.update_job(a.id, state="waiting")
     assert chosen(newest_first()).id == a.id  # what needs the Architect first
-    assert "/p/trees/history" not in page.get("/p/trees").text  # nothing said before jobs had their own activity
 
 
 def test_a_project_page_lists_its_latest_jobs_and_all_of_them_are_a_search_away(golem, page, monkeypatch):

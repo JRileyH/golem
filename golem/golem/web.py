@@ -62,7 +62,6 @@ TOKEN_SECONDS = 24 * 3600
 KEEP_SECONDS = 90 * 24 * 3600  # on a device the Architect keeps signed in: their phone's home-screen app
 MAX_FAILURES = 10  # wrong passwords in FAILURE_WINDOW before sign-in is refused for a while
 FAILURE_WINDOW = 15 * 60
-SHOWN = 40  # a conversation's latest messages on its page; "Show earlier messages" adds as many again
 # A design doc is a worker's HTML on golem's own site, where the Architect is signed in. In a sandbox its
 # origin is no one's (a request from it says Origin: null, which _same_site refuses), and it can
 # run nothing and load nothing but what's in the file. golem-render-doc renders it the same way.
@@ -282,7 +281,7 @@ def create_app(
 
     def tabs(project: Project, here: str, signed: bool) -> str:
         """A project's tabs: its jobs, settings, and what was said before jobs had their own activity."""
-        return pages.project_tabs(project, colors().get(project.slug, 1), here, signed, store.has_history(project.slug))
+        return pages.project_tabs(project, colors().get(project.slug, 1), here, signed)
 
     async def healthz(request: Request) -> JSONResponse:
         return JSONResponse({"ok": True, "harness": settings.harness})
@@ -626,20 +625,6 @@ def create_app(
             return _back({"back": f"/trials/{job.trial}"}, f"Started trial {job.trial}: jobs {' and '.join(f'#{j.id}' for j in arms)}.")
         unasked = " It's a question, so there's nothing to compare." if compare else ""
         return _back({"back": projectpage.href(job)}, f"Started job #{job.id}: {plan.title(job)}.{unasked}")
-
-    async def project_history(request: Request) -> Response:
-        """What was said in a project's conversation, before jobs had their own activity: read-only."""
-        project = visible_project(request.path_params["slug"])
-        if project is None:
-            return HTMLResponse("No such project.", 404)
-        signed = signed_in(request)
-        if not signed:
-            return _back({"back": f"/p/{project.slug}"}, "Sign in (Settings) to see what was said.")
-        said, earlier = _latest(request, store.messages(project.slug, limit=_shown(request) + 1))
-        body = "<p class=hint>Everything said about this project, as it was said. Each job's own activity is on its page.</p>"
-        body += conversation.thread(said, "Nothing said here yet.", earlier)
-        return respond(request, f"{project.name}: history", body, signed, here=project.slug, up=(f"/p/{project.slug}", project.name),
-                       subnav=tabs(project, "history", signed))  # fmt: skip
 
     async def project_settings(request: Request) -> Response:
         project = visible_project(request.path_params["slug"])
@@ -1015,7 +1000,6 @@ def create_app(
             Route("/p/{slug}/jobs", project_jobs_page),
             Route("/p/{slug}/jobs/{job_id:int}", project_job_page),
             Route("/p/{slug}/ask", project_ask, methods=["POST"]),
-            Route("/p/{slug}/history", project_history),
             Route("/new", new_form),
             Route("/new", new_create, methods=["POST"]),
             Route("/new/adopt", new_adopt, methods=["POST"]),
@@ -1104,17 +1088,6 @@ def _back(form: dict[str, str], message: str) -> RedirectResponse:
 
 def _int(value: str | None) -> int:
     return int(value) if value and value.isdigit() else 0
-
-
-def _shown(request: Request) -> int:
-    """How many of a conversation's latest messages to show: SHOWN, or more after "Show earlier messages"."""
-    return min(max(_int(request.query_params.get("show")), SHOWN), 5000)
-
-
-def _latest(request: Request, said: list[Said]) -> tuple[list[Said], str]:
-    """The latest messages to show, from one more than that, and where to see earlier ones if there are any."""
-    shown = _shown(request)
-    return said[-shown:], f"?show={shown + SHOWN}" if len(said) > shown else ""
 
 
 def _state(store: Store, job: Job, steps) -> str:

@@ -157,7 +157,6 @@ class Control:
         self.store.set_paused(slug, paused)
         self.scheduler.wake()
         word = "Paused" if paused else "Resumed"
-        await self.scheduler.say(project, f"{word} {project.name}, from the status page.", notice=True)
         return f"{word} {project.name}."
 
     def pause_all(self, paused: bool) -> str:
@@ -262,7 +261,6 @@ class Control:
             raise ControlError("Leave one kind on: to stop proposals, set How often to off.")
         self.store.update_project(slug, proposals_off=",".join(x.name for x in LENSES if x.name in off))
         said = f"Proposals can look at its {name} again" if on else f"No proposals about its {name} now"
-        await self.scheduler.say(project, f"{said}, from the status page.", notice=True)
         self.scheduler.wake()
         return f"{project.name}: {said[0].lower()}{said[1:]}."
 
@@ -353,7 +351,6 @@ class Control:
             return f"Turned down “{p.title}”. golem's triage takes that into account next time."
         p = self.store.decide_proposal(p.id, accepted, reason)
         project = self._project(p.slug)
-        await self.scheduler.chat.heard(project.slug, f"{'👍' if accepted else '👎'} {p.title}" + (f": {reason}" if reason else ""))
         await self.scheduler.record_decision(p)
         if not accepted:
             return f"Turned down “{p.title}”. golem takes that into account next time."

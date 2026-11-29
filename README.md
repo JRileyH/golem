@@ -36,8 +36,7 @@ phone.
     and its runs. On a phone it's one side at a time. Its **Settings** tab has
     its default mode,
     pause, how many changes at once, proposals, tag, its jobs, rename,
-    move and delete; **History** has what was said before jobs had their own
-    activity.
+    move and delete.
   - **Settings:** signing in and out, notifications, pausing all work, workers,
     golem's version, links to Insights, Reports and the public projects page,
     **Modes** (what each is made of, and golem's default) and the tags.

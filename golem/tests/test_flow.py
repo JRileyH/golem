@@ -945,8 +945,7 @@ def test_with_nothing_else_to_do_golem_proposes_and_the_architect_decides(golem)
             ("tree-cards", bigger.issue, "👍 Accepted. golem builds it next; its PR closes this.", False),
         ]
         assert golem.chat.sent[-1] == (room, f"Building the proposal you accepted: Bigger cards (job {built.id}).", True)
-        heard = [m.text for m in golem.store.messages(room) if m.who == "architect"]
-        assert heard[-2:] == ["👎 Offline mode: it's a web app, always online", "👍 Bigger cards"]
+        assert not [m for m in golem.store.messages(room) if m.text.startswith(("👍", "👎"))]  # kept with the proposals, not as notes
         with pytest.raises(ControlError, match="decided already"):
             await control.decide(bigger.id, False, "")
 

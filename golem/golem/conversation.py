@@ -110,9 +110,8 @@ def proposals_settings(project: Project, decided: list[Proposal], modes: list[tu
     )
 
 
-def thread(said: list[Said], empty: str, earlier: str = "") -> str:
-    """Messages oldest first, the Architect's on the right; the page's script dates them on the viewer's clock.
-    Only the latest are shown; `earlier`, when there are more, is the address that shows more of them."""
+def thread(said: list[Said], empty: str) -> str:
+    """Messages oldest first, the Architect's on the right; the page's script dates them on the viewer's clock."""
     if not said:
         return f"<section class=talk><p class=empty>{escape(empty)}</p></section>"
     items = []
@@ -124,8 +123,7 @@ def thread(said: list[Said], empty: str, earlier: str = "") -> str:
             f"<li class='{classes}' id=m{m.id}><div class=bubble>{image}{text}</div>"
             f"<time data-ts='{escape(m.at)}'>{escape(m.at[11:16])}</time></li>"
         )
-    more = f"<a class=earlier href='{escape(earlier)}' data-earlier>Show earlier messages</a>" if earlier else ""
-    return f"<section class=talk>{more}<ol class=messages>{''.join(items)}</ol></section>"
+    return f"<section class=talk><ol class=messages>{''.join(items)}</ol></section>"
 
 
 def settings_html(project: Project, tags: list[str], modes: list[tuple[str, str]] = ()) -> str:

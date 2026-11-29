@@ -191,15 +191,12 @@ def sidebar(nav: list[NavProject], here: str, signed_in: bool, marks: dict[str, 
     )
 
 
-def project_tabs(project: Project, color: int, here: str, signed_in: bool, history: bool = False) -> str:
+def project_tabs(project: Project, color: int, here: str, signed_in: bool) -> str:
     """A project's own row of tabs, on each of its pages: its jobs (the latest, then all of them to
-    search), its settings (signed in), and, if anything was said before jobs had their own
-    activity, that (signed in). `here`: "jobs", "all", "settings" or "history"."""
+    search), and its settings (signed in). `here`: "jobs", "all" or "settings"."""
     tabs = [("jobs", f"/p/{project.slug}", "Jobs"), ("all", f"/p/{project.slug}/jobs", "All jobs")]
     if signed_in:
         tabs.append(("settings", f"/p/{project.slug}/settings", "Settings"))
-        if history:
-            tabs.append(("history", f"/p/{project.slug}/history", "History"))
     return f"<nav class='subnav c{color}' aria-label='{escape(project.name)}'>" + "".join(
         f"<a href='{escape(href)}'{' class=on aria-current=page' if key == here else ''}>{escape(label)}</a>" for key, href, label in tabs
     ) + "</nav>"
@@ -1408,8 +1405,6 @@ button.primary { background:var(--accent) var(--rust); color:var(--accent-ink); 
 button.quiet-button { min-height:42px; }
 button:disabled { opacity:.6; cursor:progress; }
 .empty { color:var(--muted); text-align:center; padding:1.5rem 0; }
-.earlier { display:block; width:max-content; margin:0 auto .6rem; padding:.35rem .9rem .45rem; border-radius:var(--radius); background:var(--stone);
-  box-shadow:inset 0 -3px 0 var(--lip); font-size:.82rem; font-weight:600; color:var(--muted); text-decoration:none; }
 table { border-collapse:collapse; width:100%; font-size:.88em; } th, td { text-align:left; padding:.35rem .4rem; border-bottom:1px solid var(--line); }
 td select { min-height:32px; font-size:.82rem; }
 .runs { overflow-x:auto; background:var(--card); border-radius:var(--radius); padding:.5rem; }
@@ -1526,7 +1521,6 @@ SCRIPT = """
     });
     root.querySelectorAll('.log').forEach(l => { if (logs[l.closest('details').dataset.key] !== false) l.scrollTop = l.scrollHeight; });
   }
-  let shown = '';  // '&show=N' once earlier messages are shown, so refreshing keeps them
   // A page in parts (pages.region) refreshes each on its own, in one request: a part being typed
   // in is left alone, and one that hasn't changed isn't touched. Any other page, all of main.
   async function refreshParts(parts) {
@@ -1551,7 +1545,7 @@ SCRIPT = """
     if (parts.length) await refreshParts(parts);
     else if (!typing(main)) {
       try {
-        const r = await fetch(location.pathname + '?part=lanes' + shown, {cache: 'no-store'});
+        const r = await fetch(location.pathname + '?part=lanes', {cache: 'no-store'});
         if (r.ok) { const html = await r.text(); keepOpen(main, () => { main.innerHTML = html; }); clocks(main); }
       } catch (e) {}
     }
@@ -1604,21 +1598,6 @@ SCRIPT = """
       const button = e.submitter || form.querySelector('button.primary');
       setTimeout(() => { form.querySelectorAll('button').forEach(b => b.disabled = true); button.textContent = 'Sending…'; });
     });
-  });
-  main.addEventListener('click', async e => {
-    const a = e.target.closest('a[data-earlier]');
-    if (!a) return;
-    e.preventDefault();
-    const show = new URL(a.href).searchParams.get('show'), below = document.body.scrollHeight - window.scrollY;
-    try {
-      const r = await fetch(location.pathname + '?part=lanes&show=' + show, {cache: 'no-store'});
-      if (!r.ok) return;
-      const html = await r.text();
-      keepOpen(main, () => { main.innerHTML = html; });
-    } catch (err) { return; }
-    shown = '&show=' + show;
-    clocks(main); dates(main);
-    window.scrollTo(0, document.body.scrollHeight - below);  // the messages already read stay where they were
   });
   const latest = document.querySelector('.to-latest');  // shown in a conversation scrolled up from its latest message
   const placeLatest = () => { if (latest) latest.hidden = !main.querySelector('.messages') || atBottom(); };
