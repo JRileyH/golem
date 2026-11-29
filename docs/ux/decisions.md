@@ -65,6 +65,7 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 - **Proposal:** a **Staged** tab: each staged change (building, ready, rebuilt, going live) with See it ↗, Promote, Drop, and its job. It's the same list as the Widget's Staged tab (`staged.item`). YOLO moves here as its setting ("Ships: staged / YOLO").
 - **Why:** staged changes can be found from the project, not only from the live site, and the feature's setting sits with the feature.
 - **Call:** Yes.
+- **Built:** 2026-11-29.
 
 ### U9. Trials: a project tab, with trial pages under the project
 - **Now:** a list across projects, reached only from a footnote in golem Settings → Modes. A trial's page is at `/trials/<id>`.

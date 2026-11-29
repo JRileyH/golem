@@ -2,9 +2,9 @@
 
 A job's activity is its messages oldest first, the Architect's on the right (thread), on its
 pane (projectpage.py). A project's settings page has its default mode, pausing, changes at once,
-staging, golem's widget and its tag; the jobs' places in the queue and stopping them; its jobs;
-renaming, moving and deleting. golem's proposals, and how it proposes, are the project's
-Proposals tab (proposalspage.py).
+golem's widget and its tag; the jobs' places in the queue and stopping them; its jobs;
+renaming, moving and deleting. Its staged changes and whether it stages them are its Staged tab
+(stagedpage.py); golem's proposals, and how it proposes, its Proposals tab (proposalspage.py).
 """
 
 from __future__ import annotations
@@ -54,7 +54,6 @@ def settings_html(project: Project, tags: list[str], modes: list[tuple[str, str]
         + (f"<div class=row-form><span>Default mode</span>{mode}</div>" if mode else "")
         + f"<div class=row-form>{_pause(project, back)}</div></section>"
         + changes_card(project, back)
-        + staging_card(project, back)
         + widget_card(project, back)
         + "<section class='card settings'><h2>Tag</h2><p class=sub>What sort of project it is, on the projects page. "
         "<a href=/settings#tags>The tags</a></p><div class=row-form>"
@@ -75,22 +74,6 @@ def changes_card(project: Project, back: str) -> str:
         f"<form method=post action=/act class=row-form>{_hidden(action='setting', slug=project.slug, name='parallel_jobs', back=back)}"
         f"<label for=changes-at-once>At once</label><select id=changes-at-once name=value onchange='this.form.submit()'>{options}</select>"
         "</form></section>"
-    )
-
-
-def staging_card(project: Project, back: str) -> str:
-    """Whether its changes are staged for the Architect to promote, or go straight to live (staged.py)."""
-    yolo = project.yolo
-    toggle = (
-        f"<form method=post action=/act class=inline>{_hidden(action='setting', slug=project.slug, name='yolo', value='off' if yolo else 'on', back=back)}"
-        f"<button>{'YOLO: on' if yolo else 'YOLO: off'}</button></form>"
-    )
-    return (
-        "<section class='card settings' id=staging><h2>Staged changes</h2><p class=sub>Each change is built as a preview at the live "
-        "site's address, for you only, on a copy of its data: golem's widget switches the site between it and the live site, and "
-        "you promote it to go live or drop it. Anything else going live first rebuilds it on top, so what you promote is what you "
-        "saw. YOLO skips that: changes go straight to the live site. A request can say either way for itself.</p>"
-        f"<div class=row-form>{toggle}</div></section>"
     )
 
 

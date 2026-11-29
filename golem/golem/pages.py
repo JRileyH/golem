@@ -204,10 +204,12 @@ def sidebar(nav: list[NavProject], here: str, signed_in: bool, marks: dict[str, 
 
 def project_tabs(project: Project, color: int, here: str, signed_in: bool, counts: dict[str, int] | None = None) -> str:
     """A project's own row of tabs, on each of its pages (docs/ux decision U6): its jobs (the latest,
-    then all of them to search), its proposals, and its settings (signed in). `here`: "jobs", "all",
-    "proposals" or "settings"; `counts`: how many wait on the Architect in a tab, by tab."""
+    then all of them to search), its staged changes, its proposals, and its settings (signed in).
+    `here`: "jobs", "all", "staged", "proposals" or "settings"; `counts`: how many wait on the
+    Architect in a tab, by tab."""
     slug, counts = project.slug, counts or {}
-    tabs = [("jobs", f"/p/{slug}", "Jobs"), ("all", f"/p/{slug}/jobs", "All jobs"), ("proposals", f"/p/{slug}/proposals", "Proposals")]
+    tabs = [("jobs", f"/p/{slug}", "Jobs"), ("all", f"/p/{slug}/jobs", "All jobs"), ("staged", f"/p/{slug}/staged", "Staged"),
+            ("proposals", f"/p/{slug}/proposals", "Proposals")]  # fmt: skip
     if signed_in:
         tabs.append(("settings", f"/p/{slug}/settings", "Settings"))
     return f"<nav class='subnav c{color}' aria-label='{escape(project.name)}'>" + "".join(
@@ -1027,6 +1029,7 @@ h1, h2, h3 { margin:0; }
 .subnav a { padding:.6rem .85rem .45rem; color:var(--muted); font-size:.9rem; font-weight:600; white-space:nowrap; border-bottom:3px solid transparent; }
 .subnav a.on { color:var(--ink); border-bottom-color:var(--pc, var(--accent)); }
 .subnav a:first-child { margin-left:auto; } .subnav a:last-child { margin-right:auto; }  /* centred, and scrolls from the first when it overflows */
+@media (max-width: 30rem) { .subnav { gap:0; } .subnav a { padding:.6rem .6rem .45rem; } }
 .tab-count { display:inline-block; min-width:1.15rem; padding:0 .3rem; margin-left:.2rem; border-radius:1px; background:var(--s-wait); color:var(--s-wait-on); font-size:.72rem; font-weight:700; line-height:1.15rem; text-align:center; }
 .count { position:absolute; top:.05rem; left:calc(50% + .3rem); min-width:1.1rem; height:1.1rem; padding:0 .3rem; border-radius:1px;
   background:var(--s-wait); color:var(--s-wait-on); font-size:.68rem; font-weight:700; line-height:1.1rem; text-align:center; }

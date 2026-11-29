@@ -11,7 +11,7 @@ Architect, what they decided, and how golem proposes.
 
 ```
 ┌─ Top bar: ‹ Tree Cards          Tree Cards: proposals ───┐
-├─ Jobs  All jobs  [Proposals ②]  Settings ────────────────┤
+├─ Jobs  All jobs  Staged  [Proposals ②]  Settings ────────┤
 │ ┌ Proposal card ───────────────────────────────────────┐ │ 1
 │ │ Remember each recipe's units                         │ │
 │ │ [features] [small]                                   │ │

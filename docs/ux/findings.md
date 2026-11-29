@@ -74,3 +74,4 @@ local demo. The decision pass (`decisions.md`) turns these into proposals.
 | The Sidebar lit two items on New project | only + New project (U39's frame work) | 2026-11-29 |
 | The Back link went up, not back | it goes where the Architect came from (U39) | 2026-11-29 |
 | Proposals were a fold, a settings card and Now | a Proposals tab with its decisions and settings (U10) | 2026-11-29 |
+| A project's staged changes were listed only in the Widget | a Staged tab, with YOLO as its setting (U8) | 2026-11-29 |

@@ -1,16 +1,17 @@
 # Staged (a project tab)
 
-**New** (U8). `/p/<slug>/staged` · section **Projects** · project tab **Staged**, with a count of
-changes ready to look at · Back link: where you came from, else ‹ <Project> (U39).
+`/p/<slug>/staged` · section **Projects** · project tab **Staged**, with a count of changes ready
+to look at · page above ‹ <Project> · `web.project_staged` → `stagedpage.page` (stagedpage.py).
+Built 2026-11-29 (U8).
 
 What it's for: the project's staged changes, found from the project and not only from its live
 site, with the setting that decides whether changes are staged at all.
 
-## Target
+## Today
 
 ```
 ┌─ Top bar: ‹ Tree Cards          Tree Cards: staged ──────┐
-├─ Jobs  [Staged ①]  Trials  Proposals  Settings ──────────┤
+├─ Jobs  All jobs  [Staged ①]  Proposals  Settings ────────┤
 │ ┌ Staged changes ──────────────────────────────────────┐ │ 1
 │ │ Quiz mode                        [Ready to look at]  │ │
 │ │ job #14 · new since you looked                       │ │
@@ -31,10 +32,10 @@ site, with the setting that decides whether changes are staged at all.
 
 ## Elements
 
-1. **Staged changes**: one row per staged change still to decide (`staged.waiting` + `staged.item`, the list the Widget's Staged tab shows). Each row has its title, a Badge (Building, Ready to look at, Rebuilding, Promoting), its job (→ the Job pane) and "new since you looked". A ready one has **See it ↗** (`/staged/<id>/view`), **Promote to live** and **Drop it** (`staged-promote`, `staged-drop`). Empty: "Nothing staged. A staged change waits here, built but not live, until you promote it."
-2. **How changes ship**: the setting row **Ships: Staged / YOLO** (today's YOLO switch in Project settings; `setting yolo`), with "How it works" folded. A project that can't stage says why (`staged.why_not`) instead of showing the setting.
+1. **Staged changes**: one row per staged change under way (`store.staged_jobs` + `staged.item`, the list the Widget's Staged tab shows). Each row has its title, a Badge (Building, Ready to look at, Rebuilding, Going live), its job (→ the Job pane), and "new since you looked" or "rebuilt since you looked". Signed in, a ready one has **See it ↗** (`/staged/<id>/view`, a new tab) and **Promote to live** (`staged-promote`); any not going live yet has **Drop it** (`staged-drop`, asks first). Empty: "Nothing staged." and why: YOLO is on, it can't be staged yet, or "A staged change waits here…".
+2. **How changes ship** (signed in): the setting row **Ships: Staged / YOLO: straight to live** (`setting yolo`), with "How it works" folded. A project that can't be staged says why (`staged.why_not`) instead.
 
 ## How you get here
 
-The Staged project tab; a staged change's Ask card (on Now and the Job pane) gets a "Staged ›"
-link; the Widget's Staged tab links here ("On golem ↗").
+The Staged project tab, whose count says how many are ready to look at. A staged change waiting
+on the Architect also shows as an Ask card on its job (on Now and the Job pane).

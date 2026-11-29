@@ -18,9 +18,10 @@ golem.<domain>
 │
 ├── Projects  /p                                  [Projects]  pages/projects.md
 │     ├── Project page  /p/<slug>                 [Projects]  pages/project.md
-│     │     │   Project tabs: Jobs · All jobs · Proposals · Settings
+│     │     │   Project tabs: Jobs · All jobs · Staged · Proposals · Settings
 │     │     ├── (Jobs tab)  /p/<slug>  and  /p/<slug>/jobs/<id> (a job open in the Job pane)
 │     │     ├── All jobs  /p/<slug>/jobs          [Projects]  pages/all-jobs.md
+│     │     ├── Staged  /p/<slug>/staged          [Projects]  pages/staged.md
 │     │     ├── Proposals  /p/<slug>/proposals    [Projects]  pages/proposals.md
 │     │     └── Project settings  /p/<slug>/settings  [Projects]  pages/project-settings.md
 │     ├── Step page  /steps/<id>, /jobs/<id>/planned/<n>   (the Sheet as a page) pages/step-sheet.md
@@ -58,6 +59,7 @@ where the Back link goes when there's nowhere to go back to.
 | `/p/{slug}` | **Project page** (Jobs tab) | Projects | ‹ Projects | no | Project list, Projects cards, Now's project names, Project tabs, notifications |
 | `/p/{slug}/jobs/{job_id:int}` | **Project page** with that job in the Job pane | Projects | ‹ Project | no | Job rows, Now's job cards, "+N more" chip, All jobs, Trial page arms, Reports, notifications (with `#/steps/N` to open the Sheet) |
 | `/p/{slug}/jobs` | **All jobs** | Projects | ‹ Project | no | the All jobs tab; "Search all N jobs ›" |
+| `/p/{slug}/staged` | **Staged** (a project tab) | Projects | ‹ Project | no (controls signed in) | the Staged project tab, with a count of changes ready to look at |
 | `/p/{slug}/proposals` | **Proposals** (a project tab) | Projects | ‹ Project | yes (sign-in card) | the Proposals project tab; "golem proposes N ›" on the Jobs pane; the project's name on its proposals on Now; notifications about proposals |
 | `/p/{slug}/settings` | **Project settings** | Projects | ‹ Project | yes (redirect) | the Settings project tab; the Project gear |
 | `/new` | **New project** | Projects | ‹ Projects | yes (redirect to Settings) | + New project; empty states on Now and Projects |
@@ -78,7 +80,7 @@ where the Back link goes when there's nowhere to go back to.
 | --- | --- | --- |
 | `/jobs/{job_id:int}` | `/p/<slug>/jobs/<id>`, or `/reports` for golem's own jobs | the Widget's "Open ↗" and "#N ↗" |
 | `/trials/{trial_id:int}/view/{which}` | the project's live site, with a cookie set to show arm A, arm B or live | Trial page: "View A ↗", "The live site ↗" |
-| `/staged/{job_id:int}/view` | the project's live site, with a cookie set to show the staged change | the Staged Ask card's "See it ↗" |
+| `/staged/{job_id:int}/view` | the project's live site, with a cookie set to show the staged change | the Staged Ask card's "See it ↗"; the Staged tab |
 
 ### Form posts (P)
 
@@ -108,14 +110,14 @@ where the Back link goes when there's nowhere to go back to.
 
 - **Five sections.** Reports and Insights have their own Main nav items (2026-11-29). Trials still hang off golem Settings, behind a footnote in the Modes card, until they move under each project.
 - **One way in:** Trials (one footnote), All jobs (one tab plus one link), Fix page (after a 👍, or deep in Reports).
-- **Nothing per project for trials or staged changes.** A project's trials are only rows in its job list. Its staged changes are listed only in the Widget, on its live site.
+- **Nothing per project for trials.** A project's trials are only rows in its job list.
 - **Links that hit a redirect:** `/jobs/<id>` (from the Widget).
 
 ## Target
 
 What the decisions (U1–U43) add up to. Once an area is rebuilt, its part of this section becomes
 the map above. **Built so far:** the frame, with the five-section Main nav and the Back link
-(2026-11-29); the Proposals tab.
+(2026-11-29); the Proposals and Staged tabs.
 
 ### The frame
 

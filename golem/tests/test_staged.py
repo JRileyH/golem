@@ -250,11 +250,13 @@ def test_its_page_asks_to_promote_it_and_the_settings_and_request_box_say_how_ch
     live(golem)
     app.post("/login", data={"password": "pw", "back": "/"})
     assert "<option value=staged selected>Staged</option>" in app.get("/p/trees").text
-    settings = app.get("/p/trees/settings").text
-    assert "<h2>Staged changes</h2>" in settings and "<button>YOLO: off</button>" in settings
-    r = app.post("/act", data={"action": "setting", "slug": "trees", "name": "yolo", "value": "on", "back": "/p/trees/settings"})
+    tab = app.get("/p/trees/staged").text  # the Staged tab: its staged changes, and the setting
+    assert "<h2>How changes ship</h2>" in tab and "<option value=off selected>Staged</option>" in tab and "Nothing staged." in tab
+    assert "How changes ship" not in app.get("/p/trees/settings").text  # the feature's setting is on its tab
+    r = app.post("/act", data={"action": "setting", "slug": "trees", "name": "yolo", "value": "on", "back": "/p/trees/staged"})
     assert "Trees: YOLO, its changes go straight to the live site" in r.text and golem.store.project("trees").yolo
     assert "<option value=live selected>YOLO: straight to live</option>" in app.get("/p/trees").text
+    assert "<option value=on selected>YOLO: straight to live</option>" in r.text and "YOLO is on" in r.text
     golem.store.update_project("trees", yolo=0)
 
     job = golem.store.add_job("trees", "change", "add a quiz mode", "feature", title="Quiz Mode")
@@ -262,6 +264,11 @@ def test_its_page_asks_to_promote_it_and_the_settings_and_request_box_say_how_ch
     page = app.get(f"/p/trees/jobs/{job.id}").text
     assert "Staged: only you see it, at the live site's address." in page and "<button>Promote to live</button>" in page
     assert f"href='/staged/{job.id}/view'" in page
+    assert "Staged <b class=tab-count aria-label='1 waiting'>1</b>" in page  # ready to look at, on its tab
+    tab = app.get("/p/trees/staged").text
+    assert "<b>Quiz Mode</b><span class='badge waiting'>Ready to look at</span>" in tab and f"<a href='/p/trees/jobs/{job.id}'>job #{job.id}</a>" in tab
+    assert f"<a class=button href='/staged/{job.id}/view' target=_blank rel=noopener>See it ↗</a>" in tab
+    assert "<button class=primary>Promote to live</button>" in tab and "<button>Drop it</button>" in tab
     r = app.post("/act", data={"action": "staged-drop", "job": job.id, "back": f"/p/trees/jobs/{job.id}"})
     assert "Dropped Quiz Mode" in r.text
     asyncio.run(golem.finish())

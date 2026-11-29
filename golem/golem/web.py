@@ -40,7 +40,7 @@ from starlette.routing import Host, Route, Router
 
 from . import brand, config, conversation, gallery, home, insights, intake, ledger, options, pages, plan, pwa, turns
 from . import now as now_page
-from . import jobhistory, modes, newproject, pointing, projectpage, proposalspage, reports, reportspage, staged, stepreport, trials, trialspage, triage, widget
+from . import jobhistory, modes, newproject, pointing, projectpage, proposalspage, reports, reportspage, staged, stagedpage, stepreport, trials, trialspage, triage, widget
 from .cards import fallback
 from .config import Settings
 from .control import Control, ControlError
@@ -281,8 +281,16 @@ def create_app(
 
     def tabs(project: Project, here: str, signed: bool) -> str:
         """A project's tabs (pages.project_tabs), each with how many wait on the Architect in it."""
-        counts = {"proposals": len(store.proposals(project.slug, ("open",)))} if signed else {}
+        counts = {"staged": stagedpage.ready(staged_items(project)), "proposals": len(store.proposals(project.slug, ("open",)))} if signed else {}
         return pages.project_tabs(project, colors().get(project.slug, 1), here, signed, counts)
+
+    def staged_items(project: Project) -> list[staged.Item]:
+        return [staged.item(j, store.steps(j.id)) for j in store.staged_jobs(project.slug)]
+
+    def stage_why_not(project: Project) -> str:
+        """Why the project's changes can't be staged, "" if they can (staged.why_not)."""
+        live = store.card(project.slug) is not None
+        return staged.why_not(project, live, live and trials.keeps_previews(scheduler.workspace.path(project.slug)))
 
     async def healthz(request: Request) -> JSONResponse:
         return JSONResponse({"ok": True, "harness": settings.harness})
@@ -639,6 +647,16 @@ def create_app(
         page = conversation.settings_page(project, data[0], jobs, [t.name for t in store.tags()], more=data[1:], modes=mode_choices())
         return respond(request, f"{project.name}: settings", page, signed, here=project.slug, up=(f"/p/{project.slug}", project.name),
                        subnav=tabs(project, "settings", signed))  # fmt: skip
+
+    async def project_staged(request: Request) -> Response:
+        """A project's Staged tab (stagedpage.py)."""
+        project = visible_project(request.path_params["slug"])
+        if project is None:
+            return HTMLResponse("No such project.", 404)
+        signed = signed_in(request)
+        body = stagedpage.page(project, staged_items(project), stage_why_not(project), signed)
+        return respond(request, f"{project.name}: staged", body, signed, here=project.slug, up=(f"/p/{project.slug}", project.name),
+                       subnav=tabs(project, "staged", signed))  # fmt: skip
 
     async def project_proposals(request: Request) -> Response:
         """A project's Proposals tab (proposalspage.py)."""
@@ -1001,6 +1019,7 @@ def create_app(
             Route("/p", projects_list),
             Route("/p/{slug}", project_page),
             Route("/p/{slug}/settings", project_settings),
+            Route("/p/{slug}/staged", project_staged),
             Route("/p/{slug}/proposals", project_proposals),
             Route("/p/{slug}/jobs", project_jobs_page),
             Route("/p/{slug}/jobs/{job_id:int}", project_job_page),

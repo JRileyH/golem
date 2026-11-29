@@ -235,7 +235,7 @@ class Control:
             self.store.update_project(slug, yolo=int(value == "on"))
             if value == "on":
                 return f"{project.name}: YOLO, its changes go straight to the live site unless a request says to stage it."
-            return f"{project.name}: its changes are staged, for you to promote from golem's widget, unless a request says YOLO."
+            return f"{project.name}: its changes are staged, for you to promote from its Staged tab or golem's widget, unless a request says YOLO."
         if name == "widget":  # its pages load golem's widget, and golem's lint checks they do (lint.py)
             if value not in ("on", "off"):
                 raise ControlError("golem's widget is on or off.")
