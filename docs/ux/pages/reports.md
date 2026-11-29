@@ -25,6 +25,11 @@ Architect decided on them.
 │ │ [Why? (optional)]                                    │ │
 │ │ [👍 Take it]  [👎 Not this]                 Dismiss  │ │
 │ └──────────────────────────────────────────────────────┘ │
+│ ┌ Fixes you took ──────────────────────────────────────┐ │ 1b only when some are
+│ │ F12 Put chromium in the image                        │ │    taken, not running
+│ │ waiting for a commit with Golem-Fix: F12             │ │
+│ │ [The prompt] [Mark fixed] Not doing it               │ │
+│ └──────────────────────────────────────────────────────┘ │
 │ Reports                                                  │ 2
 │ [New] Triaged  Taken  Dismissed  All                     │
 │ [All] Workers'  Golem's  Yours                           │
@@ -49,15 +54,19 @@ Architect decided on them.
 ## Elements
 
 1. **golem proposes fixes to itself** (only while some wait): the top 5 of the **backlog** (R5), the worst first (`triage.ranked`: Critical, Major, Minor, then the most reported, then the oldest; R3), then a fold **The backlog: N more fixes, the worst first** with the rest as the same cards. Each is the one Proposal card (`proposalspage.proposals_card`, golem's words), laid out like a project's (R1): the title; the **priority** as a Badge (Critical red, Major amber, Minor plain), the area and size, and its name (F12, for its commit's trailer); what it fixes; up to 4 lines of what changes; **Seen** (the evidence); **Re-rated** (when triage changed its priority as more reports came: from what, and why; R4); the folds **How it'd be fixed** (the plan, for the session that makes it) and **The N reports it answers** (a report line each, with how often: `proposalspage.fix_reports`); **Why?** (optional); **👍 Take it** / **👎 Not this** / **Dismiss** (`proposal`; R2). Taking one opens the Fix page. Not this closes its reports. Dismiss tells triage nothing and puts its reports back as New, for a later triage. A fix from before cards shows its body instead.
+1b. **Fixes you took** (only while some are taken and golem isn't running them yet; R6): each fix's name and title; where it is, "waiting for a commit with `Golem-Fix: F12`" or "on main as abc1234: fixed once golem is running it"; **The prompt** (the Fix page), **Mark fixed** (`fix-fixed`, for one made without the trailer), and **Not doing it** (`proposal` reject, until a commit names it). golem's version check reads main's `Golem-Fix:` trailers every 15 minutes (the deployer's `fixes`): a fix is **merged** once main names it and **fixed** once golem runs it, when golem says so on Now and it moves to What you decided.
 2. **Reports**: the heading and hint; the **state filter** (New, default / Triaged / Taken / Dismissed / All) and **source filter** (All / Workers' / Golem's / Yours); then the reports (up to 200) in a card, **a line each** (R9): the impact (blocked/costly/minor), the report's line (`proposalspage.report_line`: who, on which job, and what happened, "Worker on job 87: couldn't test in a browser", the job a link; R1), and how often and when ("3× · 2h ago"). Opening one shows #id · kind · project · step · model · golem sha · when it first happened, triage's word on it, and its detail.
-3. **What you decided** (when any): 👍/👎, the title (taken ones → Fix page), and the reason.
+3. **What you decided** (when any): 👍/👎, the fix's name and title (taken ones → Fix page, "· fixed" once golem runs it), and the reason. Fixes still being made are under Fixes you took instead.
 4. **Triage**, setting rows: **Triage** On/Off, **Mode**, **Clear** (Clear all reports and triage: danger, long confirm); then "Lately:" (recent triage jobs, job #N → its Step page, with state, age and cost); "How it works" folded.
 
 ## Fix page
 
-`/reports/proposals/<id>` · Back link ‹ Reports · `reportspage.fix_page`. One card: the title;
-"You took it." / "You turned it down." / "Not decided yet."; "Paste this into a Claude Code
-session in golem's repo…"; **Copy the prompt**; and the prompt in a read-only box.
+`/reports/proposals/<id>` · Back link ‹ Reports · `reportspage.fix_page`. One card: the fix's
+name and title ("F12: Put chromium in the image"); where it is (taken: "golem marks it merged once
+a commit on main ends with Golem-Fix: F12"; merged; "Fixed: golem is running it."; turned down;
+not decided yet); "Paste this into a Claude Code session in golem's repo…"; **Copy the prompt**
+and, until it's fixed, **Mark fixed**; and the prompt in a read-only box. The prompt ends by
+asking for the `Golem-Fix: F12` trailer.
 
 ## How you get here
 

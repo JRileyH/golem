@@ -58,6 +58,9 @@ its first lines (`step.md` for every agent block); keep those in step with this.
   `docs/ux/pages/`, `map.md` for a route, the vocabulary or `components.md` for a new name.
   `golem/tests/test_web.py` checks the book's routes and nav against the app.
 - Small steps, one commit each.
+- **Making a fix golem's triage proposed** (its prompt from the Reports page names it, F12):
+  end the commit that makes it with a `Golem-Fix: F12` trailer. golem reads main's trailers
+  to mark the fix merged, then fixed once it's running it.
 
 ## Commands
 

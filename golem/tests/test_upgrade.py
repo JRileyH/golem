@@ -164,3 +164,23 @@ def test_the_settings_tab_drops_a_failed_upgrade_once_golem_has_moved_on(golem):
     act(client, action="check-version")  # upgraded by hand on the box since
     html = client.get("/settings").text
     assert f"Running {NEW[:7]}, up to date." in html and "Last upgrade" not in html
+
+
+def test_a_fix_the_architect_took_is_merged_then_fixed_as_the_version_check_finds_it(golem):
+    from golem.store import INTERNAL, TRIAGE
+
+    golem.store.internal_project()
+    job = golem.store.add_job(INTERNAL, "change", "Triage golem's reports up to #1", "triage", start=TRIAGE)
+    [fix, other] = golem.store.add_triaged(job.id, 0, [("Say the port", "Change: say it.", "code", []), ("Back off", "Retry.", "code", [])], {})
+    run(golem.control.decide(fix.id, True, ""))
+    run(golem.control.decide(other.id, True, ""))
+    name = f"F{fix.id}"
+    golem.deployer.versions = [behind(1, fixes={name: {"sha": NEW, "running": False}}), finished("done") | {"fixes": {name: {"sha": NEW, "running": True}}}]
+    run(golem.scheduler.upgrades.check())
+    assert golem.store.proposal(fix.id).stage == "merged" and not [s for s in news(golem) if name in s]
+    run(golem.scheduler.upgrades.check())
+    assert golem.store.proposal(fix.id).stage == "fixed" and f"golem is running {name}, the fix you took: “Say the port”." in news(golem)
+    assert golem.store.proposal(other.id).stage == ""  # no commit names it: still taken
+
+    assert golem.control.mark_fixed(other.id) == f"Marked F{other.id}, “Back off”, fixed."  # made without the trailer (docs/ux R6)
+    assert golem.store.proposal(other.id).stage == "fixed" and [p.id for p in golem.store.taken_fixes()] == []

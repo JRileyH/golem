@@ -361,9 +361,14 @@ class Control:
         """The Architect's thumbs up or down on a proposal, with why if they say. Up queues it as a change
         once its project has room for one (one at a time, unless it allows more)."""
         p = self.store.proposal(proposal_id)
-        if p is None or p.state != "open":
+        dropped = p is not None and p.slug == INTERNAL and p.state == "accepted" and p.stage == "" and not accepted  # taken, then not made
+        if p is None or (p.state != "open" and not dropped):
             raise ControlError("That proposal has been decided already.")
         reason = " ".join(reason.split())[:1000]
+        if dropped:
+            self.store.decide_proposal(p.id, False, reason)
+            self.store.decide_reports(p.id, "dismissed")
+            return f"Not doing {triage.name(p)}, “{p.title}”." + (" golem's triage takes why into account next time." if reason else "")
         if p.slug == INTERNAL:  # a fix to golem itself (triage.py): the Architect makes it, so nothing's built
             p = self.store.decide_proposal(p.id, accepted, reason)
             self.store.decide_reports(p.id, "accepted" if accepted else "dismissed")
@@ -380,6 +385,16 @@ class Control:
         if p.built_by:
             return f"Accepted “{p.title}”: job {p.built_by} builds it."
         return f"Accepted “{p.title}”: it's built once {project.name}'s current job is done."
+
+    def mark_fixed(self, proposal_id: int) -> str:
+        """The Architect says a fix to golem they took is made, when its commit didn't say so (docs/ux R6)."""
+        p = self.store.proposal(proposal_id)
+        if p is None or p.slug != INTERNAL or p.state != "accepted":
+            raise ControlError("That's not a fix to golem you took.")
+        if p.stage == "fixed":
+            raise ControlError(f"{triage.name(p)} is fixed already.")
+        self.store.ship_fix(p.id, "fixed")
+        return f"Marked {triage.name(p)}, “{p.title}”, fixed."
 
     async def dismiss(self, proposal_id: int) -> str:
         """The Architect clears a proposal off their list without a thumbs up or down: it stops waiting on

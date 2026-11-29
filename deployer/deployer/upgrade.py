@@ -40,6 +40,8 @@ HEALTH_POLL = 5
 SERVICES = ("golem", "deployer")
 HELPER = "golem-upgrade"  # the helper container's name: one upgrade at a time
 SHOWN = 30  # commits listed as what's new
+FIX_TRAILER = "Golem-Fix"  # a commit's trailer naming the fix to golem it makes, "Golem-Fix: F12" (golem's triage.py)
+FIXES_SCANNED = 300  # of main's latest commits, for the fixes they name
 GITHUB_SSH = re.compile(r"^(?:ssh://)?git@github\.com[:/](.+?)(?:\.git)?/?$")
 
 # Runs a command and returns (exit code, output). Docker commands go through one, so
@@ -139,6 +141,7 @@ class Upgrader:
             _, ahead = self.git("rev-list", "--count", f"{latest}..{head}")
         return {
             "enabled": True,
+            "fixes": self.fixes(latest),
             "running": self.running,
             "checkout": head,
             "latest": latest,
@@ -150,6 +153,23 @@ class Upgrader:
             "fetch_error": problem,
             "upgrade": self.status(),
         }
+
+    def fixes(self, latest: str) -> dict[str, dict]:
+        """The fixes to golem that main's latest commits name in a `Golem-Fix:` trailer (golem's
+        triage.py), by name (F12): the newest commit naming each, and whether what's running has it."""
+        if not latest:
+            return {}
+        code, log = self.git("log", f"-{FIXES_SCANNED}", f"--format=%H%x09%(trailers:key={FIX_TRAILER},valueonly,separator=%x2C)", latest)
+        if code != 0:
+            return {}
+        _, ran = self.git("rev-list", f"-{FIXES_SCANNED * 2}", self.running) if self.running else (0, "")
+        has, found = set(ran.split()), {}
+        for line in log.splitlines():
+            sha, _, names = line.partition("\t")
+            for name in re.split(r"[,\s]+", names.strip()):
+                if re.fullmatch(r"[Ff]\d+", name):
+                    found.setdefault(name.upper(), {"sha": sha, "running": sha in has})
+        return found
 
     def status(self) -> dict | None:
         try:

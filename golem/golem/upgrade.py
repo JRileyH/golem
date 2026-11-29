@@ -20,6 +20,7 @@ import json
 import logging
 from datetime import UTC, datetime, timedelta
 
+from . import triage
 from .deployer_client import Deployer, DeployerError
 from .store import Store, now
 from .talk import STATUS, Talk
@@ -87,6 +88,8 @@ class Upgrades:
             return self.version()
         v["checked"] = now()
         self.store.put("version", json.dumps(v))
+        for said in triage.settle(self.store, v.get("fixes") or {}):  # the fixes to golem the Architect took, as main has them
+            await self.chat.send(STATUS, said)
         await self.settle(v)
         if self.auto and self.state == "" and self.due(v):
             self.store.put("upgrade", "pending")

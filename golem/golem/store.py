@@ -191,7 +191,10 @@ CREATE TABLE IF NOT EXISTS proposals (
     created_at TEXT NOT NULL,
     decided_at TEXT,
     issue INTEGER,                   -- its GitHub issue: a record, never read back
-    priority TEXT NOT NULL DEFAULT '' -- a fix to golem (triage.py): critical | major | minor; '' for a project's
+    priority TEXT NOT NULL DEFAULT '', -- a fix to golem (triage.py): critical | major | minor; '' for a project's
+    stage TEXT NOT NULL DEFAULT '',  -- a fix to golem the Architect took: '' (its prompt given) | merged (on main) | fixed (running)
+    fix_commit TEXT NOT NULL DEFAULT '', -- the commit on main that names it (its Golem-Fix trailer)
+    fixed_at TEXT                    -- when golem was first seen running it, or the Architect marked it fixed
 );
 -- Changes on one project that ship together (shipments.py): one job's ship steps carry them all.
 CREATE TABLE IF NOT EXISTS shipments (
@@ -278,7 +281,14 @@ MIGRATIONS = {
         "seen": "TEXT NOT NULL DEFAULT ''",
         "pointed": "TEXT NOT NULL DEFAULT ''",
     },
-    "proposals": {"issue": "INTEGER", "card": "TEXT NOT NULL DEFAULT '{}'", "priority": "TEXT NOT NULL DEFAULT ''"},
+    "proposals": {
+        "issue": "INTEGER",
+        "card": "TEXT NOT NULL DEFAULT '{}'",
+        "priority": "TEXT NOT NULL DEFAULT ''",
+        "stage": "TEXT NOT NULL DEFAULT ''",
+        "fix_commit": "TEXT NOT NULL DEFAULT ''",
+        "fixed_at": "TEXT",
+    },
     "runs": {"step_id": "INTEGER", "glance": "TEXT NOT NULL DEFAULT ''"},  # glance: where its time went (glance.py), once it ended
     "steps": {
         "optional": "INTEGER NOT NULL DEFAULT 0",
@@ -397,6 +407,9 @@ class Proposal:
     issue: int | None = None  # its GitHub issue, a record of it there: golem never reads it back
     card: str = "{}"  # JSON: its fields for the card the Architect decides from (proposals.collect); {} before cards
     priority: str = ""  # a fix to golem (triage.py): critical | major | minor; "" for a project's
+    stage: str = ""  # a fix to golem the Architect took: "" (its prompt given) | merged (on main) | fixed (golem runs it)
+    fix_commit: str = ""  # the commit on main that names it (its Golem-Fix trailer)
+    fixed_at: str | None = None  # when golem was first seen running it, or the Architect marked it fixed
 
 
 @dataclass
@@ -1361,6 +1374,23 @@ class Store:
         """The reports a proposal for golem cites, accepted with it or dismissed."""
         assert state in ("accepted", "dismissed"), state
         self.db.execute("UPDATE reports SET state = ? WHERE proposal_id = ?", (state, proposal_id))
+
+    def taken_fixes(self) -> list[Proposal]:
+        """golem's fixes to itself the Architect took that golem isn't running yet, the first taken first."""
+        rows = self.db.execute(
+            "SELECT * FROM proposals WHERE slug = ? AND state = 'accepted' AND stage != 'fixed' ORDER BY decided_at, id", (INTERNAL,)
+        )
+        return [Proposal(**r) for r in rows]
+
+    def ship_fix(self, proposal_id: int, stage: str, commit: str = "") -> Proposal:
+        """A fix to golem the Architect took, merged (a commit on main names it) or fixed (golem runs it, or the Architect says so)."""
+        assert stage in ("merged", "fixed"), stage
+        self.db.execute(
+            "UPDATE proposals SET stage = ?, fix_commit = CASE WHEN ? != '' THEN ? ELSE fix_commit END,"
+            " fixed_at = CASE WHEN ? = 'fixed' THEN ? ELSE fixed_at END WHERE id = ?",
+            (stage, commit, commit, stage, now(), proposal_id),
+        )
+        return self.proposal(proposal_id)
 
     def report_counts(self, proposal_ids: list[int]) -> dict[int, int]:
         """How many times the trouble each proposal for golem answers has happened, all its reports

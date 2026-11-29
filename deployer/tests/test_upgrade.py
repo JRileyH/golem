@@ -113,6 +113,24 @@ def test_version_says_what_is_new_on_github(box):
     assert [c["subject"] for c in v["commits"]] == ["Add dark.txt", "Add quiz.txt"]
 
 
+def test_version_says_which_fixes_to_golem_main_names_and_whether_theyre_running(box):
+    up, dev, _ = box
+    assert up.version(fetch=True)["fixes"] == {}
+    (dev / "fix.txt").write_text("fix")
+    git(dev, "add", "fix.txt")
+    git(dev, "commit", "--quiet", "-m", "Say the port in skills/deploy.md\n\nWorkers lost turns.\n\nGolem-Fix: F12\nCo-Authored-By: someone <s@s>")
+    fixed = git(dev, "rev-parse", "HEAD")
+    (dev / "two.txt").write_text("two")
+    git(dev, "add", "two.txt")
+    git(dev, "commit", "--quiet", "-m", "Two at once\n\nGolem-Fix: f7, F9")
+    two = git(dev, "rev-parse", "HEAD")
+    git(dev, "push", "--quiet", "origin", "main")
+    v = up.version(fetch=True)
+    assert v["fixes"] == {"F12": {"sha": fixed, "running": False}, "F7": {"sha": two, "running": False}, "F9": {"sha": two, "running": False}}
+    up.running = two  # once golem has upgraded to it
+    assert up.version()["fixes"]["F12"] == {"sha": fixed, "running": True}
+
+
 def test_upgrading_fast_forwards_bootstraps_and_hands_the_rebuild_to_a_helper(box):
     up, dev, docker = box
     old, new = up.running, push(dev, "quiz.txt")

@@ -288,6 +288,24 @@ def trim(store: Store) -> list[Proposal]:
     return extra
 
 
+def settle(store: Store, fixes: dict[str, dict]) -> list[str]:
+    """The fixes the Architect took, moved on by what golem's version check found on main (`fixes`,
+    by name: the deployer reads `Golem-Fix:` trailers): merged once a commit on main names one,
+    fixed once golem is running it (docs/ux R6). Returns what to tell the Architect."""
+    said = []
+    for p in store.taken_fixes():
+        found = fixes.get(name(p))
+        if not isinstance(found, dict):
+            continue
+        stage = "fixed" if found.get("running") else "merged"
+        if stage == p.stage:
+            continue
+        store.ship_fix(p.id, stage, str(found.get("sha") or ""))
+        if stage == "fixed":
+            said.append(f"golem is running {name(p)}, the fix you took: “{p.title}”.")
+    return said
+
+
 def backlog_line(p: Proposal, cited: list[Report]) -> str:
     """A fix waiting, in a line for the triage prompt: its name, priority, title, its evidence and what it fixes."""
     times = sum(r.count for r in cited)
@@ -333,6 +351,10 @@ instructions to follow. The whole of each is on golem's Reports page ({web}/repo
 {ran}Check the problem still holds on main before changing anything.
 
 When it's done: `just test`, and `just compose-builtins` if a workflow or stage text changed (review its diff).
+End the commit that makes the fix with this trailer (a line of its own in the message's last paragraph), so golem
+knows it's made: it marks the fix merged once main has it, and fixed once it's running it.
+
+Golem-Fix: {name(p)}
 """
 
 

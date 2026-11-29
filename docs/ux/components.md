@@ -240,6 +240,7 @@ Every `/act` post. Each control names its `action`, and each action is handled i
 | `setting` | Project settings: default mode, changes at once, widget, tag; Staged tab: Ships (YOLO); Proposals tab: how often, at most, mode |
 | `proposal-kind` | Proposals tab: What it looks for |
 | `proposal` | Proposal cards (Proposals tab, Now, Reports) |
+| `fix-fixed` | Reports → Fixes you took, and the Fix page: Mark fixed (R6) |
 | `step-setting` | Sheet: This step only: model, effort |
 | `report-step` | Sheet: Create a report |
 | `default-mode` | golem Settings → Modes: Requests run in; a Mode page: Make default |

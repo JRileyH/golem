@@ -187,6 +187,9 @@ def test_the_architect_takes_turns_down_or_dismisses_a_fix_why_optional(golem):
         assert [p.id for p in golem.store.proposals(INTERNAL)] == [backoff.id, port.id]  # a dismissed one is as if never proposed
         await golem.control.decide(port.id, True, "")
         assert golem.store.report(made[0].id).state == "accepted"
+        said = await golem.control.decide(port.id, False, "not worth it after all")  # taken, then not made (docs/ux R6)
+        assert said == f"Not doing F{port.id}, “Fix the port”. golem's triage takes why into account next time."
+        assert golem.store.proposal(port.id).state == "rejected" and golem.store.report(made[0].id).state == "dismissed"
 
     run(go())
 

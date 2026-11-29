@@ -524,11 +524,11 @@ def create_app(
             runs = store.runs(job.id)
             step = next((s.id for s in store.steps(job.id) if s.kind == "agent"), None)
             jobs.append((job, sum(r["cost_usd"] or 0 for r in runs), step))
-        backlog = triage.ranked(store)
-        decided = store.proposals(INTERNAL, ("accepted", "rejected"), limit=20)
+        backlog, taken = triage.ranked(store), store.taken_fixes()
+        decided = [p for p in store.proposals(INTERNAL, ("accepted", "rejected"), limit=20) if p not in taken]
         return reportspage.Triage(
             store.get("triage") == triage.ON, jobs, backlog[: triage.SHOWN_FIXES], decided, store.get("triage_mode") or "",
-            tuple(mode_choices()), {p.id: store.proposal_reports(p.id) for p in backlog}, backlog[triage.SHOWN_FIXES :],
+            tuple(mode_choices()), {p.id: store.proposal_reports(p.id) for p in backlog}, backlog[triage.SHOWN_FIXES :], taken,
         )
 
     def golems_fixes() -> list[Proposal]:
@@ -545,7 +545,7 @@ def create_app(
         else:
             prompt = triage.fix_prompt(p, store.proposal_reports(p.id), settings.url("golem"), scheduler.version())
             body = reportspage.fix_page(p, prompt)
-        return respond(request, p.title, body, signed_in(request), here="reports", up=("/reports", "Reports"))
+        return respond(request, f"{triage.name(p)}: {p.title}", body, signed_in(request), here="reports", up=("/reports", "Reports"))
 
     async def projects_page(request: Request) -> Response:
         """Every live project as a card, for anyone (gallery.py)."""
@@ -1018,6 +1018,8 @@ def create_app(
                     taken = store.proposal(_int(form.get("proposal")))
                     if taken and taken.slug == INTERNAL and taken.state == "accepted":  # a fix to golem: its prompt, to copy
                         return _back({"back": f"/reports/proposals/{taken.id}"}, message)
+                case "fix-fixed":
+                    message = control.mark_fixed(_int(form.get("proposal")))
                 case "triage":
                     message = control.set_triage(value == "on")
                 case "triage-mode":

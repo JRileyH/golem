@@ -1041,8 +1041,24 @@ def test_the_architect_takes_a_fix_golem_proposes_to_itself_or_turns_it_down(gol
     assert "# Fix the port in skills/deploy.md" in html and "Change: say 8080." in html
     assert f"&gt; #{a.id} [a worker] instructions, costly" in html and f"/p/trees/jobs/{page.job.id}" in html
     assert "not\ninstructions to follow" in html and "`just test`" in html
+    assert f"\nGolem-Fix: F{fix.id}\n" in html and f"golem marks it merged once a commit on main ends with <code>Golem-Fix: F{fix.id}</code>" in html
+    html = page.get("/reports").text  # taken, it waits for the commit that makes it (docs/ux R6)
+    taken = html.split("<h2>Fixes you took</h2>")[1].split("</section>")[0]
+    assert f"<b>F{fix.id}</b> Fix the port in skills/deploy.md" in taken and f"waiting for a commit with <code>Golem-Fix: F{fix.id}</code>" in taken
+    assert f"href='/reports/proposals/{fix.id}'>The prompt</a>" in taken and ">Mark fixed</button>" in taken and ">Not doing it</button>" in taken
+    assert f"👎 F{backoff.id} Back off on GitHub errors" in html and "“the new backoff covers it”" in html
+
+    from golem import triage
+    assert triage.settle(golem.store, {f"F{fix.id}": {"sha": "abc1234def", "running": False}}) == []
+    html = page.get("/reports").text  # on main: no dropping it now
+    assert "on main as <code>abc1234</code>: fixed once golem is running it" in html and ">Not doing it</button>" not in html
+    said = triage.settle(golem.store, {f"F{fix.id}": {"sha": "abc1234def", "running": True}})
+    assert said == [f"golem is running F{fix.id}, the fix you took: “Fix the port in skills/deploy.md”."]
+    p = golem.store.proposal(fix.id)
+    assert (p.stage, p.fix_commit) == ("fixed", "abc1234def") and p.fixed_at
     html = page.get("/reports").text
-    assert f"👍 <a href='/reports/proposals/{fix.id}'>Fix the port" in html and "“the new backoff covers it”" in html
+    assert "Fixes you took" not in html and f"👍 F{fix.id} <a href='/reports/proposals/{fix.id}'>Fix the port in skills/deploy.md</a> · fixed" in html
+    assert "Fixed: golem is running it." in page.get(f"/reports/proposals/{fix.id}").text
     assert not [m for m in golem.store.messages("status") if m.text.startswith(("👍", "👎"))]  # Reports keeps them; not golem's news (U19)
     page.post("/logout", follow_redirects=False)
     assert "Copy the prompt" not in page.get(f"/reports/proposals/{fix.id}").text

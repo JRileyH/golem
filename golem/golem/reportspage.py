@@ -15,7 +15,7 @@ from html import escape
 from urllib.parse import urlencode
 
 from . import triage
-from .pages import action_form, select_form, setting_row, settings_card
+from .pages import _hidden, action_form, select_form, setting_row, settings_card
 from .proposalspage import proposals_card, report_line
 from .store import Job, Proposal, Report
 from .watch import span
@@ -47,6 +47,7 @@ class Triage:
     modes: tuple[tuple[str, str], ...] = ()  # (key, name): golem's modes, to pick from
     cited: dict[int, list[Report]] = field(default_factory=dict)  # the reports each waiting fix answers, by its id
     backlog: list[Proposal] = field(default_factory=list)  # the rest of the backlog, in order
+    taken: list[Proposal] = field(default_factory=list)  # fixes the Architect took that golem isn't running yet
 
 
 def page(rows: list[Report], state: str, source: str, now: datetime, t: Triage) -> str:
@@ -54,7 +55,8 @@ def page(rows: list[Report], state: str, source: str, now: datetime, t: Triage) 
     body = "<div class=card><ol class=reports>" + "".join(_row(r, now) for r in rows) + "</ol></div>" if rows else "<p class=empty>No reports here.</p>"
     # what waits on the Architect, then what happened, then the feature's settings (docs/ux decision U25)
     return (
-        f"<section class=reports-page>{proposals_card(t.waiting, '/reports', golems=True, cited=t.cited, backlog=t.backlog)}<h2 class=section-title>Reports</h2>"
+        f"<section class=reports-page>{proposals_card(t.waiting, '/reports', golems=True, cited=t.cited, backlog=t.backlog)}"
+        f"{taken_card(t.taken)}<h2 class=section-title>Reports</h2>"
         f"{ABOUT}{filters}{body}{decided_card(t.decided)}{triage_card(t, now)}</section>"
     )
 
@@ -94,12 +96,39 @@ def triage_card(t: Triage, now: datetime) -> str:
     return settings_card("Triage", rows, how, id="triage", after=lately)
 
 
+def taken_card(taken: list[Proposal]) -> str:
+    """The fixes the Architect took that golem isn't running yet, each closed by the commit that
+    makes it (docs/ux R6): its prompt again, Mark fixed, and Not doing it until a commit names it."""
+    if not taken:
+        return ""
+    rows = ""
+    for p in taken:
+        if p.stage == "merged":
+            where = f"on main as <code>{escape(p.fix_commit[:7])}</code>: fixed once golem is running it"
+            drop = ""
+        else:
+            where = f"waiting for a commit with <code>Golem-Fix: {triage.name(p)}</code>"
+            drop = (f"<form method=post action=/act class=inline>{_hidden(action='proposal', proposal=p.id, value='reject', back='/reports')}"
+                    "<button class=quiet>Not doing it</button></form>")  # fmt: skip
+        fixed = f"<form method=post action=/act class=inline>{_hidden(action='fix-fixed', proposal=p.id, back='/reports')}<button>Mark fixed</button></form>"
+        rows += (
+            f"<li><b>{triage.name(p)}</b> {escape(p.title)}<span class=sub>{where}</span>"
+            f"<div class=row-form><a class=button href='/reports/proposals/{p.id}'>The prompt</a>{fixed}{drop}</div></li>"
+        )
+    return (
+        "<section class='card taken' id=taken><h2>Fixes you took</h2><p class=sub>Each is closed by the commit that makes it: "
+        "its prompt asks for a <code>Golem-Fix</code> trailer, and golem marks it merged once main has it and fixed once "
+        f"it's running it. Mark fixed covers one made without it.</p><ol class=links-list>{rows}</ol></section>"
+    )
+
+
 def decided_card(decided: list[Proposal]) -> str:
     if not decided:
         return ""
     rows = "".join(
-        f"<li>{'👍' if p.state == 'accepted' else '👎'} "
+        f"<li>{'👍' if p.state == 'accepted' else '👎'} {triage.name(p)} "
         + (f"<a href='/reports/proposals/{p.id}'>{escape(p.title)}</a>" if p.state == "accepted" else escape(p.title))
+        + (" · fixed" if p.stage == "fixed" else "")
         + (f"<span class=sub>“{escape(p.reason)}”</span>" if p.reason else "")
         + "</li>"
         for p in decided
@@ -113,10 +142,20 @@ def fix_page(p: Proposal, prompt: str) -> str:
         "<button type=button class=primary onclick=\"navigator.clipboard.writeText(document.getElementById('fix').value)"
         ".then(() => this.textContent = 'Copied')\">Copy the prompt</button>"
     )
-    state = {"open": "Not decided yet.", "accepted": "You took it.", "rejected": "You turned it down."}.get(p.state, "")
+    name = triage.name(p)
+    state = {"open": "Not decided yet.", "rejected": "You turned it down.", "dismissed": "You dismissed it."}.get(p.state, "")
+    fixed = ""
+    if p.state == "accepted":
+        state = {
+            "": f"You took it: golem marks it merged once a commit on main ends with <code>Golem-Fix: {name}</code>.",
+            "merged": f"You took it, and it's on main as <code>{escape(p.fix_commit[:7])}</code>: fixed once golem is running it.",
+            "fixed": "Fixed: golem is running it.",
+        }.get(p.stage, "You took it.")
+        if p.stage != "fixed":
+            fixed = f"<form method=post action=/act class=inline>{_hidden(action='fix-fixed', proposal=p.id, back=f'/reports/proposals/{p.id}')}<button>Mark fixed</button></form>"
     return (
-        f"<section class='card fix'><h2>{escape(p.title)}</h2><p class=sub>{state} Paste this into a Claude Code session "
-        f"in golem's repo: it has the fix and the reports it answers.</p><div class=row-form>{copy}</div>"
+        f"<section class='card fix'><h2>{name}: {escape(p.title)}</h2><p class=sub>{state} Paste this into a Claude Code session "
+        f"in golem's repo: it has the fix and the reports it answers.</p><div class=row-form>{copy}{fixed}</div>"
         f"<textarea id=fix readonly rows=24 aria-label='The prompt'>{escape(prompt)}</textarea></section>"
     )
 
