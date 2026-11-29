@@ -9,12 +9,13 @@ import re
 import zlib
 from dataclasses import replace
 from html import escape
+from pathlib import Path
 from urllib.parse import quote, unquote
 
 import pytest
 from starlette.testclient import TestClient
 
-from golem import plan, pwa, web
+from golem import pages, plan, pwa, web
 from golem.control import Control
 from golem.events import Events
 from golem.live import LiveRuns, view
@@ -1521,3 +1522,84 @@ def test_proposals_and_triage_each_pick_a_mode_where_they_are_set(golem, page):
     assert "triage%20runs%20in%20OpenCode%20free%20mode" in act(page, action="triage-mode", value="opencode-free")
     html = page.get("/reports").text
     assert "value='triage-mode'" in html and "<option value='opencode-free' selected>OpenCode free</option>" in html
+
+
+# --- the UX book (docs/ux) keeps up with the app -----------------------------------------
+
+BOOK = Path(__file__).resolve().parents[2] / "docs" / "ux"
+
+
+def _routes(app) -> set[str]:
+    """Every route the app serves, as written in create_app (Host's sub-app aside: the Public gallery's other host)."""
+    from starlette.routing import Route
+
+    return {r.path for r in app.router.routes if isinstance(r, Route)}
+
+
+def _mapped() -> set[str]:
+    """The routes docs/ux/map.md lists under "Every route": each backticked path in a table's first column."""
+    text = (BOOK / "map.md").read_text()
+    section = text[text.index("## Every route") : text.index("## What the map shows")]
+    first = [line.split("|")[1] for line in section.splitlines() if line.startswith("| `")]
+    return {path for cell in first for path in re.findall(r"`(/[^`]*)`", cell)}
+
+
+def test_every_route_is_in_the_ux_books_map_and_every_mapped_route_is_served(golem, page):
+    served, mapped = _routes(page.app), _mapped()
+    assert not served - mapped, f"routes missing from docs/ux/map.md: {sorted(served - mapped)}"  # add them there, with where they're reached from
+    assert not mapped - served, f"routes in docs/ux/map.md the app doesn't serve: {sorted(mapped - served)}"
+
+
+def test_the_main_nav_and_the_tabs_are_the_books(golem):
+    readme = (BOOK / "README.md").read_text()
+    row = lambda name: next(line for line in readme.splitlines() if line.startswith(f"| **{name}** |"))  # noqa: E731
+    assert " · ".join(label for _, _, label in pages.TABS) in row("Main nav")  # docs/ux/README.md, the vocabulary
+    project = golem.store.add_project("birds", "Birds", "")
+    tabs = re.findall(r">([A-Z][a-z]+)</a>", pages.project_tabs(project, 1, "jobs", True))
+    assert " · ".join(tabs) in row("Project tabs")
+    assert " · ".join(label for _, _, label in pages.SETTINGS_TABS) in row("Settings tabs")
+
+
+def test_every_page_is_reachable_by_links_and_none_links_to_a_redirect(golem, page):
+    """A crawl of the signed-in app from Now: every page in docs/ux/map.md's Pages table is a link
+    away from the Main nav (docs/ux decisions U1–U10), and nothing links to an address that's only
+    a redirect now."""
+    from golem.store import INTERNAL, TRIAGE
+
+    start(golem, page.job, "mvp")  # its steps written, each with its Step page
+    golem.store.add_trial("trees", "two ways", "Two Ways")
+    golem.store.add_proposals("trees", page.job.id, "polish", [("Sounds", "Clicks.")])
+    golem.store.internal_project()
+    triaged = golem.store.add_job(INTERNAL, "change", "Triage golem's reports", "triage", start=TRIAGE)
+    [fix] = golem.store.add_proposals(INTERNAL, triaged.id, "code", [("Back off", "Change: retry later.")])
+    golem.store.decide_proposal(fix.id, True, "")
+    sign_in(page)
+    text = (BOOK / "map.md").read_text()
+    table = text[text.index("### Pages") : text.index("### Redirects")]
+    pages_ = {re.search(r"`([^`]+)`", line).group(1) for line in table.splitlines() if line.startswith("| `")}
+    unlinked = {"/widget/{site}"}  # framed on each project's own site, not linked from golem
+    redirects = {"/jobs/{job_id:int}", "/trials", "/trials/{trial_id:int}", "/p/{slug}/jobs"}
+    pattern = lambda path: re.compile("^" + re.sub(r"\{\w+:int\}", r"\\d+", re.sub(r"\{\w+\}", "[^/]+", path)) + "$")  # noqa: E731
+    seen, todo, reached, bad = set(), ["/"], set(), []
+    skip = re.compile(r"^/(act|events|cards|fonts|icon|manifest|sw\.js|push|widget\.js|login|logout|staged/\d+/view|trials/\d+/(view|csv))|/options/")
+    while todo and len(seen) < 400:
+        path = todo.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        r = page.get(path, follow_redirects=False)
+        assert r.status_code in (200, 303), (path, r.status_code)
+        if r.status_code != 200 or not r.headers["content-type"].startswith("text/html"):
+            continue
+        for route in pages_:
+            if pattern(route).match(path):
+                reached.add(route)
+        for href in re.findall(r"href='?(/[^'\s>#?]*)", r.text):
+            if skip.search(href):
+                continue
+            if any(pattern(x).match(href) for x in redirects):
+                bad.append((path, href))
+            elif href not in seen:
+                todo.append(href)
+    assert not bad, f"links to a redirect: {bad[:5]}"
+    assert not pages_ - unlinked - reached, f"pages no link reaches: {sorted(pages_ - unlinked - reached)}"

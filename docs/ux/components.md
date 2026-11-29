@@ -239,9 +239,9 @@ Every `/act` post. Each control names its `action`, and each action is handled i
 | `upgrade`, `check-version`, `auto-upgrade` | golem Settings: golem (version) |
 | `triage`, `triage-mode`, `reports-clear` | Reports: Triage |
 
-## Target
+## Built in the rebuild (2026-11-29)
 
-How the components change with the decisions.
+What the decisions changed in the components. Each is built; the sections above describe them as they are.
 
 ### Setting row (U42)
 

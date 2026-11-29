@@ -53,6 +53,10 @@ its first lines (`step.md` for every agent block); keep those in step with this.
   deploy whatever is on its `main` to the box with Docker access, so no token
   golem or a worker holds may ever write to it, and `GOLEM_REPO_TOKEN` (the
   deployer's alone) is read-only.
+- **Changing the web app**: read `docs/ux/README.md` first, and place anything new by its
+  "Where things go" rules. Update the UX book in the same commit: the page's file in
+  `docs/ux/pages/`, `map.md` for a route, the vocabulary or `components.md` for a new name.
+  `golem/tests/test_web.py` checks the book's routes and nav against the app.
 - Small steps, one commit each.
 
 ## Commands

@@ -21,32 +21,12 @@ prompts, models and effort can be tuned.
 │ │ slug · step →    │ │                    │                │
 │ ├ Most usage ──────┤ ├ By model and effort┤                │
 │ └──────────────────┘ └────────────────────┘                │
+│ ┌ Trials: which mode won ──────────────────────────────┐   │ 8
+│ │ Picked: Claude power: 3 · OpenCode free: 1           │   │
+│ │ Trial 3: Quiz mode [ready] Tree Cards · A: … vs B: … │   │
+│ └──────────────────────────────────────────────────────┘   │
 └────────────────────────────────────────────────────────────┘
 ```
-
-## Target
-
-Insights is a Main nav section of its own (U2): no Back link, **Insights** lit. Its page stays
-as it is, plus the list of trials across projects (U9).
-
-```
-┌─ Top bar:                         Insights ──────────────┐
-│ [7 days] [30 days] [All time]                            │
-│ … tiles, findings, bars, slowest steps … (unchanged)     │
-│ ┌ Trials: which mode won ──────────────────────────────┐ │ 8
-│ │ Claude power won 3 of 4 · OpenCode free won 1        │ │
-│ │ Trial 3: Quiz mode · Tree Cards       [ready]        │ │
-│ │ A: Claude power vs B: OpenCode free · 3 Nov          │ │
-│ │ Trial 2: Units · Recipe Scaler        [picked B]     │ │
-│ └──────────────────────────────────────────────────────┘ │
-├──────────────────────────────────────────────────────────┤
-│ ∿Now② ▣Projects ⚑Reports① ◔Insights ⚙Settings            │
-└──────────────────────────────────────────────────────────┘
-```
-
-What changes:
-- Built (2026-11-29): in the Main nav (U2, U3); no longer linked from golem Settings (U4).
-- 8. **Trials: which mode won**: built (2026-11-29).
 
 ## Elements
 

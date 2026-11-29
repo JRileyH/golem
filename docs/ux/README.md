@@ -15,14 +15,13 @@ and `brand.py`.
 | [components.md](components.md) | The pieces pages are made of, each drawn and named |
 | [features.md](features.md) | Every feature, with every place it shows up |
 | [findings.md](findings.md) | The audit: what's buried, duplicated, dead or broken |
-| [decisions.md](decisions.md) | Where each thing goes: numbered proposals (U1…) and the Architect's call on each |
+| [decisions.md](decisions.md) | Why each thing is where it is: numbered proposals (U1…), the Architect's call on each, and when it was built |
 | [pages/](pages/) | One file per page: its wireframe, each element in order, and how you get there |
 
-**Status (2026-11-29):** each page file has a **Today** wireframe (the app as it is) and a
-**Target** one (the app once the decisions are built), and so do [map.md](map.md#target) and
-[components.md](components.md#target). Every item in [decisions.md](decisions.md) is marked
-(U1–U43), and the rebuild works through the Targets area by area. Once an area is rebuilt, its
-Target becomes its Today.
+**Status (2026-11-29):** this is the app as it is, after the rebuild the decisions in
+[decisions.md](decisions.md) (U1–U43, all built) called for. [findings.md](findings.md) keeps what
+was wrong before, and what fixed each. Keep the book true as the app changes: see
+[Where things go](#where-things-go).
 
 ## Vocabulary
 
@@ -118,27 +117,21 @@ Desktop (64rem and wider): the Tab bar and the Top bar's + New project go, and t
 | **Step** / **block** | One piece of a job's workflow (spec, build, review, Ship…) |
 | **Route strip** | A job drawn as a row of Chips, one per block |
 | **Chip** | One block in a Route strip (✓ done, ▶ now, ? waiting on you, ✗ failed). Tapping it opens the Sheet |
-| **Steps list** | The Job pane's list of every block, with times, summaries and Skip |
+| **Steps list** | The Job pane's list of every block, with times, summaries, and Skip on optional steps still to come |
 | **Job row** | A job in the Jobs pane's list: title, Badge, a line of words, Route strip |
 | **Job card** | A job on Now: project, title, Badge, Route strip, and its Ask card if it has one |
 | **Badge** | A job's state in a word: Working, Needs you, Queued, Live, Done, Failed… |
 | **Ask card** | golem waiting on the Architect: a check-in, a pick, a staged change, a trial arm, or a question |
-| **Request box** | "Ask for…" on the Jobs pane: the text box, Workflow, Mode, Compare with, Ship, and Ask |
+| **Request box** | "Ask for…" on the Jobs pane: the text box and Ask, then **Options** (a fold: Workflow, Mode, Compare with, Ship, as a grid) |
 | **Proposal card** | One of golem's proposals, with 👍 / 👎 / Dismiss |
 | **Activity** | A job's messages, oldest first (golem's on the left, the Architect's on the right) |
 | **Widget** | The panel on the Architect's project sites, with its **widget tabs**: Ask · Staged · Trials |
 | **Public gallery** | `/projects` (and `projects.<domain>`): live projects, for anyone. Not part of the frame |
 
-### New names in the Target
-
-| Name | What it is | Decision |
-| --- | --- | --- |
-| **Options** | The Request box's fold of Workflow, Mode, Compare with and Ship, laid out as a grid | U11 |
-
 ### Words for where something lives
 
 - **"in the Main nav"**: one of the sections. Every page can reach it in one tap.
-- **"a project tab"**: one of the Project tabs.
+- **"a project tab"**: one of the Project tabs. **"a Settings tab"**: one of golem Settings' tabs.
 - **"on Now"**, **"on the Jobs pane"**, **"on the Job pane"**, **"in the Sheet"**, **"in golem Settings"**, **"in Project settings"**.
 - **"a card on X"**: a card of its own on page X.
 - **"a row in card Y"**: a setting row inside an existing card.
@@ -146,6 +139,45 @@ Desktop (64rem and wider): the Tab bar and the Top bar's + New project go, and t
 
 ## Where things go
 
-*Not written yet: these rules come out of the decision pass (Phase 4 of the plan). Until then,
-before adding UI, find the nearest existing place in [map.md](map.md) and the matching page file,
-and add the new element there. Name it in this book in the same commit.*
+Every place in the app is a decision ([decisions.md](decisions.md)), and these rules are what
+those decisions add up to. Before adding anything to the web app, place it by them, in this
+order, and write it into this book in the same commit.
+
+1. **About the whole of golem, and visited on its own**: a Main nav section. There are five (Now ·
+   Projects · Reports · Insights · Settings), as many as the phone's Tab bar holds; a sixth is the
+   Architect's call. Almost everything fits in one of the five.
+2. **About one project, and something the Architect comes back to**: a project tab (Jobs · Staged ·
+   Trials · Proposals · Settings). A thing a project has many of gets a tab with their list; one of
+   them with more than a row's worth gets a page under its tab, lighting it (a Trial page).
+3. **About one job**: the Job pane. A job's controls live there and nowhere else (U12).
+4. **About one step**: the Sheet. Its controls come back to the page under it (U14).
+5. **Waiting on the Architect**: an Ask card on its job, which Now shows under Needs you, and a count
+   on its tab. The buttons on an Ask card are answers, never skips (U43).
+6. **Now** is what's happening across every project, right now: golem's news, Needs you, Running,
+   Up next, Recently done (U37). Nothing set up or browsed goes there.
+7. **A feature's settings live with the feature** (U26): on its tab or page (Staged → Ships;
+   Proposals → How golem proposes; Reports → Triage). Project settings and golem Settings hold only
+   what's about the whole project or the whole of golem.
+8. **A setting is a setting row** in a grouped card (`pages.setting_row`, `pages.settings_card`):
+   a label, a short hint, the control on the right, and any long explanation folded under "How it
+   works" (U42). A list of things the Architect manages gets a tab of its own (Modes, Tags); one of
+   them with more than a row's worth gets a page (a Mode page).
+9. **One thing, one place.** Before adding a second way to do something, move the first. A link to
+   a thing's one place is fine; a second copy of its controls isn't. Build from the shared
+   components ([components.md](components.md): Page tabs, Ask card, Job row, Proposal card, Badge,
+   setting rows) rather than drawing another.
+10. **Back goes back.** Give a page its page above (`respond(up=…)`) and the Back link does the rest
+    (U39); don't add back links of your own. A control posts the page it's on as `back`.
+11. **No dead ends, no redirects linked.** Every page is a link away from the Main nav, and links go
+    to a thing's own address, never one kept only as a redirect for old links.
+12. **A one-time migration is a script or a job, never UI** (Set up previews was).
+13. **Everything has a name here.** A new page gets a file in [pages/](pages/); a new part or
+    component a name in the vocabulary or [components.md](components.md); a new route a row in
+    [map.md](map.md); a feature that moved its row in [features.md](features.md).
+
+A placement these rules don't settle is the Architect's: propose it in
+[decisions.md](decisions.md) as the next U number, and ask.
+
+`golem/tests/test_web.py` checks part of this: every route is in [map.md](map.md) and every route
+there is served; the Main nav, Project tabs and Settings tabs are the vocabulary's; and a crawl from
+Now reaches every page in map.md's Pages table without linking to a redirect.

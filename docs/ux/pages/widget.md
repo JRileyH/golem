@@ -12,8 +12,8 @@ a trial's arms.
 
 | Switch | What it does |
 | --- | --- |
-| The script tag on every page | Every project page loads `golem.<domain>/widget.js`. Lint checks this before every push, while the project's **golem's widget** setting is on (Project settings card 4) |
-| The `golem-widget` cookie on this device | Without it, widget.js does nothing. Signing in sets it and signing out clears it. golem Settings → **golem on your apps** → Widget: on/off also sets or clears it |
+| The script tag on every page | Every project page loads `golem.<domain>/widget.js`. Lint checks this before every push, while the project's **Lint: widget on every page** is on (Project settings → golem's widget and lint) |
+| The `golem-widget` cookie on this device | Without it, widget.js does nothing. Signing in sets it and signing out clears it |
 | Signed out when the panel loads | The panel hides itself and clears the cookie |
 
 ## Today
@@ -45,24 +45,6 @@ a trial's arms.
 └─────────────────────────────────────────────────┘
 ```
 
-## Target
-
-The panel stays as it is. What changes is where it sends the Architect, and when it shows:
-
-```
-│ │ [Ask]  Staged ①  Trials                     │ │
-│ │ …                                           │ │
-│ │ Ask → Toast: "Asked. Open ↗"                │ │  → /p/<slug>/jobs/<id>
-│ │ Staged: Quiz mode  #14 ↗ …                  │ │  → /p/<slug>/jobs/<id>
-│ │         On golem ↗                          │ │  → the project's Staged tab
-│ │ Trials: Trial 3: Quiz mode ↗                │ │  → /p/<slug>/trials/<id>
-│ │         (none: "No trial waiting. Trials ↗")│ │  → the project's Trials tab
-```
-
-What changes:
-- **When it shows**: wherever the Architect is signed in. golem Settings' device switch goes (U21). The project's switch is relabelled "Lint: widget on every page" (U24).
-- Project settings explains what each widget tab does (U34).
-
 ## Elements
 
 1. **Shell**: grip ⋮⋮, "golem", tuck "–"; when tucked, a side tab. Where it sits and whether it's tucked are kept per browser.
@@ -78,4 +60,3 @@ Any page of a live project, signed in to golem on that device.
 ## Notes
 
 - The project's Staged tab in golem has the same list.
-- Two different "Widget: on/off" buttons control it: one per device (golem Settings) and one per project (Project settings, which is really about lint).

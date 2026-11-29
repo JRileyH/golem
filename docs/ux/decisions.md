@@ -4,9 +4,9 @@ One numbered item per thing to place, fix or remove. Each says where it is now, 
 and why. The Architect marks each item ("U3 yes", "U7 no: make it a project tab", "U12 ?") and
 their call and reason go under **Call**.
 
-**Status (2026-11-29):** every item is marked: U1–U35, then U36–U43 (section L), which came out of
-the first marks. The target the calls add up to is drawn in [map.md](map.md#target) and in each
-page file's **Target** wireframe, and the rebuild works through it area by area.
+**Status (2026-11-29):** every item is marked (U1–U35, then U36–U43, which came out of the first
+marks) and built; each says when under **Built**. The rules they add up to are README's
+[Where things go](README.md#where-things-go). Ideas for later are at the bottom.
 
 Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings.md](findings.md).
 
@@ -194,6 +194,7 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 ### U26. A feature's settings live on its page
 - **Proposal (a rule):** a feature with a page or tab of its own keeps its settings there: Staged → YOLO, Proposals → how often and kinds, Reports → Triage. Settings pages hold only what's about the whole project or the whole of golem.
 - **Call:** Yes.
+- **Built:** 2026-11-29: the Staged, Proposals and Reports pages hold their features' settings, and the rule is rule 7 of README's Where things go.
 
 ### U27. Settings are setting rows in grouped cards
 - **Now:** mostly one card per switch, each with a paragraph.
