@@ -31,7 +31,6 @@ What it's for: starting a project golem builds, or adopting a repo golem didn't 
 ## Target
 
 The page stays as it is, with three fixes:
-- Text typed into it survives a refresh, focused or not (U30), and the address still fills from the name after one (U31).
 - Workflow, Mode and Tag sit in the same grid as the Request box's Options (U11's note), so the selects line up.
 
 ```
@@ -58,4 +57,4 @@ Projects.
 
 ## Notes
 
-- If anything changes while the Architect is typing, a field that has lost focus is wiped by the live refresh (seen in the local demo; see findings).
+- Text typed into it survives the live refresh, focused or not, and the address still fills from the name after one (U30, U31).

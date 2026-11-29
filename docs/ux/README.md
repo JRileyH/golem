@@ -107,7 +107,7 @@ Desktop (64rem and wider): the Tab bar and the Top bar's + New project go, and t
 | **Project settings** | `/p/<slug>/settings`: settings for one project |
 | **Card** | A block in Main with a heading (`section.card`). Most pages are a stack of these |
 | **Setting row** | One control in a card: a label, then an on/off button, a select or a checkbox |
-| **Region** | A part of a page that refreshes on its own (`pages.region`). A page without regions refreshes all of Main |
+| **Region** | A part of a page that refreshes on its own (`pages.region`). A page without regions refreshes all of Main. Nothing is swapped while a field in it has focus or holds unsent text |
 | **Fold** | A `<details>` that opens on a tap, e.g. "golem's news", "The request and its runs" |
 
 ### Things golem shows about work

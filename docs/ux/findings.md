@@ -42,8 +42,8 @@ local demo. The decision pass (`decisions.md`) turns these into proposals.
 
 | Bug | Status | Where |
 | --- | --- | --- |
-| **The live refresh wipes typed text.** A page without regions (Now, New project, golem Settings, Reports, Insights, Projects) replaces all of Main when anything changes, unless a field has focus *at that moment*. Type into New project → What it's for, tap the page title, and change anything from another device: the text is gone | **Confirmed** in the local demo (Playwright, 2026-11-28) | pages.py `refresh` (`!typing(main)`) |
-| Script hooks bound once at load stop working after that refresh: Notifications buttons and status, New project's address fill, Cmd+Enter and auto-grow on reply boxes | From reading the code, not tested | pages.py SCRIPT, pwa.CLIENT |
+| **The live refresh wipes typed text.** A page without regions (Now, New project, golem Settings, Reports, Insights, Projects) replaces all of Main when anything changes, unless a field has focus *at that moment*. Type into New project → What it's for, tap the page title, and change anything from another device: the text is gone | **Fixed** 2026-11-29 (U30): a field holding unsent text counts as being typed in. Checked in the local demo | pages.py `typing` |
+| Script hooks bound once at load stop working after that refresh: Notifications buttons and status, New project's address fill, Cmd+Enter and auto-grow on reply boxes | **Fixed** 2026-11-29 (U31): send boxes and New project's address fill listen on the document; golem Settings' notifications row sits outside its refreshing parts. Checked in the local demo | pages.py SCRIPT, newproject.SLUG_SCRIPT, home.general |
 | **Every Sheet control lands on Now.** Skip, Undo skip, model/effort, Add context, Run next and Create a report post `back=/#/steps/N`, which is Now, even from a Project page | From the code | pages.py:474 |
 | A Pick in the Sheet returns to the Project page's Jobs pane, not the job, so on a phone the job is gone | From the code | pages.py:455 |
 | The Ship select shows where it's ignored: questions, trials, projects that can't stage | From the code | projectpage.ask_form; bot.py:191 |
@@ -87,3 +87,4 @@ local demo. The decision pass (`decisions.md`) turns these into proposals.
 | golem Settings mixed this device, golem's running and defaults; Modes cramped in one card | Settings tabs: General (This device · Work · golem), Modes with a page per mode, Tags; "golem on your apps" gone (U20, U21, U40, U41) | 2026-11-29 |
 | Now's empty state after Recently done; its raw mode keys; the Architect's 👍/👎 in golem's news | empty state first; modes by name as Job rows say them; decisions only on Reports (U17, U18, U19) | 2026-11-29 |
 | Reports put Triage's settings before the reports; two Proposal cards | fixes waiting · reports · what you decided · Triage; one Proposal card (U25, U28) | 2026-11-29 |
+| The live refresh wiped typed text; hooks bound at load died after a refresh | unsent text counts as typing; hooks on the document (U30, U31) | 2026-11-29 |

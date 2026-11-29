@@ -103,13 +103,16 @@ def _error(f: Filled, name: str) -> str:
     return f"<p class=error role=alert>{escape(f.errors[name])}</p>" if f.errors.get(name) else ""
 
 
-# The address follows the name until it's changed by hand (intake.slugify's rule).
+# The address follows the name until it's changed by hand (intake.slugify's rule). On the document,
+# not on the two fields, so it holds for fields the page's refresh drew again (docs/ux decision U31).
 SLUG_SCRIPT = """<script>
 (() => {
-  const name = document.getElementById('new-name'), slug = document.getElementById('new-slug');
-  if (!name || !slug) return;
   const slugify = (t) => { let s = t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 31).replace(/-+$/, ''); return s.length < 2 ? (s ? s + 'app' : '') : s; };
-  slug.addEventListener('input', () => { slug.dataset.edited = slug.value ? '1' : ''; });
-  name.addEventListener('input', () => { if (!slug.dataset.edited) slug.value = slugify(name.value); });
+  document.addEventListener('input', e => {
+    const slug = document.getElementById('new-slug');
+    if (!slug) return;
+    if (e.target === slug) slug.dataset.edited = slug.value ? '1' : '';
+    else if (e.target.id === 'new-name' && !slug.dataset.edited) slug.value = slugify(e.target.value);
+  });
 })();
 </script>"""

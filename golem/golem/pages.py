@@ -1503,7 +1503,18 @@ SCRIPT = """
   const main = document.getElementById('lanes');
   const sheet = document.getElementById('sheet');
   const sheetBody = sheet.querySelector('.sheet-body');
-  const typing = (root) => root.contains(document.activeElement) && ['TEXTAREA','INPUT','SELECT'].includes(document.activeElement.tagName);
+  // Being typed in: a field with focus, or one holding what was typed and not sent, its value not the
+  // one the page drew (docs/ux decision U30). A part being typed in isn't swapped, so nothing's lost.
+  const typing = (root) => {
+    const at = document.activeElement;
+    if (root.contains(at) && ['TEXTAREA','INPUT','SELECT'].includes(at.tagName)) return true;
+    const fields = root.querySelectorAll('textarea, input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button])');
+    if ([...fields].some(f => f.value !== f.defaultValue)) return true;
+    return [...root.querySelectorAll('select:not([onchange])')].some(s => {  // drawn with none marked, its first is its own
+      const drawn = [...s.options].findIndex(o => o.defaultSelected);
+      return s.selectedIndex !== (drawn < 0 ? 0 : drawn);
+    });
+  };
     function clocks(root) {
     root.querySelectorAll('[data-at]').forEach(el => {
       const at = new Date(el.dataset.at), now = new Date();
@@ -1605,15 +1616,22 @@ SCRIPT = """
     const changed = [...form.querySelectorAll('.option-grid select')].filter(s => !s.disabled && s.value !== s.dataset.default);
     form.querySelector('.ask-options .picked').textContent = changed.map(s => s.selectedOptions[0].textContent.replace(/:.*/, '')).join(', ');
   });
-  document.querySelectorAll('form[data-send]').forEach(form => {
-    const box = form.querySelector('textarea');
-    const fit = () => { box.style.height = 'auto'; box.style.height = box.scrollHeight + 2 + 'px'; };
-    box.addEventListener('input', fit);
-    box.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) form.requestSubmit(); });
-    form.addEventListener('submit', e => {
-      const button = e.submitter || form.querySelector('button.primary');
-      setTimeout(() => { form.querySelectorAll('button').forEach(b => b.disabled = true); button.textContent = 'Sending…'; });
-    });
+  // A box to send something from (form[data-send]) grows with what's typed, sends on Cmd+Enter, and
+  // says it's sending. On the document, not on each box, so it holds for a box a refresh drew (U31).
+  const sender = el => el && el.closest && el.closest('form[data-send]');
+  document.addEventListener('input', e => {
+    const box = e.target;
+    if (box.tagName === 'TEXTAREA' && sender(box)) { box.style.height = 'auto'; box.style.height = box.scrollHeight + 2 + 'px'; }
+  });
+  document.addEventListener('keydown', e => {
+    const form = e.target.tagName === 'TEXTAREA' && sender(e.target);
+    if (form && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) form.requestSubmit();
+  });
+  document.addEventListener('submit', e => {
+    const form = sender(e.target);
+    if (!form) return;
+    const button = e.submitter || form.querySelector('button.primary');
+    setTimeout(() => { form.querySelectorAll('button').forEach(b => b.disabled = true); if (button) button.textContent = 'Sending…'; });
   });
   const oldRefresh = refresh;
   refresh = async () => { await oldRefresh(); dates(main); };

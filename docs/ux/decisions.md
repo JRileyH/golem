@@ -219,11 +219,13 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 - **Now:** typed text is wiped when anything changes, unless the field has focus at that moment (confirmed).
 - **Proposal:** a field with text that hasn't been sent counts as being typed in, so its part isn't swapped.
 - **Call:** Yes.
+- **Built:** 2026-11-29.
 
 ### U31. Page scripts survive a refresh
 - **Now:** buttons wired up at load (Notifications, address fill, Cmd+Enter) can stop working after Main is swapped (from reading the code).
 - **Proposal:** confirm it, then wire them by delegation (one listener on the document).
 - **Call:** Yes.
+- **Built:** 2026-11-29.
 
 ### U32. "Looks good, carry on" only where the check-in can be skipped
 - **Proposal:** show it only when the step can be skipped.
