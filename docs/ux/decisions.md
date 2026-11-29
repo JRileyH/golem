@@ -416,6 +416,10 @@ makes them. Marked R1–R9.
 - **Asked (the Architect):** a `just` command, reachable only over ssh, to reset reports and triage fully after big changes to golem, so what's left is only up to date.
 - **Built:** 2026-11-29: `just reset-reports` (`resetreports.py`) says what will go and asks for `reset`. It deletes every report, golem's fixes to itself and their brief, and golem's own jobs about them (triages, asked-for reports, digests) with their logs. The button is gone; Triage's "How it works" points at the command.
 
+### R11. Starting Insights over is on the box too
+- **Asked (the Architect):** `just reset-insights`, for the same reason as R10: golem changes over time, and old numbers stop applying.
+- **Built:** 2026-11-29: it says what it would leave out and asks for `reset`, but deletes nothing, since Insights' numbers are the jobs' own runs and steps. Insights counts from then on, All time reading Since that day (`resetinsights.py`).
+
 ## Later
 
 Ideas the Architect raised that aren't part of this rebuild.

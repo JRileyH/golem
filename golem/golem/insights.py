@@ -6,6 +6,9 @@ of golem's own steps took (waiting for CI, deploying). Usage is what Claude Code
 would cost at API prices. It's the fair weight for how much of the Claude allowance a run
 used: cached reading counts for little, and haiku for less than opus. Tokens are as
 reported, cached input included. Check-ins are time waiting on the Architect, kept apart.
+
+Once the Architect starts Insights over (`just reset-insights`, resetinsights.py), it counts only
+what ran after that: the jobs keep their runs and steps, so the time estimates still learn from them.
 """
 
 from __future__ import annotations
@@ -25,6 +28,7 @@ GUESS = {"agent": 20, "fix": 15, "setup": 1, "push": 0.5, "pr": 0.5, "checks": 4
 RECENT = 20  # a kind's estimate is the median of its latest this many steps
 SHIPPING = {"lint", "CI", "deploy", "PR", "merge", "push", "set up", "done", "catch up with main"}  # golem's steps, by label
 UNFINISHED = {"error", "limit", "max_turns", "killed"}  # run outcomes that didn't finish the step
+SINCE = "insights_since"  # kv: when the Architect last started Insights over (resetinsights.py); "" or unset for never
 
 
 def kind(step: Step) -> str:
@@ -76,10 +80,15 @@ class Report:
     slowest: list[tuple[Step, str, float]]  # single steps: (step, slug, seconds)
     costliest: list[tuple[Step, str, float]]  # (step, slug, cost)
     agent_kinds: set[str] = field(default_factory=set)
+    since: str = ""  # what it counts from: the window's start, or when Insights last started over if that's later
+    reset: str = ""  # when Insights last started over, if it has
 
 
 def report(store: Store, since: str = "") -> Report:
-    """Everything that ran since `since` (an ISO time; "" for all of it)."""
+    """Everything that ran since `since` (an ISO time; "" for all of it), and since Insights last
+    started over."""
+    reset = store.get(SINCE) or ""
+    since = max(since, reset)
     kinds: dict[str, Tally] = {}
     projects: dict[str, Tally] = {}
     models: dict[str, Tally] = {}
@@ -131,6 +140,8 @@ def report(store: Store, since: str = "") -> Report:
         slowest=[(s, slug, t.seconds) for s, slug, t in sorted(singles, key=lambda x: -x[2].seconds)[:5]],
         costliest=[(s, slug, t.cost) for s, slug, t in sorted(singles, key=lambda x: -x[2].cost)[:5] if t.cost],
         agent_kinds=agent_kinds,
+        since=since,
+        reset=reset,
     )
 
 
@@ -243,6 +254,12 @@ def per_step(store: Store, job_id: int) -> dict[int, Tally]:
         if run["step_id"] and run["ended_at"]:
             tallies.setdefault(run["step_id"], Tally(str(run["step_id"]))).add_run(run)
     return tallies
+
+
+def day(at: str) -> str:
+    """An ISO time's day, as the Architect reads it: "29 Nov 2026"."""
+    d = datetime.fromisoformat(at)
+    return f"{d.day} {d:%b %Y}"
 
 
 def _seconds(start: str | None, end: str | None) -> float:

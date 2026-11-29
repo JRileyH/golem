@@ -74,22 +74,28 @@ nuke:
     bin/nuke.sh
 
 # Delete every report about golem, its fixes to itself and its triage, to start afresh after big changes to golem (says what will go, asks first)
-reset-reports:
+reset-reports: (_reset "resetreports")
+
+# Start Insights' time and usage over from now, once changes to golem have made them out of date (deletes nothing; says what, asks first)
+reset-insights: (_reset "resetinsights")
+
+# One of golem's resets (golem/golem/reset*.py): says what it would do, then does it if you type reset
+_reset module:
     #!/usr/bin/env bash
     set -euo pipefail
     # In the running golem, so it's the code that's live: the image holds golem's code, so a pulled checkout isn't enough.
-    if ! docker compose exec -T golem python -c "import golem.resetreports" 2>/dev/null; then
+    if ! docker compose exec -T golem python -c "import golem.{{module}}" 2>/dev/null; then
         echo "The running golem doesn't have this command yet (or isn't running): upgrade it first, from Settings or with just up, then run this again." >&2
         exit 1
     fi
-    reset() { docker compose exec -T golem python -m golem.resetreports "$@"; }
+    reset() { docker compose exec -T golem python -m golem.{{module}} "$@"; }
     status=0
     reset || status=$?
     if (( status == 3 )); then exit 0; elif (( status != 0 )); then exit "$status"; fi
     echo
     answer=
-    read -r -p "Type reset to delete all of that for good: " answer || true
-    if [[ $answer != reset ]]; then echo "Nothing deleted."; exit 1; fi
+    read -r -p "Type reset to go ahead: " answer || true
+    if [[ $answer != reset ]]; then echo "Nothing changed."; exit 1; fi
     reset --yes
 
 # Build and start the stack

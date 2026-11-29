@@ -113,3 +113,37 @@ def test_a_pick_between_options_waits_like_a_check_in(golem):
     store.update_step(choose.id, state="done", started_at=at(10), ended_at=at(70))
     r = insights.report(store)
     assert (r.waiting.steps, round(r.waiting.seconds / 60), round(r.total.seconds / 60)) == (1, 60, 0)
+
+
+def test_insights_starts_over_from_the_box_and_the_jobs_keep_what_ran(golem):
+    from golem import pages, resetinsights
+
+    store = golem.store
+    assert resetinsights.plan(store) == resetinsights.NOTHING
+    store.add_project("trees", "Trees", "s")
+    job = store.add_job("trees", "new", "r", "standard")
+    spec, fix = steps_of(store, job, ("agent", "spec"), ("agent", "fix"))
+    ran(store, job, spec, 0, 10, cost=1.0)
+    store.update_step(spec.id, state="done", started_at=at(0), ended_at=at(10))
+    text = resetinsights.plan(store)
+    assert text.startswith("This starts Insights over from now: it counts only what runs after this.\n")
+    assert "- Left out: everything it has counted so far, 1 agent run(s) and 1 step(s), 10m of worker time and $1.00 of usage" in text
+    assert "Nothing is deleted" in text
+
+    mark = resetinsights.reset(store)
+    r = insights.report(store)
+    assert (r.total.runs, r.total.steps, r.since, r.reset) == (0, 0, mark, mark)
+    assert resetinsights.plan(store) == resetinsights.NOTHING
+    assert insights.per_step(store, job.id)[spec.id].cost == 1.0 and insights.estimates(store) == {"spec": 600.0}  # the job keeps them
+
+    store.put(insights.SINCE, at(15))  # started over a while ago, and the fix ran since
+    ran(store, job, fix, 20, 30, cost=2.0)
+    store.update_step(fix.id, state="done", started_at=at(20), ended_at=at(30))
+    r = insights.report(store)
+    assert [(t.key, t.steps, t.cost) for t in r.kinds] == [("fix", 1, 2.0)]
+    assert "everything it has counted since 1 Oct 2026, when it last started over, 1 agent run(s)" in resetinsights.plan(store)
+    html = pages.insights(r, [], None)
+    assert "<a href='/insights?days=all' class=on>Since 1 Oct 2026</a>" in html  # not All time any more
+    assert "<p class=hint>Counting only what ran since 1 Oct 2026, when Insights started over.</p>" in html
+    assert "Counting only" not in pages.insights(insights.report(store, since=at(18)), [], 7)  # a window that starts later
+    assert resetinsights.main(["--force"]) == 2  # only --yes, or nothing to say what it'd do

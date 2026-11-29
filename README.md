@@ -234,9 +234,10 @@ phone.
   (reviews, docs, the MVP check-in, your pick) or undo that, pick an option,
   give one upcoming step its own model, effort or context, run a job next or
   last, pause a project or all work, stop a job, and pick a request's mode, a
-  project's default or golem's. **Insights** (from Settings) shows where the time
+  project's default or golem's. **Insights** (in the main nav) shows where the time
   and Claude usage go by kind of step, project and model, and the slowest and
-  costliest steps. Each agent step's sheet has its transcript, or its live tail
+  costliest steps; after changing models or prompts, `just reset-insights` on the
+  box has it count from then on. Each agent step's sheet has its transcript, or its live tail
   while it runs ("Checking on a job" in `docs/runbook.md`).
 - **Reports about golem:** workers report what golem itself got in their way
   with (`golem report`: a wrong skill, a missing tool, a step that cost far too

@@ -24,7 +24,7 @@ from pathlib import Path
 from . import brand, glance, options, plan, pointing, progress, pwa, trials
 from .control import SKIPPED
 from .glance import Glance
-from .insights import Eta, Report, Tally, estimate
+from .insights import Eta, Report, Tally, day, estimate
 from .live import Line, view
 from .store import ACTIVE, EFFORTS, MODELS, OPEN, Job, Project, Step
 from .watch import span
@@ -537,11 +537,15 @@ def report_part(d: SheetData, back: str) -> str:
 
 
 def insights(r: Report, found: list[str], days: int | None) -> str:
-    """Where the time and usage go, and the hot spots."""
+    """Where the time and usage go, and the hot spots. Once Insights has started over (`just
+    reset-insights`), All time is Since that day, and a window reaching back past it says so."""
     windows = "".join(
         f"<a href='/insights{f'?days={n}' if n else '?days=all'}'{' class=on' if n == days else ''}>{label}</a>"
-        for n, label in ((7, "7 days"), (30, "30 days"), (None, "All time"))
+        for n, label in ((7, "7 days"), (30, "30 days"), (None, f"Since {day(r.reset)}" if r.reset else "All time"))
     )
+    head = f"<nav class=windows>{windows}</nav>"
+    if r.reset and r.since == r.reset:
+        head += f"<p class=hint>Counting only what ran since {day(r.reset)}, when Insights started over.</p>"
     t = r.total
     tiles = (
         f"<div class=tiles><div class=tile><span>Worker time</span><b>{span(timedelta(seconds=t.seconds))}</b></div>"
@@ -550,7 +554,7 @@ def insights(r: Report, found: list[str], days: int | None) -> str:
         f"<div class=tile><span>Agent runs</span><b>{t.runs}</b></div></div>"
     )
     if not t.seconds and not t.runs:
-        return f"<section class=insights><nav class=windows>{windows}</nav><p class=empty>Nothing has run in this window yet.</p></section>"
+        return f"<section class=insights>{head}<p class=empty>Nothing has run in this window yet.</p></section>"
     found_html = "<ul class=findings>" + "".join(f"<li>{escape(f)}</li>" for f in found) + "</ul>" if found else ""
     time_rows = [(k.key, k.seconds, span(timedelta(seconds=k.seconds)), _per(k)) for k in r.kinds if k.seconds]
     cost_rows = [(k.key, k.cost, _money(k.cost), _per_cost(k)) for k in sorted(r.kinds, key=lambda k: -k.cost) if k.cost]
@@ -574,7 +578,7 @@ def insights(r: Report, found: list[str], days: int | None) -> str:
             f"the site or pick an option ({r.waiting.steps} {'time' if r.waiting.steps == 1 else 'times'}).</p>"
         )
     return (
-        f"<section class=insights><nav class=windows>{windows}</nav>{tiles}{found_html}"
+        f"<section class=insights>{head}{tiles}{found_html}"
         + bars("Where the time goes", "time", time_rows, t.seconds, "Wall-clock time by kind of step: agent runs, retries included, and golem's own steps such as waiting for CI.")
         + bars("Where the usage goes", "usage", cost_rows, t.cost, "Claude usage at API prices: the fair weight for how much of your allowance it took. Cached reading counts for little, haiku for less than opus.")
         + waiting

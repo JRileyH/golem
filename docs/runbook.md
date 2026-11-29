@@ -318,6 +318,23 @@ has it: pulling the checkout isn't enough, since golem's code is built into its 
 from Settings, or `just up`). If one of those jobs is under way it says so and deletes nothing:
 wait for it, or stop it, and run it again. No page offers this: it's on the box only.
 
+### Starting Insights over
+
+After a change to golem's models, prompts or workflows, what Insights counted before it no
+longer says much about how golem works now. To have it count only from now:
+
+```sh
+cd ~/golem
+just reset-insights
+```
+
+It says what Insights would stop counting and asks you to type `reset`. It deletes nothing: every
+job keeps its steps, runs, costs and transcripts, and Now's time estimates still learn from them.
+Insights just counts from that moment on: its All time window reads "Since" that day, and a window
+reaching back past it says so. Its Trials section isn't touched. Like
+`just reset-reports`, it runs inside the running golem, which must be upgraded to a version that
+has it.
+
 ## Removing golem
 
 ```sh
