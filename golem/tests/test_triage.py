@@ -139,8 +139,7 @@ def test_a_triage_reads_the_new_reports_and_proposes_fixes_to_golem(golem):
         said = golem.chat.texts(STATUS)[-1]
         assert said.startswith("I triaged 5 report(s) about golem itself and propose 1 fix(es) to golem:\n- Fix the port")
         assert said.endswith("on https://golem.unlaunched.dev/reports.")
-        kinds = {k.key for k in insights.report(golem.store, "").kinds}
-        assert "triage" in kinds  # what it costs shows with everything else
+        assert "triage" in insights.report(golem.store, "").besides  # what it costs shows on Insights' Usage, beside the changes
         assert golem.store.reports(source="golem", states=("new",)) == []  # and it filed nothing about itself
 
     run(go())

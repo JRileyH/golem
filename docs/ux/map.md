@@ -74,7 +74,7 @@ where the Back link goes when there's nowhere to go back to.
 | `/insights` | **Insights** | Insights | none | no | Main nav |
 | `/reports` | **Reports** | Reports | none | yes (sign-in card) | Main nav (with a Count while golem's fixes to itself wait); Now (while they wait); a Sheet's "report #N"; golem's own jobs |
 | `/reports/proposals/{proposal_id:int}` | **Fix page** | Reports | ‹ Reports | yes | after 👍 Take it; "What you decided" on Reports |
-| `/steps/{step_id:int}` | **Step page** (the Sheet as a page) | the job's project | ‹ Job #N | no | every Chip (opens as the Sheet; the page itself only on cmd-click or a direct visit); Insights' lists; Reports' Triage |
+| `/steps/{step_id:int}` | **Step page** (the Sheet as a page) | the job's project | ‹ Job #N | no | every Chip (opens as the Sheet; the page itself only on cmd-click or a direct visit); Reports' Triage |
 | `/jobs/{job_id:int}/planned/{position:int}` | **Step page** for a step not started yet | the job's project | ‹ Job #N | no | Chips of a job that hasn't started |
 | `/projects` | **Public gallery** | none (no frame) | none | no | the Projects page's footer (a new tab) |
 | `/widget/{site}` | **Widget** panel (in an iframe on a project site) | none | none | yes (hides itself) | `/widget.js` on every page of every project |

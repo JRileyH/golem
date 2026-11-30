@@ -509,11 +509,19 @@ class Scheduler:
         if self.store.job(job.id).state == "killed":
             return
         if outcome.state in ("done", "skipped", "failed") and job.worktree and step.kind in TREE_STEPS:
-            try:  # where the job's branch is now: what came after it is told from here (about.py)
-                self.store.update_step(step.id, head=await self.workspace.head(project.slug, job=self.tree(job)))
-            except WorkspaceError:
-                pass
+            await self.mark_head(job, project, step)
         await self.settle(self.store.job(job.id), project, self.store.step(step.id), outcome)
+
+    async def mark_head(self, job: Job, project: Project, step: Step) -> None:
+        """Where the job's branch is after a step: what came after it is told from here (about.py),
+        and the lines its commits changed, since the step before that kept one (Insights' size of a change)."""
+        try:
+            head = await self.workspace.head(project.slug, job=self.tree(job))
+            before = about.head_before(self.store.steps(job.id), step)
+            lines = await self.workspace.lines(project.slug, before, job=self.tree(job)) if before and head else None
+            self.store.update_step(step.id, head=head, lines=lines)
+        except WorkspaceError:
+            pass
 
     async def settle(self, job: Job, project: Project, step: Step, outcome: Outcome) -> None:
         name = plan.label(step)

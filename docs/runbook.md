@@ -192,8 +192,9 @@ when it's next live, and what's up next. Projects lists the conversations; a
 project's page (`/p/<slug>`) has its job as a card, with its pieces of work as a
 checklist, each opening a sheet that holds what it did with links to the PRs,
 commits, CI runs and site, its runs and transcript, or its live tail while it
-runs. `/jobs/<n>` shows one job with every step; `/insights` shows where the
-time and usage go; `/reports` (signed in) lists what got in the workers' way
+runs. `/jobs/<n>` shows one job with every step; `/insights` shows how long golem
+takes over a change (its time to live, without waiting on you) and what to fix next, each
+suggestion with the lever that would fix it and a button to report it to triage; `/reports` (signed in) lists what got in the workers' way
 about golem itself, with golem's triage of it and the fixes it proposes; Settings
 sets the default model and effort for each kind of step.
 

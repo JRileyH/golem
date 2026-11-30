@@ -24,7 +24,7 @@ from pathlib import Path
 from . import brand, glance, options, plan, pointing, progress, pwa, trials
 from .control import SKIPPED
 from .glance import Glance
-from .insights import Eta, Report, Tally, estimate
+from .insights import Eta, Tally, estimate
 from .live import Line, view
 from .store import ACTIVE, EFFORTS, MODELS, OPEN, Job, Project, Step
 from .watch import day, span
@@ -533,79 +533,6 @@ def report_part(d: SheetData, back: str) -> str:
 # --- the job page's step lists --------------------------------------------------------
 
 
-# --- insights -------------------------------------------------------------------------
-
-
-def insights(r: Report, found: list[str], days: int | None) -> str:
-    """Where the time and usage go, and the hot spots. Once Insights has started over (`just
-    reset-insights`), All time is Since that day, and a window reaching back past it says so."""
-    windows = "".join(
-        f"<a href='/insights{f'?days={n}' if n else '?days=all'}'{' class=on' if n == days else ''}>{label}</a>"
-        for n, label in ((7, "7 days"), (30, "30 days"), (None, f"Since {day(r.reset)}" if r.reset else "All time"))
-    )
-    head = f"<nav class=windows>{windows}</nav>"
-    if r.reset and r.since == r.reset:
-        head += f"<p class=hint>Counting only what ran since {day(r.reset)}, when Insights started over.</p>"
-    t = r.total
-    tiles = (
-        f"<div class=tiles><div class=tile><span>Worker time</span><b>{span(timedelta(seconds=t.seconds))}</b></div>"
-        f"<div class=tile><span>Usage</span><b>{_money(t.cost)}</b></div>"
-        f"<div class=tile><span>Tokens</span><b>{_count(t.tokens)}</b></div>"
-        f"<div class=tile><span>Agent runs</span><b>{t.runs}</b></div></div>"
-    )
-    if not t.seconds and not t.runs:
-        return f"<section class=insights>{head}<p class=empty>Nothing has run in this window yet.</p></section>"
-    found_html = "<ul class=findings>" + "".join(f"<li>{escape(f)}</li>" for f in found) + "</ul>" if found else ""
-    time_rows = [(k.key, k.seconds, span(timedelta(seconds=k.seconds)), _per(k)) for k in r.kinds if k.seconds]
-    cost_rows = [(k.key, k.cost, _money(k.cost), _per_cost(k)) for k in sorted(r.kinds, key=lambda k: -k.cost) if k.cost]
-    project_rows = [(k.key, k.seconds, span(timedelta(seconds=k.seconds)), _money(k.cost)) for k in r.projects]
-    model_rows = [(k.key, k.cost, _money(k.cost), f"{_n(k.runs, 'run')} · {span(timedelta(seconds=k.seconds))}") for k in r.models]
-    hot = ""
-    if r.slowest:
-        hot += "<h3>Slowest steps</h3><ol class=hot>" + "".join(
-            f"<li><a href='/steps/{s.id}'>{escape(slug)} · {escape(plan.label(s))}</a> <span>{span(timedelta(seconds=sec))}</span></li>"
-            for s, slug, sec in r.slowest
-        ) + "</ol>"
-    if r.costliest:
-        hot += "<h3>Most usage</h3><ol class=hot>" + "".join(
-            f"<li><a href='/steps/{s.id}'>{escape(slug)} · {escape(plan.label(s))}</a> <span>{_money(cost)}</span></li>"
-            for s, slug, cost in r.costliest
-        ) + "</ol>"
-    waiting = ""
-    if r.waiting.steps:
-        waiting = (
-            f"<p class=hint>Not counted above: {span(timedelta(seconds=r.waiting.seconds))} waiting for you to try "
-            f"the site or pick an option ({r.waiting.steps} {'time' if r.waiting.steps == 1 else 'times'}).</p>"
-        )
-    return (
-        f"<section class=insights>{head}{tiles}{found_html}"
-        + bars("Where the time goes", "time", time_rows, t.seconds, "Wall-clock time by kind of step: agent runs, retries included, and golem's own steps such as waiting for CI.")
-        + bars("Where the usage goes", "usage", cost_rows, t.cost, "Claude usage at API prices: the fair weight for how much of your allowance it took. Cached reading counts for little, haiku for less than opus.")
-        + waiting
-        + (f"<div class=two><div>{hot}</div><div>" if hot else "<div class=two><div>")
-        + bars("By project", "time", project_rows, t.seconds, "", small=True)
-        + bars("By model and effort", "usage", model_rows, t.cost, "", small=True)
-        + "</div></div></section>"
-    )
-
-
-def bars(title: str, measure: str, rows: list[tuple[str, float, str, str]], whole: float, note: str, small: bool = False) -> str:
-    """One measure as horizontal bars, biggest first, each with its value and share in words."""
-    if not rows:
-        return ""
-    top = max(v for _, v, _, _ in rows) or 1
-    items = "".join(
-        f"<li title='{escape(name)}: {escape(value)} ({_share(v, whole)})'><span class=name>{escape(name)}</span>"
-        f"<span class=bar><i style='width:{max(100 * v / top, 1.5):.1f}%'></i></span>"
-        f"<span class=val>{escape(value)} <small>{_share(v, whole)}</small></span>"
-        + (f"<span class=extra>{escape(extra)}</span>" if extra else "")
-        + "</li>"
-        for name, v, value, extra in rows
-    )
-    tag = "h3" if small else "h2"
-    return f"<section class='bars {measure}'><{tag}>{escape(title)}</{tag}>{f'<p class=hint>{escape(note)}</p>' if note else ''}<ol>{items}</ol></section>"
-
-
 # --- pieces ---------------------------------------------------------------------------
 
 
@@ -926,18 +853,6 @@ def _outcome(run: dict) -> str:
     return {"verdict": "finished", "max_turns": "out of turns", "limit": "hit the usage limit", None: "running"}.get(
         run["outcome"], str(run["outcome"])
     )
-
-
-def _per(t: Tally | None) -> str:
-    return f"{span(timedelta(seconds=t.per_step))} a step" if t and t.steps else ""
-
-
-def _per_cost(t: Tally | None) -> str:
-    return f"{_money(t.cost_per_step)} a step" if t and t.steps and t.cost else ""
-
-
-def _share(part: float, whole: float) -> str:
-    return f"{round(100 * part / whole)}%" if whole else ""
 
 
 def _money(cost: float) -> str:
@@ -1430,11 +1345,6 @@ dialog#sheet .close { position:sticky; float:right; top:.4rem; right:.4rem; z-in
 .windows a { padding:.3rem .75rem .45rem; border-radius:var(--radius); background:var(--stone); color:var(--ink); font-size:.88rem; font-weight:600;
   box-shadow:inset 0 -3px 0 var(--lip); }
 .windows a.on { background:var(--ink); color:var(--card); }
-.tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(8rem, 1fr)); gap:.6rem; margin-bottom:.75rem; }
-.tile { background:var(--card); border-radius:var(--radius); padding:.7rem .85rem; box-shadow:0 2px 0 var(--edge); }
-.tile span { display:block; color:var(--muted); font-size:.8rem; } .tile b { font:700 1.5rem/1.2 var(--display); }
-.findings { background:var(--card); border-radius:var(--radius); padding:.75rem 1rem .75rem 2rem; margin:0 0 1rem; box-shadow:0 2px 0 var(--edge); }
-.findings li { margin:.2rem 0; }
 .reports-page .windows { flex-wrap:wrap; }
 .reports { list-style:none; padding:0; margin:0; }
 .report { border-bottom:1px solid var(--line); padding:.4rem 0; }
@@ -1444,22 +1354,60 @@ dialog#sheet .close { position:sticky; float:right; top:.4rem; right:.4rem; z-in
 .report pre.log { white-space:pre-wrap; overflow-wrap:anywhere; }
 .fix-body { white-space:pre-wrap; }
 .fix textarea { width:100%; margin-top:.6rem; font:12px/1.5 var(--mono); }
-.bars { background:var(--card); border-radius:var(--radius); padding:.8rem 1rem; margin-bottom:1rem; box-shadow:0 2px 0 var(--edge); }
-.bars h2, .defaults h2 { font-size:.75rem; text-transform:uppercase; letter-spacing:.09em; color:var(--muted); margin-bottom:.4rem; }
-.bars h3 { font:700 1rem/1.3 var(--display); margin-bottom:.3rem; }
-.bars ol { list-style:none; padding:0; margin:.5rem 0 0; }
-.bars li { display:grid; grid-template-columns:minmax(5rem, 9rem) 1fr auto; gap:.15rem .6rem; align-items:center; padding:.2rem 0; }
-.bars .name { font-size:.9rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.bars .bar { height:12px; display:block; }
-.bars .bar i { display:block; height:100%; border-radius:0 1px 1px 0; background:var(--c1); }
-.bars.usage .bar i { background:var(--c2); }
-.bars .val { font-size:.85rem; font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap; }
-.bars .val small { color:var(--muted); margin-left:.25rem; }
-.bars .extra { grid-column:2 / 4; color:var(--muted); font-size:.78rem; margin-top:-.15rem; }
-.bars li:hover .bar i { filter:brightness(1.1); }
-.two { display:grid; gap:1rem; grid-template-columns:repeat(auto-fit, minmax(16rem, 1fr)); }
-.two > div > h3 { font:700 1rem/1.3 var(--display); margin:.25rem 0; }
-.hot { padding-left:1.2rem; margin:.25rem 0 1rem; } .hot li { margin:.2rem 0; } .hot span { color:var(--muted); font-variant-numeric:tabular-nums; }
+.defaults h2 { font-size:.75rem; text-transform:uppercase; letter-spacing:.09em; color:var(--muted); margin-bottom:.4rem; }
+/* Insights (insightspage.py): time to live, Fix next, where a change's time goes, how much each part varies */
+.ttl-nums { display:flex; flex-wrap:wrap; gap:.4rem 1.6rem; margin:.6rem 0 .2rem; }
+.ttl-nums div { display:flex; flex-direction:column; } .ttl-nums b { font:700 1.9rem/1.1 var(--display); font-variant-numeric:tabular-nums; }
+.ttl-nums div:first-child b { color:var(--accent); } .ttl-nums span { color:var(--muted); font-size:.8rem; }
+.trend { margin:.5rem 0 0; } .trend svg { display:block; width:100%; height:auto; max-height:5rem; overflow:visible; }
+.trend path { fill:none; stroke:var(--c1); stroke-width:2; vector-effect:non-scaling-stroke; } .trend circle { fill:var(--c1); }
+.trend figcaption { display:flex; justify-content:space-between; color:var(--muted); font-size:.72rem; }
+.delta { font-size:.88rem; margin:.4rem 0 0; } .delta.good { color:var(--good); } .delta.bad { color:var(--critical); }
+.sizes { list-style:none; padding:0; margin:.6rem 0 0; display:grid; gap:.1rem; }
+.sizes li { display:grid; grid-template-columns:1fr auto 6rem; gap:.6rem; font-size:.88rem; align-items:baseline; }
+.sizes b { font-variant-numeric:tabular-nums; } .sizes small { color:var(--muted); text-align:right; }
+.fixnext > ol, .fixnext details ol { list-style:none; padding:0; margin:.4rem 0 0; counter-reset:fn; }
+.fixnext details ol { counter-reset:fn 5; }
+.fixnext li { counter-increment:fn; position:relative; padding:.7rem 0 .7rem 2rem; border-top:1px solid var(--line); }
+.fixnext li::before { content:counter(fn); position:absolute; left:0; top:.65rem; width:1.4rem; height:1.4rem; display:grid; place-items:center;
+  font:700 .85rem/1 var(--display); background:var(--stone); border-radius:var(--radius); }
+.fixnext > ol > li:first-child::before { background:var(--accent); color:var(--accent-ink); }
+.fixnext li p { margin:.25rem 0 0; font-size:.9rem; }
+.fn-head { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:.1rem .8rem; }
+.fn-head b { font-weight:600; } .saves { color:var(--accent); font-size:.85rem; font-weight:600; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.fixnext .try b { font-weight:600; }
+.fn-foot { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem .8rem; margin-top:.45rem; font-size:.82rem; }
+.lever { border:1px solid var(--line); border-radius:var(--radius); padding:.05rem .45rem; color:var(--muted); cursor:help; }
+.examples { display:flex; flex-wrap:wrap; gap:.15rem .45rem; } .filed { color:var(--muted); }
+.fn-foot form button { font-size:.82rem; }
+.fixnext details summary { cursor:pointer; color:var(--muted); font-size:.85rem; font-weight:600; padding:.5rem 0 0; border-top:1px solid var(--line); }
+.timebar-row { margin-top:.6rem; } .timebar-row > span { display:block; font-size:.8rem; color:var(--muted); margin-bottom:.15rem; }
+.timebar { display:flex; height:18px; background:var(--stone); border-radius:var(--radius); overflow:hidden; }
+.timebar .seg { display:block; flex:none; height:100%; min-width:1px; box-shadow:inset -1px 0 0 var(--card); }
+.seg.queue { background:var(--grey); } .seg.retries { background:var(--warning); } .seg.rework { background:var(--critical); }
+.seg.plan { background:var(--c7); } .seg.build { background:var(--c1); } .seg.finish { background:var(--c3); }
+.seg.ship { background:var(--c4); } .seg.look { background:var(--c5); } .seg.wait { background:var(--c6); }
+.parts { width:100%; border-collapse:collapse; margin-top:.7rem; font-size:.86rem; font-variant-numeric:tabular-nums; }
+.parts th, .parts td { padding:.22rem 0; border-top:1px solid var(--line); text-align:right; font-weight:400; }
+.parts thead th { border-top:0; color:var(--muted); font-size:.75rem; } .parts th[scope=row] { text-align:left; }
+.parts th[scope=row] .seg { display:inline-block; width:.7rem; height:.7rem; border-radius:1px; margin-right:.45rem; vertical-align:-1px; }
+.axis { position:relative; height:1rem; margin:.6rem 3.5rem 0 6.5rem; color:var(--muted); font-size:.7rem; }
+.axis span { position:absolute; transform:translateX(-50%); }
+.strips { list-style:none; padding:0; margin:0; }
+.strips li { display:grid; grid-template-columns:6rem 1fr 3rem; gap:.5rem; align-items:center; padding:.3rem 0; border-top:1px solid var(--line); }
+.strips .name { font-size:.85rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.strips .val { font-size:.82rem; color:var(--muted); text-align:right; font-variant-numeric:tabular-nums; }
+.strip { position:relative; height:16px; }
+.strip::before { content:""; position:absolute; left:0; right:0; top:50%; border-top:1px solid var(--line); }
+.strip .dot { position:absolute; top:50%; width:8px; height:8px; margin:-4px 0 0 -4px; border-radius:50%;
+  background:color-mix(in srgb, var(--c1) 55%, transparent); }
+.strip .dot.small, .key .small { background:color-mix(in srgb, var(--c3) 60%, transparent); }
+.strip .dot.medium, .key .medium { background:color-mix(in srgb, var(--c1) 70%, transparent); }
+.strip .dot.large, .key .large { background:color-mix(in srgb, var(--c7) 85%, transparent); }
+.key { display:flex; flex-wrap:wrap; gap:.2rem .9rem; margin:.4rem 0 0; color:var(--muted); font-size:.75rem; }
+.key i { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:.3rem; }
+.strip .dot.out { width:12px; height:12px; margin:-6px 0 0 -6px; background:var(--critical); box-shadow:0 0 0 2px var(--card), 0 0 0 3px var(--critical); }
+.strip .median { position:absolute; top:0; bottom:0; width:2px; margin-left:-1px; background:var(--ink); }
 .defaults { margin-top:1rem; } .defaults > form { display:block; margin-top:.6rem; }
 .kinds { list-style:none; padding:.25rem 1rem; margin:.5rem 0 0; background:var(--card); border-radius:var(--radius); box-shadow:0 2px 0 var(--edge); }
 .kinds li { display:flex; justify-content:space-between; align-items:center; gap:.4rem 1rem; flex-wrap:wrap; padding:.55rem 0; border-top:1px solid var(--line); }

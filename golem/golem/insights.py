@@ -1,34 +1,42 @@
-"""Where the time and Claude usage go, by kind of step, project and model; how long each kind
-of step usually takes; and from that, when the steps still to come should happen.
+"""What to fix next, and how long golem takes over a change: Insights' numbers. And how long each
+kind of step usually takes, and from that, when the steps still to come should happen (Now).
 
-Time is wall-clock: an agent step's runs (retries and wrap-ups included), or how long one
-of golem's own steps took (waiting for CI, deploying). Usage is what Claude Code says a run
-would cost at API prices. It's the fair weight for how much of the Claude allowance a run
-used: cached reading counts for little, and haiku for less than opus. Tokens are as
-reported, cached input included. Check-ins are time waiting on the Architect, kept apart.
+Insights leads with time to live: how long golem takes over a change, from the Architect's request
+until it's live (or its preview is up, or it's ready for their pick), without the time it waits on
+them (timeline.py). The page opens with what to fix next (fixnext.py): the checks that found time
+golem could have saved, most first, each with the lever that would fix it. Below that, where an
+average change's time goes and the slowest 10%'s, how much each step varies from change to change,
+and the Claude usage, at API prices: the fair weight for how much of the allowance it took.
 
 Once the Architect starts Insights over (`just reset-insights`, resetinsights.py), it counts only
-what ran after that: the jobs keep their runs and steps, so the time estimates still learn from them.
+what golem finished after that: the jobs keep their runs and steps, so the time estimates still learn from them.
 """
 
 from __future__ import annotations
 
+import math
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from statistics import median
 
-from . import plan
+from . import fixnext, plan, timeline
+from .fixnext import Finding
 from .store import OPEN, Job, Step, Store
+from .timeline import QUEUE, RETRIES, JobTime
 from .watch import span
 
 # Minutes a step takes before golem has timed one of its kind.
 GUESS = {"agent": 20, "fix": 15, "setup": 1, "push": 0.5, "pr": 0.5, "checks": 4, "merge": 0.5,
          "lint": 0.1, "deploy": 5, "checkin": 0, "choose": 0, "pick": 0, "promote": 0, "alert": 0.1, "sync": 0.5}  # fmt: skip
 RECENT = 20  # a kind's estimate is the median of its latest this many steps
-SHIPPING = {"lint", "CI", "deploy", "PR", "merge", "push", "set up", "done", "catch up with main"}  # golem's steps, by label
 UNFINISHED = {"error", "limit", "max_turns", "killed"}  # run outcomes that didn't finish the step
 SINCE = "insights_since"  # kv: when the Architect last started Insights over (resetinsights.py); "" or unset for never
+REPORTED = "insights:"  # a report the Architect filed from one of Insights' suggestions: its fingerprint starts with this
+POINTS = 26  # a trend line has at most this many points
+NAMES = {QUEUE: "waiting to go on", RETRIES: "retries and limits"}  # segments as the page says them
+BESIDES = {"look": "questions", "propose": "proposals", "triage": "triage", "report": "step reports", "digest": "digests",
+           "change": "golem's own changes", "new": "golem's own", "adopt": "golem's own"}  # other jobs, by where they started
 
 
 def kind(step: Step) -> str:
@@ -38,6 +46,8 @@ def kind(step: Step) -> str:
 
 @dataclass
 class Tally:
+    """Some agent runs added up: a step's, on its job's pane (per_step)."""
+
     key: str
     steps: int = 0
     seconds: float = 0.0
@@ -57,10 +67,6 @@ class Tally:
             self.unfinished += 1
             self.unfinished_cost += cost
 
-    def add(self, other: Tally) -> None:
-        for name in ("steps", "seconds", "cost", "tokens", "runs", "unfinished", "unfinished_cost"):
-            setattr(self, name, getattr(self, name) + getattr(other, name))
-
     @property
     def per_step(self) -> float:
         return self.seconds / self.steps if self.steps else 0.0
@@ -72,110 +78,178 @@ class Tally:
 
 @dataclass
 class Report:
-    total: Tally  # the workers' and golem's time, without waiting for the Architect
-    kinds: list[Tally]  # by kind of step, most time first
-    projects: list[Tally]
-    models: list[Tally]  # agent runs by model/effort
-    waiting: Tally  # check-ins and picks: waiting for the Architect to try the site or pick an option
-    slowest: list[tuple[Step, str, float]]  # single steps: (step, slug, seconds)
-    costliest: list[tuple[Step, str, float]]  # (step, slug, cost)
-    agent_kinds: set[str] = field(default_factory=set)
+    changes: list[JobTime]  # golem's part done in the window, and got there
+    unshipped: list[JobTime]  # stopped or failed in the window before golem's part was done
+    before: list[JobTime]  # golem's part done in the window as long just before this one; [] for all time
+    findings: list[Finding] = field(default_factory=list)
+    besides: dict[str, float] = field(default_factory=dict)  # other jobs' usage in the window, by where they started
     since: str = ""  # what it counts from: the window's start, or when Insights last started over if that's later
     reset: str = ""  # when Insights last started over, if it has
 
 
-def report(store: Store, since: str = "") -> Report:
-    """Everything that ran since `since` (an ISO time; "" for all of it), and since Insights last
-    started over."""
+def report(store: Store, since: str = "", days: int | None = None) -> Report:
+    """The jobs golem finished its part of since `since` (an ISO time; "" for all of them), and since
+    Insights last started over; with a window of `days`, those in the window as long before it too."""
     reset = store.get(SINCE) or ""
     since = max(since, reset)
-    kinds: dict[str, Tally] = {}
-    projects: dict[str, Tally] = {}
-    models: dict[str, Tally] = {}
-    one: dict[int, Tally] = {}  # by step id
-    waiting = Tally("waiting for you")
-    steps = {s.id: (s, slug) for s, slug in store.finished_steps(since)}
-    agent_kinds = set()
-
-    def get(table: dict, key) -> Tally:
-        if key not in table:
-            table[key] = Tally(str(key))
-        return table[key]
-
-    for run in store.finished_runs(since):
-        name = run["step_name"] or run["phase"].removesuffix("-wrapup")
-        agent_kinds.add(name)
-        for t in (get(kinds, name), get(projects, run["slug"]), get(models, run["model"])):
-            t.add_run(run)
-        if run["step_id"]:
-            get(one, run["step_id"]).add_run(run)
-    for step, slug in steps.values():
-        if step.state == "skipped":
+    earlier = ""
+    if days and since:
+        earlier = max((datetime.fromisoformat(since) - timedelta(days=days)).isoformat(timespec="seconds"), reset)
+    frm = earlier or since
+    jobs = store.jobs_ran_since(frm, timeline.SHIPS)
+    ids = [j.id for j in jobs]
+    steps, runs, states = store.steps_of(ids), store.runs_of(ids), store.job_states(ids)
+    now, before, unshipped = [], [], []
+    for job in jobs:
+        t = timeline.of(job, steps[job.id], runs[job.id], states[job.id])
+        if t is None or t.stop < frm:
             continue
-        if step.kind == "agent":
-            if step.state == "done":
-                get(kinds, step.name).steps += 1
-                get(projects, slug).steps += 1
-            continue
-        took = _seconds(step.started_at, step.ended_at)
-        if step.kind in plan.ASKS:
-            waiting.steps += 1
-            waiting.seconds += took
-            continue
-        for t in (get(kinds, kind(step)), get(projects, slug)):
-            t.steps += 1
-            t.seconds += took
-        get(one, step.id).seconds += took
-
-    total = Tally("everything")
-    for t in kinds.values():
-        total.add(t)
-    singles = [(steps[i][0], steps[i][1], t) for i, t in one.items() if i in steps]
-    return Report(
-        total=total,
-        kinds=sorted(kinds.values(), key=lambda t: -t.seconds),
-        projects=sorted(projects.values(), key=lambda t: -t.seconds),
-        models=sorted(models.values(), key=lambda t: -t.cost),
-        waiting=waiting,
-        slowest=[(s, slug, t.seconds) for s, slug, t in sorted(singles, key=lambda x: -x[2].seconds)[:5]],
-        costliest=[(s, slug, t.cost) for s, slug, t in sorted(singles, key=lambda x: -x[2].cost)[:5] if t.cost],
-        agent_kinds=agent_kinds,
-        since=since,
-        reset=reset,
-    )
+        if t.stop < since:
+            if t.shipped and earlier:
+                before.append(t)
+        elif t.shipped:
+            now.append(t)
+        else:
+            unshipped.append(t)
+    now.sort(key=lambda t: t.stop)
+    return Report(now, unshipped, before, fixnext.checks(now), store.usage_besides(since, timeline.SHIPS), since, reset)
 
 
-def findings(r: Report) -> list[str]:
-    """The few things worth knowing first, in words."""
-    if not r.total.seconds:
+def typical(changes: list[JobTime]) -> float:
+    """The median change's time to live, in seconds."""
+    return median(c.seconds for c in changes) if changes else 0.0
+
+
+def slowest(changes: list[JobTime]) -> float:
+    """The time to live the slowest 10% of changes take or more, in seconds."""
+    if not changes:
+        return 0.0
+    times = sorted(c.seconds for c in changes)
+    return times[max(math.ceil(0.9 * len(times)) - 1, 0)]
+
+
+def bands(changes: list[JobTime]) -> list[tuple[str, int, float]]:
+    """Each size band's changes (small, medium, large; "" for those whose size isn't known): how
+    many, and their median time to live."""
+    out = []
+    for band in (*timeline.BANDS, ""):
+        here = [c.seconds for c in changes if c.band == band]
+        if here:
+            out.append((band, len(here), median(here)))
+    return out
+
+
+def trend(changes: list[JobTime], start: str, now: datetime, days: int | None) -> list[tuple[datetime, float | None, int]]:
+    """The median time to live over time: (when each stretch began, its median or None, how many),
+    a day each over a week or less, else a week each (longer, if that's too many points)."""
+    if not changes:
         return []
-    found = []
-    by_cost = sorted((t for t in r.kinds if t.cost), key=lambda t: -t.cost)
-    if by_cost and r.total.cost:
-        t = by_cost[0]
-        found.append(
-            f"{_steps(t.key)} use {_pct(t.cost, r.total.cost)} of the Claude usage"
-            + (f" (about ${t.cost_per_step:.2f} a step)." if t.steps else ".")
-        )
-    if r.kinds:
-        t = r.kinds[0]
-        found.append(f"{_steps(t.key)} take {_pct(t.seconds, r.total.seconds)} of the time" + (f" ({span(timedelta(seconds=t.per_step))} a step)." if t.steps else "."))
-    shipping = sum(t.seconds for t in r.kinds if t.key in SHIPPING)
-    if shipping / r.total.seconds >= 0.2:
-        found.append(f"Golem's own steps (mostly waiting for CI and deploys) are {_pct(shipping, r.total.seconds)} of the time.")
-    fix = next((t for t in r.kinds if t.key == "fix"), None)
-    if fix and fix.steps:
-        found.append(
-            f"{fix.steps} fix step{'s' if fix.steps != 1 else ''} (failed CI or refused deploys) took "
-            f"{_pct(fix.seconds, r.total.seconds)} of the time and {_pct(fix.cost, r.total.cost)} of the usage."
-        )
-    if r.total.unfinished:
-        found.append(
-            f"{r.total.unfinished} run{'s' if r.total.unfinished != 1 else ''} ended without finishing "
-            f"{'its' if r.total.unfinished == 1 else 'their'} step "
-            f"(errors, limits, out of turns), using {_pct(r.total.unfinished_cost, r.total.cost)} of the usage."
-        )
-    return found
+    begin = datetime.fromisoformat(start) if start else datetime.fromisoformat(changes[0].stop)
+    width = timedelta(days=1 if days and days <= 7 else 7)
+    n = max(math.ceil((now - begin) / width), 1)
+    if n > POINTS:
+        width, n = (now - begin) / POINTS, POINTS
+    out = []
+    for i in range(n):
+        a = now - (n - i) * width
+        here = [c.seconds for c in changes if a <= datetime.fromisoformat(c.stop) < a + width]
+        out.append((a, median(here) if here else None, len(here)))
+    return out
+
+
+def order(changes: list[JobTime]) -> list[str]:
+    """The segments in the order a change usually meets them: waiting to go on first, then its
+    steps as they come, retries and limits last."""
+    where: dict[str, list[float]] = defaultdict(list)
+    for c in changes:
+        seen = []
+        for s in c.steps:
+            if s.label not in seen:
+                seen.append(s.label)
+        for i, label in enumerate(seen):
+            where[label].append(i / max(len(seen), 1))
+    found = {k for c in changes for k, v in c.segments.items() if v}
+    rank = {k: sum(v) / len(v) for k, v in where.items()}
+    return sorted(found, key=lambda k: (-1 if k == QUEUE else 2 if k == RETRIES else rank.get(k, 1.5), k))
+
+
+def anatomy(changes: list[JobTime]) -> list[tuple[str, float]]:
+    """Each segment's average seconds a change, in order: they add up to the average time to live."""
+    if not changes:
+        return []
+    return [(k, sum(c.segments.get(k, 0.0) for c in changes) / len(changes)) for k in order(changes)]
+
+
+def slow_tail(changes: list[JobTime]) -> list[JobTime]:
+    """The slowest 10% of changes (at least one), slowest first."""
+    return sorted(changes, key=lambda c: -c.seconds)[: max(len(changes) // 10, 1)]
+
+
+def spread(changes: list[JobTime]) -> list[tuple[str, list[tuple[JobTime, float]], float]]:
+    """Each segment's seconds in every change that had it, and their median, in order."""
+    out = []
+    for k in order(changes):
+        values = [(c, c.segments[k]) for c in changes if c.segments.get(k, 0.0) >= 1]
+        if values:
+            out.append((k, values, median(v for _, v in values)))
+    return out
+
+
+@dataclass
+class Usage:
+    total: float = 0.0
+    per_change: float = 0.0  # the median change's
+    stages: list[tuple[str, float]] = field(default_factory=list)  # cost by step name, most first
+    models: list[tuple[str, float]] = field(default_factory=list)  # by model and effort, most first
+
+
+def usage(changes: list[JobTime]) -> Usage:
+    """What the changes' runs would have cost at API prices, by stage and by model."""
+    stages: dict[str, float] = defaultdict(float)
+    models: dict[str, float] = defaultdict(float)
+    for c in changes:
+        for s in c.steps:
+            for r in s.runs:
+                stages[s.label] += r["cost_usd"] or 0.0
+                models[r["model"]] += r["cost_usd"] or 0.0
+    total = sum(c.cost for c in changes)
+    ranked = lambda d: sorted(((k, v) for k, v in d.items() if v), key=lambda x: -x[1])  # noqa: E731
+    return Usage(total, median(c.cost for c in changes) if changes else 0.0, ranked(stages), ranked(models))
+
+
+def window(days: int | None) -> str:
+    """A window's start (an ISO time) for `days` back from now; "" for all time."""
+    return (datetime.now(UTC) - timedelta(days=days)).isoformat(timespec="seconds") if days else ""
+
+
+def as_report(f: Finding, r: Report, days: int | None) -> tuple[str, str]:
+    """A suggestion as a report for golem's triage (reports.py): its summary line and its detail."""
+    lever, where = fixnext.LEVERS[f.lever]
+    jobs = ", ".join(f"#{c.job.id} ({c.job.slug}: {plan.title(c.job)})" for c in f.examples)
+    detail = "\n".join([
+        f"From Insights' Fix next, over {f'the last {days} days' if days else 'all time'}: {len(r.changes)} changes, "
+        f"a typical one taking {_span(typical(r.changes))} of golem's time to live (without waiting on the Architect).",
+        *f.detail,
+        f"Try: {f.fix}",
+        f"Lever: {lever} ({where}).",
+        *([f"Jobs that show it most: {jobs}."] if jobs else []),
+    ])  # fmt: skip
+    return f"Insights: {f.title}, up to ~{_span(f.minutes * 60)} a change", detail
+
+
+def group(segment: str) -> str:
+    """What sort of time a segment is, for its color: queue, retries, rework (a fix), or the
+    class of step it is (plan.CLASSES: plan, build, finish, ship)."""
+    if segment in (QUEUE, RETRIES):
+        return segment
+    if segment == "fix":
+        return "rework"
+    kind = {v: k for k, v in plan.LABELS.items()}.get(segment, segment)
+    return plan.CLASSES.get(kind, "build" if kind not in plan.LABELS else "ship")
+
+
+def name(segment: str) -> str:
+    return NAMES.get(segment, segment)
 
 
 # --- estimates and the forecast -------------------------------------------------------
@@ -262,9 +336,5 @@ def _seconds(start: str | None, end: str | None) -> float:
     return max((datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds(), 0.0)
 
 
-def _steps(key: str) -> str:
-    return f"The {key} steps"
-
-
-def _pct(part: float, whole: float) -> str:
-    return f"{round(100 * part / whole)}%" if whole else "0%"
+def _span(seconds: float) -> str:
+    return span(timedelta(seconds=seconds))

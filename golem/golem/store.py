@@ -137,8 +137,17 @@ CREATE TABLE IF NOT EXISTS steps (
     port TEXT NOT NULL DEFAULT '',      -- the output it left by, once it's done
     visit INTEGER NOT NULL DEFAULT 0,   -- which visit to its block it is: 1, 2… (loops come back)
     head TEXT NOT NULL DEFAULT '',      -- the job's branch's commit once it was done, for what came since (about.py)
-    item TEXT NOT NULL DEFAULT '{}'     -- unused: a checklist item's (checklist mode, gone), kept with the jobs that had them
+    item TEXT NOT NULL DEFAULT '{}',    -- unused: a checklist item's (checklist mode, gone), kept with the jobs that had them
+    lines INTEGER                       -- lines its commits changed (added and taken out), once it was done; NULL if not known
 );
+-- Each job's states over time (queued, running, waiting, parked, done…), from when each began: how long
+-- it waited for a worker, on the Architect, or for a retry (timeline.py). Written by every change of state.
+CREATE TABLE IF NOT EXISTS job_states (
+    job_id INTEGER NOT NULL REFERENCES jobs(id),
+    state TEXT NOT NULL,
+    at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS job_states_by_job ON job_states (job_id, at);
 -- What the projects page shows for a live project (cards.py).
 CREATE TABLE IF NOT EXISTS cards (
     slug TEXT PRIMARY KEY,
@@ -237,7 +246,7 @@ CREATE TABLE IF NOT EXISTS reports (
     impact TEXT NOT NULL,              -- blocked | costly | minor: for an incident, the worst it's been
     summary TEXT NOT NULL,             -- one line
     detail TEXT NOT NULL DEFAULT '',
-    fingerprint TEXT NOT NULL DEFAULT '',  -- what makes golem's incidents the same one; '' for a worker's
+    fingerprint TEXT NOT NULL DEFAULT '',  -- what makes golem's incidents the same one; insights:<key> for one from Insights; '' for others
     count INTEGER NOT NULL DEFAULT 1,  -- how many times it's happened
     first_seen TEXT NOT NULL,
     last_seen TEXT NOT NULL,
@@ -312,6 +321,7 @@ MIGRATIONS = {
         "visit": "INTEGER NOT NULL DEFAULT 0",
         "head": "TEXT NOT NULL DEFAULT ''",
         "item": "TEXT NOT NULL DEFAULT '{}'",  # unused (checklist mode, gone): kept with the jobs that had them
+        "lines": "INTEGER",
     },
     "messages": {"job_id": "INTEGER", "step_id": "INTEGER"},
     "reports": {"came_back": "INTEGER", "baseline": "INTEGER NOT NULL DEFAULT 0"},
@@ -370,6 +380,11 @@ def now() -> str:
 
 def later(delta: timedelta) -> str:
     return (datetime.now(UTC) + delta).isoformat(timespec="seconds")
+
+
+def _chunks(ids: list[int], size: int = 500) -> list[list[int]]:
+    """Ids a few hundred at a time, for `IN (…)`."""
+    return [ids[i : i + size] for i in range(0, len(ids), size)]
 
 
 @dataclass
@@ -590,6 +605,7 @@ class Step:
     port: str = ""  # the output it left by, once done (engine.advance)
     visit: int = 0  # which visit to its block: loops come back
     head: str = ""  # the job's branch's commit once it was done ("" if it touches no tree, or from before)
+    lines: int | None = None  # lines its commits changed, once it was done; None if not known (Scheduler.mark_head)
 
 
 class Store:
@@ -757,6 +773,7 @@ class Store:
             self.db.execute(f"DELETE FROM notes WHERE job_id IN ({jobs})", (slug,))
             self.db.execute(f"DELETE FROM runs WHERE job_id IN ({jobs})", (slug,))
             self.db.execute(f"DELETE FROM steps WHERE job_id IN ({jobs})", (slug,))
+            self.db.execute(f"DELETE FROM job_states WHERE job_id IN ({jobs})", (slug,))
             self.db.execute("DELETE FROM proposals WHERE slug = ?", (slug,))
             self.db.execute("DELETE FROM digests WHERE slug = ?", (slug,))
             self.db.execute("DELETE FROM shipments WHERE slug = ?", (slug,))
@@ -912,6 +929,7 @@ class Store:
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)",
             (slug, kind, request, playbook, priority, now(), now(), title, start, release),
         )
+        self._log_states([cur.lastrowid], "queued")
         return self.job(cur.lastrowid)
 
     def job(self, job_id: int) -> Job | None:
@@ -923,9 +941,30 @@ class Store:
         if isinstance(fields.get("vars"), dict):
             fields["vars"] = json.dumps(fields["vars"])
         fields["updated_at"] = now()
+        if "state" in fields:
+            self._log_states([job_id], fields["state"])
         columns = ", ".join(f"{name} = ?" for name in fields)
         self.db.execute(f"UPDATE jobs SET {columns} WHERE id = ?", (*fields.values(), job_id))
         return self.job(job_id)
+
+    def _log_states(self, job_ids: list[int], state: str) -> None:
+        """Each job's new state, from now (job_states), unless it's in it already."""
+        at = now()
+        for job_id in job_ids:
+            last = self.db.execute("SELECT state FROM job_states WHERE job_id = ? ORDER BY at DESC, rowid DESC LIMIT 1", (job_id,)).fetchone()
+            if last is None or last["state"] != state:
+                self.db.execute("INSERT INTO job_states (job_id, state, at) VALUES (?, ?, ?)", (job_id, state, at))
+
+    def job_states(self, job_ids: list[int]) -> dict[int, list[tuple[str, str]]]:
+        """Each job's states over time, as (state, from when), oldest first."""
+        found: dict[int, list[tuple[str, str]]] = {i: [] for i in job_ids}
+        for chunk in _chunks(job_ids):
+            rows = self.db.execute(
+                f"SELECT job_id, state, at FROM job_states WHERE job_id IN ({', '.join('?' * len(chunk))}) ORDER BY at, rowid", chunk
+            )
+            for r in rows:
+                found[r["job_id"]].append((r["state"], r["at"]))
+        return found
 
     def change_jobs(self, slug: str, arms: bool = False) -> list[Job]:
         """The project's unfinished jobs that change it (not questions or proposals), oldest first.
@@ -992,7 +1031,10 @@ class Store:
         """Queued jobs whose project isn't paused, highest priority first; parked jobs come back
         once their time is up."""
         at = at or now()
-        self.db.execute("UPDATE jobs SET state = 'queued', retry_at = NULL WHERE state = 'parked' AND retry_at <= ?", (at,))
+        back = [r["id"] for r in self.db.execute("SELECT id FROM jobs WHERE state = 'parked' AND retry_at <= ?", (at,))]
+        if back:
+            self._log_states(back, "queued")
+            self.db.execute("UPDATE jobs SET state = 'queued', retry_at = NULL WHERE state = 'parked' AND retry_at <= ?", (at,))
         rows = self.db.execute(
             "SELECT jobs.* FROM jobs JOIN projects USING (slug)"
             " WHERE jobs.state = 'queued' AND projects.paused = 0"
@@ -1008,6 +1050,7 @@ class Store:
     def requeue_interrupted(self) -> list[Job]:
         """After a restart, a job left `running` carries on from its current step."""
         jobs = self.jobs(("running",))
+        self._log_states([r["id"] for r in self.db.execute("SELECT id FROM jobs WHERE state = 'running'")], "queued")
         self.db.execute("UPDATE jobs SET state = 'queued' WHERE state = 'running'")
         return jobs
 
@@ -1124,6 +1167,8 @@ class Store:
                      s.turn, s.node_id, s.port, s.visit, s.model, s.effort, s.started_at, s.ended_at),
                 )  # fmt: skip
             fields = {"vars": json.dumps(vars), **job, "updated_at": now()}
+            if "state" in fields:
+                self._log_states([job_id], str(fields["state"]))
             columns = ", ".join(f"{name} = ?" for name in fields)
             self.db.execute(f"UPDATE jobs SET {columns} WHERE id = ?", (*fields.values(), job_id))
         return self.steps(job_id)
@@ -1368,10 +1413,16 @@ class Store:
         )
         return cur.lastrowid
 
-    def add_report(self, kind: str, impact: str, summary: str, detail: str = "", source: str = "agent", **place) -> Report:
-        """A worker's report, or (`source` architect) one the Architect asked for (stepreport.py).
+    def add_report(self, kind: str, impact: str, summary: str, detail: str = "", source: str = "agent", fingerprint: str = "", **place) -> Report:
+        """A worker's report, or (`source` architect) one the Architect asked for (stepreport.py, or
+        from Insights: its `fingerprint` says which of Insights' suggestions, insights.REPORTED).
         `place` is where it came from (REPORT_PLACE)."""
-        return self.report(self._insert_report(source, kind, impact, summary, detail, "", place))
+        return self.report(self._insert_report(source, kind, impact, summary, detail, fingerprint, place))
+
+    def report_by_fingerprint(self, fingerprint: str) -> Report | None:
+        """The latest report with that fingerprint, if any."""
+        row = self.db.execute("SELECT * FROM reports WHERE fingerprint = ? ORDER BY id DESC LIMIT 1", (fingerprint,)).fetchone()
+        return Report(**row) if row else None
 
     def file_incident(self, fingerprint: str, kind: str, impact: str, summary: str, detail: str = "", **place) -> Report:
         """One of golem's own incidents: counted on its report if it's had one, the latest of where
@@ -1512,7 +1563,7 @@ class Store:
             reports = self.db.execute("DELETE FROM reports").rowcount
             proposals = self.db.execute("DELETE FROM proposals WHERE slug = ?", (INTERNAL,)).rowcount
             self.db.execute("DELETE FROM digests WHERE slug = ?", (INTERNAL,))  # it condensed decisions that are gone
-            for table in ("notes", "runs", "steps"):
+            for table in ("notes", "runs", "steps", "job_states"):
                 self.db.execute(f"DELETE FROM {table} WHERE job_id IN ({marks})", jobs)
             self.db.execute(f"DELETE FROM jobs WHERE id IN ({marks}) AND slug = ?", (*jobs, INTERNAL))
         return reports, proposals
@@ -1562,6 +1613,46 @@ class Store:
             data = dict(r)
             slug = data.pop("slug")
             found.append((_step(data), slug))
+        return found
+
+    def jobs_ran_since(self, since: str, starts: tuple[str, ...]) -> list[Job]:
+        """The projects' jobs started from one of `starts` (STARTS), golem's own aside, with a step
+        that began or ended at or after `since` ("" for all of them), oldest first."""
+        rows = self.db.execute(
+            f"SELECT * FROM jobs WHERE slug != ? AND start IN ({', '.join('?' * len(starts))}) AND EXISTS (SELECT 1 FROM steps"
+            " WHERE steps.job_id = jobs.id AND (steps.started_at >= ? OR steps.ended_at >= ?)) ORDER BY id",
+            (INTERNAL, *starts, since, since),
+        )
+        return [Job(**r) for r in rows]
+
+    def usage_besides(self, since: str, starts: tuple[str, ...]) -> dict[str, float]:
+        """What the runs since `since` of every other job (questions, proposals, golem's own: not from
+        `starts`, or golem's) cost at API prices, by where the job started (STARTS)."""
+        rows = self.db.execute(
+            f"SELECT jobs.start, SUM(runs.cost_usd) AS cost FROM runs JOIN jobs ON jobs.id = runs.job_id WHERE runs.ended_at IS NOT NULL"
+            f" AND runs.started_at >= ? AND (jobs.slug = ? OR jobs.start NOT IN ({', '.join('?' * len(starts))})) GROUP BY jobs.start",
+            (since, INTERNAL, *starts),
+        )
+        return {r["start"]: r["cost"] or 0.0 for r in rows}
+
+    def steps_of(self, job_ids: list[int]) -> dict[int, list[Step]]:
+        """Each job's steps, in order."""
+        found: dict[int, list[Step]] = {i: [] for i in job_ids}
+        for chunk in _chunks(job_ids):
+            rows = self.db.execute(f"SELECT * FROM steps WHERE job_id IN ({', '.join('?' * len(chunk))}) ORDER BY job_id, position", chunk)
+            for r in rows:
+                found[r["job_id"]].append(_step(r))
+        return found
+
+    def runs_of(self, job_ids: list[int]) -> dict[int, list[dict]]:
+        """Each job's runs that ended, in order."""
+        found: dict[int, list[dict]] = {i: [] for i in job_ids}
+        for chunk in _chunks(job_ids):
+            rows = self.db.execute(
+                f"SELECT * FROM runs WHERE job_id IN ({', '.join('?' * len(chunk))}) AND ended_at IS NOT NULL ORDER BY id", chunk
+            )
+            for r in rows:
+                found[r["job_id"]].append(dict(r))
         return found
 
     def runs(self, job_id: int | None = None, limit: int = 50) -> list[dict]:

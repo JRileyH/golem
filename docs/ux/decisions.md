@@ -420,6 +420,13 @@ makes them. Marked R1–R9.
 - **Asked (the Architect):** `just reset-insights` and `just reset-trials`, for the same reason as R10: golem changes over time, and old numbers and picks stop applying.
 - **Built:** 2026-11-29: each says what it would do and asks for `reset`, but deletes nothing, since what they show belongs to projects' jobs: Insights' numbers are the jobs' own runs and steps, and a trial's arms are jobs of its project. Insights counts from then on, All time reading Since that day (`resetinsights.py`); the Trials tabs and Insights list only trials started after that, each older one still at its Trial page, linked from its arms' jobs (`resettrials.py`).
 
+## N. Insights (2026-11-29)
+
+### I1. Insights leads with what to fix next
+- **Now:** totals of time and usage by kind of step, project and model, as bars, with five findings in words. They said what was obvious (the build step and review cost most), and every other step was a sliver beside the build step.
+- **Asked (the Architect):** numbers that lead to improvements, not curious facts; maybe not bar charts. Settled in questions: the resource that's short is **time to live** (golem's part only, waiting on the Architect taken out); the page is for **the next thing to fix**; every lever counts (model and effort, stage prompts, workflow shape, worker environment); waste is reviews that changed nothing, rework, idle run time and outliers; suggestions are checks in code, each with a button to report it to triage; a change's size comes from its lines.
+- **Built:** 2026-11-29: Time to live (typical, slowest 10%, trend, by size, against the window before), Fix next (`fixnext.py`, ranked by minutes saved a change, each with its lever, example jobs and **Report to triage**), Where a change's time goes (the average change and the slowest 10% as bars on one scale), How much each part varies (dots on a log scale by size, outliers linked), then Usage. Golem now keeps each job's states over time (`job_states`) and each step's lines changed (`steps.lines`) to split the time; jobs from before have neither. Not yet tried on the server's own numbers.
+
 ## Later
 
 Ideas the Architect raised that aren't part of this rebuild.

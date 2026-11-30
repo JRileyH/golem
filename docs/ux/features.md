@@ -62,7 +62,7 @@ Place names are from the [vocabulary](README.md#vocabulary).
 | # | Feature | Where it shows up |
 | --- | --- | --- |
 | F27 | **Project proposals** | the Proposals tab (open ones, What you decided, How golem proposes); Jobs pane → "golem proposes N ›" (a link to it); Now → Needs you, folded per project |
-| F28 | **Reports about golem** | Reports; Sheet → Create a report |
+| F28 | **Reports about golem** | Reports; Sheet → Create a report; Insights → Fix next → Report to triage |
 | F29 | **golem's fixes to itself** | Reports → golem proposes fixes to itself; Now → Needs you (folded, while some wait); Fix page; Reports → What you decided |
 | F30 | **Triage** (reports → fixes) | Reports → Triage |
 
@@ -70,7 +70,7 @@ Place names are from the [vocabulary](README.md#vocabulary).
 
 | # | Feature | Where it shows up |
 | --- | --- | --- |
-| F31 | **Insights** (time and usage) | Insights, linked only from golem Settings |
+| F31 | **Insights** (time to live, what to fix next) | Insights: Time to live, Fix next (each → Report to triage), Where a change's time goes, How much each part varies, Usage |
 | F32 | **golem's news** | Now (conditions + latest 5) |
 | F33 | **Version and upgrades** | golem Settings → golem; the Dot on Settings; Now's news "Upgrading golem…" |
 

@@ -523,23 +523,17 @@ def test_step_context_and_settings_reach_only_that_step(golem):
 
 
 def test_insights_and_modes_in_settings(golem, page):
+    from test_insights import usual
+
     job = page.job
-    start(golem, job, "mvp")
-    spec = by_name(golem, job, "spec")
-    run = golem.store.start_run(job.id, "spec", "opus/high", "/nowhere", spec.id)
-    golem.store.finish_run(run, "verdict", cost_usd=1.5, input_tokens=900_000, output_tokens=10_000)
-    golem.store.db.execute("UPDATE runs SET started_at = '2020-01-01T10:00:00+00:00', ended_at = '2020-01-01T10:20:00+00:00'")
-    golem.store.db.execute(
-        "UPDATE steps SET started_at = '2020-01-01T10:00:00+00:00', ended_at = '2020-01-01T10:05:00+00:00' WHERE started_at IS NOT NULL"
-    )
+    start(golem, job, "mvp")  # under way: not counted
+    for i in range(3):  # three changes whose reviews changed nothing
+        usual(golem.store, t=100 * i, review=(6, 0))
     html = page.get("/insights?days=all").text
-    assert "Where the time goes" in html and "$1.50" in html and "910k" in html
-    assert "The spec steps use 100% of the Claude usage" in html
-    assert "Nothing has run" in page.get("/insights?days=7").text  # those runs were a while ago
-    golem.store.db.execute("UPDATE runs SET started_at = strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now', '-1 day'), "
-                            "ended_at = strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now', '-1 day', '+20 minutes')")
-    golem.store.db.execute("UPDATE steps SET started_at = strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now', '-1 day'), "
-                            "ended_at = strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now', '-1 day', '+5 minutes') WHERE started_at IS NOT NULL")
+    assert "Time to live" in html and "<b>3 of 3 reviews changed nothing</b>" in html and "<b>$4.80</b> on these changes" in html
+    assert "report-insight" not in html  # signed out: the numbers, but no reporting
+    assert "golem hasn't finished a change in this window yet." in page.get("/insights?days=7").text  # those were a while ago
+
     html = page.get("/settings/modes").text  # golem's modes, on Settings' Modes tab, each a row to its page
     assert "<h2>Modes</h2>" in html and "<a href='/settings/modes/claude-power'><b>Claude power</b></a> <span class=badge>default</span>" in html
     assert "<span class=sub>OpenCode · OpenCode on whichever" in html and "default-mode" not in html  # signed out
@@ -560,6 +554,20 @@ def test_insights_and_modes_in_settings(golem, page):
     assert "Make default" in page.get("/settings/modes/claude-power").text and "Make default" not in page.get("/settings/modes/opencode-free").text
     assert "no%20mode%20called%20nope" in act(page, action="default-mode", value="nope")
     assert "Claude%20power%20mode" in act(page, action="default-mode", value="")
+
+    # Signed in, each suggestion can go to golem's triage as a report.
+    assert "<input type=hidden name=value value='all:reviews'>" in page.get("/insights?days=all").text
+    went = act(page, action="report-insight", value="all:reviews", back="/insights?days=all#fix-next")
+    assert went.startswith("/insights?days=all&msg=Reported%20for%20golem") and went.endswith("#fix-next")
+    filed = golem.store.reports()[0]
+    assert (filed.source, filed.kind, filed.impact, filed.fingerprint) == ("architect", "friction", "costly", "insights:reviews")
+    assert filed.summary == "Insights: 3 of 3 reviews changed nothing, up to ~6m a change"
+    assert filed.detail.startswith("From Insights' Fix next, over all time: 3 changes, a typical one taking 24m")
+    assert "Lever: Workflow (its stages, care and turn caps (workflows/ in golem's repo))." in filed.detail
+    assert "Jobs that show it most: #2 (trees: A change), #3 (trees: A change), #4 (trees: A change)." in filed.detail
+    assert f"Reported for triage (#{filed.id})" in page.get("/insights?days=all").text
+    assert "You%20reported%20that%20already" in act(page, action="report-insight", value="all:reviews")
+    assert "isn%27t%20on%20Insights" in act(page, action="report-insight", value="7:reviews")  # not in that window
 
 
 def test_proposals_how_often_and_thumbs_up_or_down(golem, page):

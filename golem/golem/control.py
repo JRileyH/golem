@@ -31,7 +31,7 @@ from __future__ import annotations
 import re
 from dataclasses import replace
 
-from . import modes, options, plan, shipments, stepreport, triage
+from . import insights, modes, options, plan, shipments, stepreport, triage
 from .proposals import LENSES, WAITING, kinds
 from .scheduler import Outcome, Scheduler
 from .store import ACTIVE, CHANGES_AT_ONCE, EFFORTS, EVERY, INTERNAL, MAX_WORKERS, MODELS, TRIAGE, Job, Project, Step, Store, Tag
@@ -454,6 +454,24 @@ class Control:
         stepreport.start(self.store, step, said)
         self.scheduler.wake()
         return "An agent's reading the step's logs to write a report. It's filed on the Reports page, for golem's triage."
+
+    def report_insight(self, value: str) -> str:
+        """The Architect files one of Insights' Fix next suggestions as a report, for golem's triage to
+        turn into a fix to golem (insights.as_report). `value` is the window and the suggestion's key
+        ("30:rework:CI"): it's worked out again here, so what's filed is what golem found. One at a time."""
+        window, _, key = value.partition(":")
+        days = int(window) if window.isdigit() and 0 < int(window) <= 3650 else None
+        r = insights.report(self.store, insights.window(days), days)
+        found = next((f for f in r.findings if f.key == key), None)
+        if found is None:
+            raise ControlError("That suggestion isn't on Insights any more.")
+        fingerprint = insights.REPORTED + key
+        if (filed := self.store.report_by_fingerprint(fingerprint)) and filed.state in ("new", "triaged"):
+            raise ControlError(f"You reported that already: report #{filed.id}, on the Reports page.")
+        summary, detail = insights.as_report(found, r, days)
+        filed = self.store.add_report(found.kind, "costly", summary, detail, source="architect", fingerprint=fingerprint)
+        self.scheduler.wake()
+        return f"Reported for golem's triage: report #{filed.id}, on the Reports page."
 
     def auto_upgrade(self, on: bool) -> str:
         self.store.put("auto_upgrade", "1" if on else "0")

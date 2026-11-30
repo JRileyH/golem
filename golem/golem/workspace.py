@@ -122,7 +122,26 @@ class Workspace(Protocol):
     async def after_merge(self, slug: str, branch: str, *, job: int | None = None) -> None: ...
     async def main_sha(self, slug: str) -> str: ...
     async def head(self, slug: str, *, job: int | None = None) -> str: ...
+    async def lines(self, slug: str, since: str, *, job: int | None = None) -> int | None: ...
     async def ci(self, slug: str, sha: str) -> CI: ...
+
+
+# Not counted in a change's size: written by package managers, not by anyone working on it.
+LOCKFILES = {
+    "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lockb", "bun.lock", "uv.lock", "poetry.lock",
+    "Pipfile.lock", "Cargo.lock", "Gemfile.lock", "composer.lock", "go.sum",
+}  # fmt: skip
+
+
+def changed_lines(numstat: str) -> int:
+    """Lines added and taken out, from `git diff --numstat`, lockfiles and binary files aside."""
+    total = 0
+    for line in numstat.splitlines():
+        added, _, rest = line.partition("\t")
+        removed, _, path = rest.partition("\t")
+        if added.isdigit() and removed.isdigit() and path.rsplit("/", 1)[-1] not in LOCKFILES:
+            total += int(added) + int(removed)
+    return total
 
 
 async def remove_tree(path: Path) -> None:
@@ -545,6 +564,11 @@ class GitHubWorkspace:
         code, out = await run("git", "rev-parse", "HEAD", cwd=self.where(slug, job))
         return out if code == 0 else ""
 
+    async def lines(self, slug: str, since: str, *, job: int | None = None) -> int | None:
+        """Lines the commits since `since` changed in the job's tree (changed_lines); None if git can't tell."""
+        code, out = await run("git", "diff", "--numstat", "--no-renames", since, "HEAD", cwd=self.where(slug, job))
+        return changed_lines(out) if code == 0 else None
+
     async def ci(self, slug: str, sha: str) -> CI:
         """The workflow runs on a commit, judged the way the deployer judges them."""
         repo = f"{self.org}/{slug}"
@@ -600,6 +624,7 @@ class LocalWorkspace:
         self.branches: dict[int | None, str] = {}  # by job (None: the project's own checkout)
         self.trees: set[int] = set()  # jobs with a tree
         self.commits = 0
+        self.lines_per_commit = 10  # what `lines` says each commit changed
         self.main: dict[str, str] = {}
         self.pushed: dict[tuple[str, str], str] = {}
         self.prs: dict[tuple[str, str], PullRequest] = {}
@@ -707,6 +732,12 @@ class LocalWorkspace:
 
     async def head(self, slug: str, *, job: int | None = None) -> str:
         return f"{self.commits:040x}"  # a commit for each commit made: what changed since is told by it
+
+    async def lines(self, slug: str, since: str, *, job: int | None = None) -> int | None:
+        try:
+            return self.lines_per_commit * max(self.commits - int(since, 16), 0)
+        except ValueError:
+            return None
 
     async def clean(self, slug: str, *, job: int | None = None) -> bool:
         return True

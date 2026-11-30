@@ -1,10 +1,11 @@
-"""Where the time and usage go, how long steps usually take, and when what's queued should happen."""
+"""Time to live, what to fix next, how long steps usually take, and when what's queued should happen."""
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 
-from golem import insights
+from golem import fixnext, insights, insightspage, timeline
 from golem.store import Step
 
 T0 = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
@@ -23,36 +24,6 @@ def ran(store, job, step, start, end, cost=0.0, outcome="verdict", model="opus/h
 def steps_of(store, job, *specs):
     store.add_steps(job.id, [Step(0, job.id, 0, kind, name) for kind, name in specs])
     return store.steps(job.id)
-
-
-def test_where_the_time_and_usage_go(golem):
-    store = golem.store
-    store.add_project("trees", "Trees", "s")
-    job = store.add_job("trees", "new", "r", "standard")
-    spec, docs, checks, checkin, fix = steps_of(
-        store, job, ("agent", "spec"), ("agent", "docs"), ("checks", "checks"), ("checkin", "checkin"), ("agent", "fix")
-    )
-    ran(store, job, spec, 0, 10, cost=1.0)
-    ran(store, job, docs, 10, 15, cost=0.5, outcome="error")  # a failed try counts too
-    ran(store, job, docs, 15, 45, cost=2.5, model="haiku/low")
-    ran(store, job, fix, 100, 110, cost=1.0)
-    for step, start, end in ((spec, 0, 10), (docs, 10, 45), (checks, 45, 65), (checkin, 65, 245), (fix, 100, 110)):
-        store.update_step(step.id, state="done", started_at=at(start), ended_at=at(end))
-
-    r = insights.report(store)
-    assert [(t.key, t.steps, round(t.seconds / 60)) for t in r.kinds] == [("docs", 1, 35), ("CI", 1, 20), ("spec", 1, 10), ("fix", 1, 10)]
-    assert (round(r.total.seconds / 60), r.total.cost, r.total.unfinished) == (75, 5.0, 1)
-    assert (r.waiting.steps, round(r.waiting.seconds / 60)) == (1, 180)  # check-ins are kept apart
-    assert [(t.key, t.cost) for t in r.models] == [("opus/high", 2.5), ("haiku/low", 2.5)]
-    assert r.slowest[0][0].name == "docs" and r.costliest[0][0].name == "docs"
-    assert insights.findings(r) == [
-        "The docs steps use 60% of the Claude usage (about $3.00 a step).",
-        "The docs steps take 47% of the time (35m a step).",
-        "Golem's own steps (mostly waiting for CI and deploys) are 27% of the time.",
-        "1 fix step (failed CI or refused deploys) took 13% of the time and 20% of the usage.",
-        "1 run ended without finishing its step (errors, limits, out of turns), using 10% of the usage.",
-    ]
-    assert insights.report(store, since=at(60)).total.cost == 1.0  # only the fix ran after that
 
 
 def test_estimates_and_the_forecast(golem):
@@ -102,48 +73,315 @@ def test_the_forecast_with_two_workers(golem):
     assert [one[job.id][1].start - T0 for job, _ in order] == [timedelta(0), timedelta(minutes=30), timedelta(minutes=60)]
 
 
-def test_a_pick_between_options_waits_like_a_check_in(golem):
+# --- a change's time, made up -------------------------------------------------------------------
+
+
+def step(kind, name, start, end, *runs, **fields):
+    """A step from minute `start` to `end`, with its runs (run) and any other fields (lines, port…)."""
+    return kind, name, start, end, runs, fields
+
+
+def run(start, end, outcome="verdict", cost=0.0, model="opus/high", **glance):
+    return start, end, outcome, cost, model, glance
+
+
+def change(store, *steps, created=0, state="done", states=(), slug="trees", title="A change"):
+    """A change with these steps, made `created` minutes in, in `state`; `states` its states over time."""
+    if not store.project(slug):
+        store.add_project(slug, slug.title(), "s")
+    job = store.add_job(slug, "change", title.lower(), "feature", title=title)
+    store.db.execute("DELETE FROM job_states WHERE job_id = ?", (job.id,))  # the test says them
+    store.db.executemany("INSERT INTO job_states (job_id, state, at) VALUES (?, ?, ?)", [(job.id, st, at(m)) for st, m in states])
+    store.add_steps(job.id, [Step(0, job.id, 0, kind, name) for kind, name, *_ in steps])
+    for row, (kind, name, start, end, runs, fields) in zip(store.steps(job.id), steps):
+        fields = {"state": "done", **fields}
+        store.update_step(row.id, started_at=at(start), ended_at=at(end) if end is not None else None, **fields)
+        for a, b, outcome, cost, model, g in runs:
+            r = store.start_run(job.id, name, model, "/nowhere", row.id)
+            store.finish_run(r, outcome, cost_usd=cost, input_tokens=10, output_tokens=1, glance=json.dumps(g) if g else "")
+            store.db.execute("UPDATE runs SET started_at = ?, ended_at = ? WHERE id = ?", (at(a), at(b), r))
+    store.db.execute("UPDATE jobs SET created_at = ?, state = ? WHERE id = ?", (at(created), state, job.id))
+    return store.job(job.id)
+
+
+def usual(store, t=0, lines=30, review=(5, 3), ci=3, **more):
+    """A change that went the usual way, from minute `t`: set up, change, review (minutes, lines it
+    changed), docs, lint, CI and deploy: 23 minutes as it stands."""
+    r_min, r_lines = review
+    return change(
+        store,
+        step("setup", "setup", t, t + 1),
+        step("agent", "change", t + 1, t + 11, run(t + 1, t + 11, cost=1.0), lines=lines),
+        step("agent", "review", t + 11, t + 11 + r_min, run(t + 11, t + 11 + r_min, cost=0.5), lines=r_lines),
+        step("agent", "docs", t + 11 + r_min, t + 13 + r_min, run(t + 11 + r_min, t + 13 + r_min, cost=0.1, model="sonnet/medium")),
+        step("lint", "lint", t + 13 + r_min, t + 13.5 + r_min, port="pass"),
+        step("checks", "checks", t + 13.5 + r_min, t + 13.5 + r_min + ci, port="pass"),
+        step("deploy", "deploy", t + 13.5 + r_min + ci, t + 15 + r_min + ci, port="pass"),
+        created=t,
+        **more,
+    )
+
+
+def minutes(segments: dict) -> dict:
+    return {k: round(v / 60, 1) for k, v in segments.items()}
+
+
+def of(store, job) -> timeline.JobTime | None:
+    return timeline.of(job, store.steps(job.id), store.runs(job.id), store.job_states([job.id])[job.id])
+
+
+def test_time_to_live_is_golems_part_split_by_what_it_went_on(golem):
+    store = golem.store
+    job = change(
+        store,
+        step("setup", "setup", 5, 6),
+        step("agent", "change", 6, 20, run(6, 12, "max_turns", cost=1.0), run(14, 20, cost=2.0), lines=40),  # 12-14: between its runs
+        step("checkin", "checkin", 20, 30),  # waiting on the Architect, and so is 30-32: a question they answered
+        step("agent", "review", 32, 40, run(32, 40, cost=0.5, tests=120, test_runs=2), lines=0),
+        step("lint", "lint", 50, 51, port="fail", error="2 rules broken\nmore"),  # 40-45 parked (a retry), 45-50 queued
+        step("agent", "fix", 51, 55, run(51, 55)),
+        step("lint", "lint", 55, 56, port="pass", visit=2),
+        step("checks", "checks", 56, 60, port="pass"),
+        step("promote", "promote", 60, None, state="waiting"),  # its preview's up: golem's part is done
+        state="waiting",
+        states=[("queued", 0), ("running", 5), ("waiting", 22), ("running", 32), ("parked", 40), ("queued", 45), ("running", 50), ("waiting", 60)],
+    )
+    t = of(store, job)
+    assert (t.stop, t.shipped, round(t.seconds / 60), round(t.waiting / 60), t.cost) == (at(60), True, 48, 12, 3.5)
+    assert minutes(t.segments) == {"queue": 10.0, "set up": 1.0, "change": 12.0, "retries": 7.0, "review": 8.0, "lint": 2.0, "fix": 4.0, "CI": 4.0}
+    assert (t.lines, t.band) == (40, "small")  # the change's own lines: not the review's or the fix's
+    assert [s.label for s in t.steps] == ["set up", "change", "review", "lint", "fix", "lint", "CI"]  # check-ins aren't golem's steps
+    assert [r["outcome"] for r in t.steps[1].dead] == ["max_turns"] and t.steps[2].glance.tests == 120
+
+    # A job from before states were kept: its gaps are waiting to go on, its waits between runs retries.
+    store.db.execute("DELETE FROM job_states WHERE job_id = ?", (job.id,))
+    t = of(store, job)
+    assert minutes(t.segments)["queue"] == 17.0 and minutes(t.segments)["retries"] == 2.0 and round(t.waiting / 60) == 10
+
+    assert of(store, change(store, step("setup", "setup", 0, 1), step("agent", "change", 1, None, state="running"), state="running")) is None
+    stopped = of(store, change(store, step("setup", "setup", 0, 1), step("agent", "change", 1, 9, run(1, 9)), state="killed"))
+    assert (stopped.shipped, stopped.stop, round(stopped.seconds / 60)) == (False, at(9), 9)
+
+
+def test_job_states_are_kept_as_they_change(golem):
     store = golem.store
     store.add_project("trees", "Trees", "s")
-    job = store.add_job("trees", "change", "show me logos", "options")
-    made, choose, change = steps_of(store, job, ("agent", "options"), ("choose", "choose"), ("agent", "change"))
-    etas = insights.forecast([(job, [made, choose, change])], {}, T0)
-    assert list(etas[job.id]) == [1, 2] and etas[job.id][2].start == etas[job.id][2].end  # then it's up to the Architect
-    store.update_step(made.id, state="done", started_at=at(0), ended_at=at(10))
-    store.update_step(choose.id, state="done", started_at=at(10), ended_at=at(70))
+    job = store.add_job("trees", "change", "r", "feature")
+    store.update_job(job.id, state="running")
+    store.update_job(job.id, state="running", attempts=1)  # no change of state: nothing new
+    store.update_job(job.id, state="parked", retry_at="2000-01-01T00:00:00+00:00")
+    store.ready_jobs()  # due again
+    store.update_job(job.id, state="running")
+    store.requeue_interrupted()  # golem restarted
+    assert [s for s, _ in store.job_states([job.id])[job.id]] == ["queued", "running", "parked", "queued", "running", "queued"]
+
+
+def test_the_lines_a_step_changed_are_kept_with_it(golem):
+    from test_flow import new_project, run as go, verdict
+
+    async def commit_all(slug, message, *, job=None):  # each step leaves a commit, as workers do
+        golem.workspace.commits += 1
+        return True
+
+    golem.workspace.commit_all = commit_all
+
+    async def flow():
+        await new_project(golem, [])
+        golem.store.update_job(golem.store.active_job("tree-cards").id, state="done")
+        job = await golem.ask("tree-cards", "count streaks")
+        golem.harness.script = [verdict("done"), verdict("done"), verdict("done")]
+        await golem.finish()
+        return job
+
+    job = go(flow())
+    lines = {s.name: s.lines for s in golem.store.steps(job.id)}
+    assert lines["setup"] is None  # nothing before it to count from
+    assert lines["change"] == golem.workspace.lines_per_commit and lines["review"] == golem.workspace.lines_per_commit
+    t = insights.report(golem.store).changes[-1]
+    assert t.job.id == job.id and t.lines == 10 and t.band == "small"
+    assert [s for s, _ in golem.store.job_states([job.id])[job.id]][:2] == ["queued", "running"]
+
+
+def test_the_report_counts_what_golem_finished_in_the_window_and_the_one_before(golem):
+    store = golem.store
+    old = usual(store, t=0)  # done at 22
+    new = [usual(store, t=60 * 24 * 10), usual(store, t=60 * 24 * 11, review=(15, 3))]
+    stopped = change(store, step("setup", "setup", 60 * 24 * 12, 60 * 24 * 12 + 1), state="failed", created=60 * 24 * 12)
+    r = insights.report(store, since=at(60 * 24 * 7), days=7)
+    assert [t.job.id for t in r.changes] == [j.id for j in new] and [t.job.id for t in r.before] == [old.id]
+    assert [t.job.id for t in r.unshipped] == [stopped.id]
+    assert (insights.typical(r.changes), insights.slowest(r.changes)) == (28 * 60, 33 * 60)  # 23 and 33 minutes
+    assert insights.bands(r.changes) == [("small", 2, 28 * 60)]
+    assert insights.report(store).before == []  # all time has nothing before it
+    assert insights.usage(r.changes).per_change == 1.6 and insights.usage(r.changes).models[0] == ("opus/high", 3.0)
+
+    assert insights.order(r.changes) == ["set up", "change", "review", "docs", "lint", "CI", "deploy"]  # nothing queued
+    assert dict(insights.anatomy(r.changes))["review"] == 10 * 60  # 5 and 15 minutes: 10 on average
+    assert insights.slow_tail(r.changes)[0].job.id == new[1].id
+    spread = {k: (len(v), m) for k, v, m in insights.spread(r.changes)}
+    assert spread["review"] == (2, 10 * 60)
+    now = datetime.fromisoformat(at(60 * 24 * 14))
+    points = insights.trend(r.changes, r.since, now, 7)
+    assert len(points) == 7 and [round(v / 60) for _, v, _ in points if v is not None] == [23, 33]
+
+    store.put(insights.SINCE, at(60 * 24 * 11 - 1))  # started over: only what golem finished since counts
+    r = insights.report(store, since=at(60 * 24 * 7), days=7)
+    assert [t.job.id for t in r.changes] == [new[1].id] and r.before == []  # the window before is from before the reset
+
+
+# --- the checks ---------------------------------------------------------------------------------
+
+
+def found(store) -> dict[str, fixnext.Finding]:
+    return {f.key: f for f in insights.report(store).findings}
+
+
+def test_a_check_says_nothing_about_changes_that_went_the_usual_way(golem):
+    for i in range(6):
+        usual(golem.store, t=100 * i)
+    assert found(golem.store) == {}
+
+
+def test_waiting_to_go_on_and_reviews_that_changed_nothing(golem):
+    store = golem.store
+    for i in range(3):  # set up only starts 10 minutes after the request, and the review changes nothing
+        job = usual(store, t=100 * i, review=(6, 0))
+        store.db.execute("UPDATE jobs SET created_at = ? WHERE id = ?", (at(100 * i - 10), job.id))
+    usual(store, t=400, review=(6, 12))
+    f = found(store)
+    q = f["queue"]
+    assert (q.title, q.lever, round(q.minutes, 1)) == ("3 of 4 changes waited over 5m for a worker or their turn", "capacity", 7.5)
+    assert len(q.examples) == 3
+    rv = f["reviews"]
+    assert (rv.title, rv.lever, round(rv.minutes, 1)) == ("3 of 4 reviews changed nothing", "workflow", 4.5)
+    assert rv.detail == ["Those took 6m each, for a pass and no fixes.", "Reviews that changed nothing, by size of change: small: 3 of 4."]
+    assert [x.key for x in insights.report(store).findings] == ["queue", "reviews"]  # most time first
+
+
+def test_rework_after_a_failed_check_and_runs_that_died(golem):
+    store = golem.store
+    for i in range(2):
+        t = 100 * i
+        change(
+            store,
+            step("agent", "change", t, t + 10, run(t, t + 3, "max_turns"), run(t + 4, t + 10), lines=20, max_turns=400),
+            step("checks", "checks", t + 10, t + 13, port="fail", error="test_score failed"),
+            step("agent", "fix", t + 13, t + 18, run(t + 13, t + 18)),
+            step("lint", "lint", t + 18, t + 19, port="pass", visit=2),
+            step("checks", "checks", t + 19, t + 22, port="pass", visit=2),
+            created=t,
+        )
+    f = found(store)
+    ci = f["rework:CI"]
+    assert (ci.title, ci.lever, ci.kind, round(ci.minutes)) == ("CI failed on 2 of 2 changes, then a fix", "environment", "environment", 9)
+    assert ci.detail == ["Each round took 9m: the fix, then everything from lint on again.", "The latest: test_score failed"]
+    dead = f["dead:max_turns"]
+    assert (dead.title, dead.lever, round(dead.minutes)) == ("2 runs ran out of turns", "workflow", 4)  # each run, and the wait after it
+    assert dead.fix.startswith("Raise change's turn cap") and "(a cap of 400 turns)" in dead.detail[0]
+
+
+def test_tests_run_over_and_over_and_time_lost_in_runs(golem):
+    store = golem.store
+    for i in range(3):
+        t = 100 * i
+        change(
+            store,
+            step("agent", "change", t, t + 10, run(t, t + 10, waiting=90, compacted=1), lines=20),
+            step("agent", "review", t + 10, t + 20, run(t + 10, t + 20, tests=300, test_runs=6, timeouts=1, missing=["rg"])),
+            created=t,
+        )
+    f = found(store)
+    tests = f["tests:reruns:review"]
+    assert (tests.title, tests.lever, round(tests.minutes, 2)) == ("Review runs the tests 6 times a step", "prompt", 4.17)
+    assert f["idle:waiting"].title == "Runs spent 1m a change sleeping or polling" and "mostly change" in f["idle:waiting"].detail[0]
+    assert f["trouble:timeouts"].title == "3 commands hit their time limit" and round(f["trouble:timeouts"].minutes) == 2
+    assert f["trouble:missing"].title == "Workers reached for tools that aren't installed: rg"
+    assert f["trouble:compacted"].title == "Contexts filled up and were compacted 3 times"
+
+
+def test_slow_ci_steps_out_of_line_and_quicker_models(golem):
+    store = golem.store
+    for i, ci in enumerate((2, 6, 6, 6)):
+        usual(store, t=100 * i, ci=ci)
+    usual(store, t=500, review=(40, 3))  # its review took 8 times the usual
+    f = found(store)
+    ci = f["shipping:CI"]
+    assert (ci.title, ci.lever, round(ci.minutes, 1)) == ("CI takes 6m a change", "environment", 1.8)  # 3m over the quickest quarter's 3m, 3 times in 5
+    out = f["outliers:review"]
+    assert out.title == "1 review step took 3× their usual or more" and out.examples[0].job.id == 5
+    assert out.detail == ["#5's took 40m, against 5m usually for a small change: nothing golem measures stands out, so read its log."]
+
+    for i in range(3):  # small changes too, their docs slower on opus
+        t = 1000 + 20 * i
+        change(store, step("agent", "change", t, t + 5, run(t, t + 5), lines=20),
+               step("agent", "docs", t + 5, t + 11, run(t + 5, t + 11, model="opus/high")), created=t)  # fmt: skip
+    m = found(store)["models:docs:small:opus/high"]
+    assert (m.title, m.lever, round(m.minutes, 1)) == ("Docs takes 6m on opus/high, 2m on sonnet/medium", "model", 1.5)
+    assert m.detail[0].startswith("Medians over 3 and 5 small changes.")
+
+
+def test_small_changes_finishing_slower_than_they_were_made(golem):
+    store = golem.store
+    for i in range(3):
+        t = 100 * i
+        change(
+            store,
+            step("agent", "change", t, t + 2, run(t, t + 2), lines=5),
+            step("agent", "review", t + 2, t + 8, run(t + 2, t + 8), lines=2),
+            step("agent", "docs", t + 8, t + 11, run(t + 8, t + 11)),
+            created=t,
+        )
+    f = found(store)["finish"]
+    assert f.title == "Small changes take longer to review and document than to make" and round(f.minutes) == 7
+    assert f.detail == ["On 3 small changes (up to 60 lines): making them took 2m, review and docs 9m (medians)."]
+
+
+# --- the page -----------------------------------------------------------------------------------
+
+
+def test_the_page_leads_with_time_to_live_and_what_to_fix_next(golem):
+    store = golem.store
+    for i in range(3):
+        usual(store, t=100 * i, review=(6, 0))
     r = insights.report(store)
-    assert (r.waiting.steps, round(r.waiting.seconds / 60), round(r.total.seconds / 60)) == (1, 60, 0)
+    html = insightspage.page(r, None, signed_in=True, filed={}, now=datetime.fromisoformat(at(400)))
+    assert html.index("Time to live") < html.index("Fix next") < html.index("Where a change") < html.index("How much each part varies")
+    assert "<b>24m</b><span>typical change</span>" in html and "<span>Small (up to 60 lines)</span><b>24m</b><small>3 changes</small>" in html
+    assert "<b>3 of 3 reviews changed nothing</b><span class=saves>up to ~6m a change</span>" in html
+    assert "<input type=hidden name=action value='report-insight'><input type=hidden name=value value='all:reviews'>" in html
+    assert "<span class=lever title='its stages, care and turn caps (workflows/ in golem&#x27;s repo)'>Workflow</span>" in html
+    assert f"<a href='/p/trees/jobs/1' title='trees: A change'>#1</a>" in html
+    signed_out = insightspage.page(r, None, signed_in=False, filed={})
+    assert "report-insight" not in signed_out and "Fix next" in signed_out
+    filed = store.add_report("friction", "costly", "x", source="architect", fingerprint=insights.REPORTED + "reviews")
+    assert f"Reported for triage (#{filed.id})" in insightspage.page(r, None, True, {"reviews": filed})
+    assert "golem hasn't finished a change in this window yet." in insightspage.page(insights.report(store, at(10_000)), 7, True, {})
 
 
 def test_insights_starts_over_from_the_box_and_the_jobs_keep_what_ran(golem):
-    from golem import pages, resetinsights
+    from golem import resetinsights
 
     store = golem.store
     assert resetinsights.plan(store) == resetinsights.NOTHING
-    store.add_project("trees", "Trees", "s")
-    job = store.add_job("trees", "new", "r", "standard")
-    spec, fix = steps_of(store, job, ("agent", "spec"), ("agent", "fix"))
-    ran(store, job, spec, 0, 10, cost=1.0)
-    store.update_step(spec.id, state="done", started_at=at(0), ended_at=at(10))
+    job = usual(store, t=0)
     text = resetinsights.plan(store)
-    assert text.startswith("This starts Insights over from now: it counts only what runs after this.\n")
-    assert "- Left out: everything it has counted so far, 1 agent run(s) and 1 step(s), 10m of worker time and $1.00 of usage" in text
+    assert text.startswith("This starts Insights over from now: it counts only what golem finishes after this.\n")
+    assert "- Left out: everything it has counted so far, 1 job(s), 23m of golem's time and $1.60 of usage" in text
     assert "Nothing is deleted" in text
 
     mark = resetinsights.reset(store)
     r = insights.report(store)
-    assert (r.total.runs, r.total.steps, r.since, r.reset) == (0, 0, mark, mark)
+    assert (r.changes, r.since, r.reset) == ([], mark, mark)
     assert resetinsights.plan(store) == resetinsights.NOTHING
-    assert insights.per_step(store, job.id)[spec.id].cost == 1.0 and insights.estimates(store) == {"spec": 600.0}  # the job keeps them
+    assert insights.per_step(store, job.id) and insights.estimates(store)["change"] == 600.0  # the job keeps them
 
-    store.put(insights.SINCE, at(15))  # started over a while ago, and the fix ran since
-    ran(store, job, fix, 20, 30, cost=2.0)
-    store.update_step(fix.id, state="done", started_at=at(20), ended_at=at(30))
+    store.put(insights.SINCE, at(25))  # started over a while ago, after the first change, and another finished since
+    usual(store, t=30)
     r = insights.report(store)
-    assert [(t.key, t.steps, t.cost) for t in r.kinds] == [("fix", 1, 2.0)]
-    assert "everything it has counted since 1 Oct 2026, when it last started over, 1 agent run(s)" in resetinsights.plan(store)
-    html = pages.insights(r, [], None)
+    assert len(r.changes) == 1
+    assert "everything it has counted since 1 Oct 2026, when it last started over, 1 job(s)" in resetinsights.plan(store)
+    html = insightspage.page(r, None, False, {})
     assert "<a href='/insights?days=all' class=on>Since 1 Oct 2026</a>" in html  # not All time any more
-    assert "<p class=hint>Counting only what ran since 1 Oct 2026, when Insights started over.</p>" in html
-    assert "Counting only" not in pages.insights(insights.report(store, since=at(18)), [], 7)  # a window that starts later
+    assert "<p class=hint>Counting only what golem finished since 1 Oct 2026, when Insights started over.</p>" in html
+    assert "Counting only" not in insightspage.page(insights.report(store, since=at(28)), 7, False, {})  # a window that starts later
     assert resetinsights.main(["--force"]) == 2  # only --yes, or nothing to say what it'd do

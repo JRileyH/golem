@@ -39,6 +39,7 @@ from .config import Settings
 from .harness import merge_results
 from .store import Job, Said, Step, Store
 from .watch import Tail
+from .workspace import LOCKFILES
 
 MODELS = ("haiku", "sonnet", "opus", "fable")  # golem's choices, a cost column each
 
@@ -121,10 +122,6 @@ COLUMNS = {
     "error": "step: why its last attempt failed",
 }  # fmt: skip
 
-LOCKFILES = {
-    "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lockb", "bun.lock", "uv.lock", "poetry.lock",
-    "Pipfile.lock", "Cargo.lock", "Gemfile.lock", "composer.lock", "go.sum",
-}  # fmt: skip
 TESTS = re.compile(r"(^|/)(tests?|__tests__|spec|e2e)/|(^|/)test_[^/]*$|[._-](test|spec)\.[^/]+$")
 BIGGEST = 5 * 1024 * 1024  # a file this big isn't read for its lines
 # Not read for their lines: a project's photos alone can come to hundreds of MB.

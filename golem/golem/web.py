@@ -29,7 +29,7 @@ import time
 from typing import TYPE_CHECKING
 from collections import deque
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from html import escape
 from urllib.parse import parse_qs, quote
 
@@ -41,7 +41,7 @@ from starlette.routing import Host, Route, Router
 
 from . import brand, config, gallery, home, insights, intake, ledger, options, pages, plan, pwa, turns
 from . import now as now_page
-from . import jobhistory, modes, newproject, pointing, projectpage, projectsettings, proposalspage, reports, reportspage, staged, stagedpage, stepreport, trials, trialspage, triage, widget
+from . import insightspage, jobhistory, modes, newproject, pointing, projectpage, projectsettings, proposalspage, reports, reportspage, staged, stagedpage, stepreport, trials, trialspage, triage, widget
 from .cards import fallback
 from .config import Settings
 from .control import Control, ControlError
@@ -414,10 +414,11 @@ def create_app(
         signed = signed_in(request)
         raw = request.query_params.get("days", "30")
         days = int(raw) if raw.isdigit() and 0 < int(raw) <= 3650 else None
-        since = (datetime.now(UTC) - timedelta(days=days)).isoformat(timespec="seconds") if days else ""
-        report = insights.report(store, since)
+        since = insights.window(days)
+        report = insights.report(store, since, days)
+        filed = {f.key: found for f in report.findings if (found := store.report_by_fingerprint(insights.REPORTED + f.key))}
         tried = [r for r in trial_rows(trials.listed(store)) if r[0].created_at >= since and visible_project(r[0].slug)]
-        body = pages.insights(report, insights.findings(report), days) + trialspage.across(tried)
+        body = insightspage.page(report, days, signed, filed) + trialspage.across(tried)
         return respond(request, "Insights", body, signed, here="insights")
 
     async def reports_page(request: Request) -> Response:
@@ -966,6 +967,8 @@ def create_app(
                     message = await control.kill(job)
                 case "report-step":
                     message = control.report_step(job, step, value)
+                case "report-insight":
+                    message = control.report_insight(value)
                 case "setting":
                     message = await control.setting(slug, form.get("name", ""), value)
                 case "proposal-kind":
@@ -1154,7 +1157,8 @@ def _safe(back: str) -> str:
 def _back(form: dict[str, str], message: str) -> RedirectResponse:
     back = _safe(form.get("back", "/")) or "/"
     path, _, anchor = back.partition("#")
-    return RedirectResponse(f"{path}?msg={quote(message)}" + (f"#{anchor}" if anchor else ""), status_code=303)
+    joiner = "&" if "?" in path else "?"  # a page with a query of its own (/insights?days=7) keeps it
+    return RedirectResponse(f"{path}{joiner}msg={quote(message)}" + (f"#{anchor}" if anchor else ""), status_code=303)
 
 
 def _int(value: str | None) -> int:

@@ -56,7 +56,7 @@ Code: `web.show_step` → `sheet_html` → `pages.sheet`, `pages.sheet_controls`
 
 ## How you get here
 
-Every Chip and Steps list row (as the Sheet), Insights' lists and Reports' Triage (as the Step
+Every Chip and Steps list row (as the Sheet), Reports' Triage (as the Step
 page), notifications (`#/steps/N` on a job's address), and golem's messages that link a step.
 
 ## Notes

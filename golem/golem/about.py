@@ -64,7 +64,7 @@ def _since(nodes: dict, done: list[Step], stage: str, request: str) -> About:
     last = work[-1] if work else None
     # Right after one of its own stage, a Review reviews that one's fixes.
     if stage == "review" and last and _stage(nodes, last) == "review":
-        before = _head_before(done, last)
+        before = head_before(done, last)
         if before and last.head:
             text = (f"The last review's fixes: `git log --oneline {before[:12]}..{last.head[:12]}` and `git diff {before[:12]}..{last.head[:12]}`."
                     + (f" It said: {_line(last.summary or '')}" if last.summary else ""))  # fmt: skip
@@ -124,7 +124,7 @@ def _reply_to(nodes: dict, checkin: Step) -> str:
 
 
 def _their_work(nodes: dict, done: list[Step], visit: Step) -> str:
-    before = _head_before(done, visit)
+    before = head_before(done, visit)
     text = f"The work of {_label(nodes, visit)}"
     if before and visit.head:
         text += f": `git log --oneline {before[:12]}..{visit.head[:12]}` and `git diff {before[:12]}..{visit.head[:12]}`"
@@ -163,7 +163,8 @@ def _produces(nodes: dict, s: Step) -> list[str]:
     return stage.produces(node) if stage else []
 
 
-def _head_before(done: list[Step], step: Step) -> str:
+def head_before(done: list[Step], step: Step) -> str:
+    """The job's branch's commit after the last step before `step` that kept one; "" if none did."""
     return next((s.head for s in reversed(done) if s.position < step.position and s.head), "")
 
 
