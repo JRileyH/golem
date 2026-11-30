@@ -1061,17 +1061,15 @@ def test_proposals_wait_until_golem_and_the_project_are_free(golem):
         golem.harness.script = by_label({"propose": [proposing()]})
         await golem.finish()
 
-        # Accepted while a change is under way: built once it's done.
+        # Accepted while a change is under way: a job at once, like a request, queued behind it.
         golem.harness.script = by_label({"request": [{"workflow": "change"}]})
         await golem.ask(room, "make the cards flip faster")
         change = golem.store.active_job("tree-cards")
-        await Control(golem.store, golem.scheduler).decide(open_[0].id, True, "yes please")
-        assert golem.store.proposal(open_[0].id).built_by is None
-        await golem.finish()
-        assert golem.store.job(change.id).state == "done"
-        await golem.scheduler.build_accepted()
-        built = golem.store.active_job("tree-cards")
-        assert built.id != change.id and built.request.endswith("the Architect accepted it: “yes please”)")
+        said = await Control(golem.store, golem.scheduler).decide(open_[0].id, True, "yes please")
+        built = golem.store.job(golem.store.proposal(open_[0].id).built_by)
+        assert said == f"Accepted “{open_[0].title}”: job {built.id} builds it."
+        assert built.state == "queued" and built.request.endswith("the Architect accepted it: “yes please”)")
+        assert turns.waiting_for(golem.store, built) == f"waiting for job {change.id} to finish"
 
     run(go())
 
@@ -2437,7 +2435,6 @@ def test_a_new_project_allows_nothing_beside_it(golem):
     async def go():
         room = await new_project(golem, [])
         golem.store.update_project("tree-cards", parallel_jobs=3)
-        assert not golem.store.room_for_change("tree-cards")
         golem.harness.script = by_label({"request": [{"workflow": "change"}]})
         timer = await golem.ask(room, "and a timer")
         assert turns.behind(golem.store, timer).id == golem.store.active_job("tree-cards").id  # it runs alone

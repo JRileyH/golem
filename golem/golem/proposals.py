@@ -22,8 +22,8 @@ worker who builds it starts from folded away (SCHEMA). Its body is all of that a
 text, for its issue and the change job it becomes; the Architect's chat gets only its headline.
 
 The Architect gives each a thumbs up or down on the project's page, with a reason if they like. A thumbs
-up becomes a change job (the fallback workflow for changes), as soon as the project has no other change
-under way, and that job's PR closes the proposal's issue; a thumbs down closes it with their
+up becomes a change job (the fallback workflow for changes) at once, queued like anything they ask for
+behind the project's changes under way, and that job's PR closes the proposal's issue; a thumbs down closes it with their
 reason. Or they dismiss it, to clear it off their list without a verdict: no reason, its issue
 closed, and workers never see it, so the same idea is free to come back. The issues are only a
 record: golem never reads anything back from GitHub.

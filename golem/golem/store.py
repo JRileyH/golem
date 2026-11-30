@@ -977,19 +977,10 @@ class Store:
         )
         return [Job(**r) for r in rows]
 
-    def room_for_change(self, slug: str) -> bool:
-        """Whether another change can start on the project now: fewer under way than it allows
-        (parallel_jobs), and none of them a new project, an adoption or a job from before trees,
-        which only run alone."""
-        project, jobs = self.project(slug), self.change_jobs(slug)
-        if project is None or len(jobs) >= max(project.parallel_jobs, 1):
-            return False
-        return not jobs or not any(j.kind in ("new", "adopt") or not j.worktree for j in jobs)
-
     def active_job(self, slug: str, questions: bool = True) -> Job | None:
         """The project's oldest unfinished job, if any. A question or a look for proposals can
         come in between its changes (`questions=False` leaves them out, and a trial's arms not yet
-        picked: change_jobs); a project allows one change at a time unless it says more (room_for_change)."""
+        picked: change_jobs); a project allows one change at a time unless it says more (turns.behind)."""
         marks = ", ".join("?" * len(ACTIVE))
         skip = "" if questions else f" AND start NOT IN ({', '.join('?' * len(LOOKS))}){ON_MAIN}"
         row = self.db.execute(

@@ -358,11 +358,11 @@ class Scheduler:
         return job
 
     async def build_accepted(self) -> None:
-        """A change job for each proposal the Architect accepted, once its project has room for another
-        change (one at a time, unless it allows more: turns.py)."""
+        """A change job for each proposal the Architect accepted, queued at once like anything they ask
+        for: it waits its turn behind the project's changes under way (turns.behind), and says so."""
         for p in self.store.unbuilt_proposals():
             project = self.store.project(p.slug)
-            if project is None or not self.store.room_for_change(p.slug):
+            if project is None:
                 continue
             wf = self.library.fallback("change")
             job = self.store.add_job(p.slug, "change", proposals.request(p), wf.key if wf else "feature", title=plan.clean_title(p.title))

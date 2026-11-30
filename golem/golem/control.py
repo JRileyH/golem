@@ -357,7 +357,7 @@ class Control:
 
     async def decide(self, proposal_id: int, accepted: bool, reason: str) -> str:
         """The Architect's thumbs up or down on a proposal, with why if they say. Up queues it as a change
-        once its project has room for one (one at a time, unless it allows more)."""
+        at once, like a request: behind the project's changes under way, if it allows no more beside them."""
         p = self.store.proposal(proposal_id)
         dropped = p is not None and p.slug == INTERNAL and p.state == "accepted" and p.stage == "" and not accepted  # taken, then not made
         if p is None or (p.state != "open" and not dropped):
@@ -374,15 +374,12 @@ class Control:
                 return f"Took “{p.title}”: paste its prompt into a Claude Code session in golem's repo."
             return f"Turned down “{p.title}”." + (" golem's triage takes why into account next time." if reason else "")
         p = self.store.decide_proposal(p.id, accepted, reason)
-        project = self._project(p.slug)
+        self._project(p.slug)
         await self.scheduler.record_decision(p)
         if not accepted:
             return f"Turned down “{p.title}”. golem takes that into account next time."
         await self.scheduler.build_accepted()
-        p = self.store.proposal(p.id)
-        if p.built_by:
-            return f"Accepted “{p.title}”: job {p.built_by} builds it."
-        return f"Accepted “{p.title}”: it's built once {project.name}'s current job is done."
+        return f"Accepted “{p.title}”: job {self.store.proposal(p.id).built_by} builds it."
 
     def mark_fixed(self, proposal_id: int) -> str:
         """The Architect says a fix to golem they took is made, when its commit didn't say so (docs/ux R6)."""
