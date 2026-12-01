@@ -22,7 +22,7 @@ def href(project: Project) -> str:
 
 
 def page(project: Project, entries: list[memory.Entry], signals: dict[str, dict], flags: list[dict], tombstones: dict[str, dict],
-         runs: list[dict], events: list[dict], at: str, signed_in: bool, now: datetime, repo: str) -> str:  # fmt: skip
+         runs: list[dict], events: list[dict], at: str, signed_in: bool, now: datetime, repo: str, pending: dict | None = None) -> str:  # fmt: skip
     back = href(project)
     if not signed_in:
         return signin_card(back)
@@ -32,7 +32,7 @@ def page(project: Project, entries: list[memory.Entry], signals: dict[str, dict]
         + flags_card(project, flags)
         + runs_card(project, runs, architect, repo, now)
         + retired_card(project, tombstones, back)
-        + settings(project, runs, at, back, now)
+        + settings(project, runs, at, back, now, pending)
     )
 
 
@@ -124,7 +124,7 @@ def retired_card(project: Project, tombstones: dict[str, dict], back: str) -> st
     return f"<section class=card><h2>Retired <span class=muted>{len(rows)}</span></h2><ul class=memory-story>{''.join(rows)}</ul></section>"
 
 
-def settings(project: Project, runs: list[dict], at: str, back: str, now: datetime) -> str:
+def settings(project: Project, runs: list[dict], at: str, back: str, now: datetime, pending: dict | None = None) -> str:
     """When golem's upkeep keeps this project's memories true, the time of night (golem-wide, UTC),
     Run now, and how the last run went."""
     slug = project.slug
@@ -138,7 +138,7 @@ def settings(project: Project, runs: list[dict], at: str, back: str, now: dateti
     rows += setting_row("Time, UTC", time, "For every project. Only once nothing's under way on it.")
     if project.upkeep == "nightly":
         rows += setting_row("Next", f"<span>{when(nxt, now)}</span>")
-    asked = next((r for r in runs if r["state"] in ("asked", "running")), None)
+    asked = pending
     if asked:
         now_control = f"<span class=muted>{'Under way' if asked['state'] == 'running' else 'As soon as nothing is under way on it'}</span>"
     elif project.upkeep == "off":

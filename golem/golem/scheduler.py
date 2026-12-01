@@ -364,7 +364,12 @@ class Scheduler:
         if found is None:
             return None
         slug, asked = found
-        job = upkeep.start(self.store, slug, asked or self.store.add_upkeep(slug, "nightly", "asked"))
+        run = asked or self.store.add_upkeep(slug, "nightly", "asked")
+        wanted = any(t.get("restore") for t in self.store.memory_tombstones(slug, "project").values())
+        if not (self.workspace.path(slug) / memory.FOLDER).is_dir() and not wanted:  # nothing to keep: no job, no tree
+            self.store.update_upkeep(run, state="quiet", notes="No memories yet.")
+            return None
+        job = upkeep.start(self.store, slug, run)
         log.info("job %s: %s", job.id, job.request)
         return job
 

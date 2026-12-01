@@ -720,7 +720,7 @@ def create_app(
             project, entries, store.memory_signals(slug, "project"), store.memory_flags(slug, "project") if signed else [],
             store.memory_tombstones(slug, "project") if signed else {}, store.upkeeps(slug, limit=20) if signed else [],
             store.project_memory_events(slug, "project") if signed else [], store.get("upkeep_at") or upkeep.AT, signed, datetime.now(UTC),
-            settings.repo_url(slug),
+            settings.repo_url(slug), store.pending_upkeep(slug) if signed else None,
         )  # fmt: skip
         return respond(request, f"{project.name}: memory", body, signed, here=slug, up=(f"/p/{slug}", project.name),
                        subnav=tabs(project, "memory", signed))  # fmt: skip

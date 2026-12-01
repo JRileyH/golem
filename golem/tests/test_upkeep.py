@@ -251,3 +251,22 @@ def test_the_memory_tab_shows_memories_flags_what_upkeep_did_and_its_settings(go
     assert "no upkeep" in unquote(act(app, action="setting", slug="trees", name="upkeep", value="", back=page))
     assert golem.store.project("trees").upkeep == "off" and "upkeep is off" in unquote(act(app, action="upkeep-now", slug="trees", back=page))
     assert "can't be weekly" in unquote(act(app, action="setting", slug="trees", name="upkeep", value="weekly", back=page))
+
+
+def test_a_project_without_memories_has_a_quiet_night_without_a_job(golem: Golem):
+    golem.store.add_project("trees", "Trees", "Tree flashcards.")
+    assert golem.scheduler.keep_memories() is None and not golem.store.jobs_from("upkeep")
+    [night] = golem.store.upkeeps("trees")
+    assert (night["state"], night["notes"]) == ("quiet", "No memories yet.") and upkeep.due(golem.store, datetime.now(UTC), spare=True) is None
+
+
+def test_a_run_left_under_way_by_a_job_that_ended_doesnt_block_run_now(golem: Golem):
+    store = golem.store
+    store.add_project("trees", "Trees", "Tree flashcards.")
+    stuck = store.add_upkeep("trees", "nightly")
+    store.internal_project()
+    job = store.add_job("golem", "change", "x", "upkeep", start="upkeep")
+    store.update_upkeep(stuck, job_id=job.id)
+    assert store.pending_upkeep("trees")["id"] == stuck and store.ask_upkeep("trees") is None  # its job's still queued
+    store.update_job(job.id, state="failed")
+    assert store.pending_upkeep("trees") is None and store.ask_upkeep("trees")

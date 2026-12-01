@@ -1486,9 +1486,19 @@ class Store:
 
     # --- golem's upkeep of a project's memories (upkeep.py) ---------------------------------
 
+    def pending_upkeep(self, slug: str) -> dict | None:
+        """A project's upkeep run asked for, or under way (its job still active): one at a time."""
+        marks = ", ".join("?" * len(ACTIVE))
+        r = self.db.execute(
+            "SELECT u.id FROM memory_upkeeps u LEFT JOIN jobs j ON j.id = u.job_id WHERE u.slug = ?"
+            f" AND (u.state = 'asked' OR (u.state = 'running' AND j.state IN ({marks}))) ORDER BY u.id DESC LIMIT 1",
+            (slug, *ACTIVE),
+        ).fetchone()  # fmt: skip
+        return r and self.upkeep(r["id"])
+
     def ask_upkeep(self, slug: str) -> int | None:
-        """Run now: a run asked for, unless one is asked for or running already. Its id, or None."""
-        if self.db.execute("SELECT 1 FROM memory_upkeeps WHERE slug = ? AND state IN ('asked', 'running')", (slug,)).fetchone():
+        """Run now: a run asked for, unless one is asked for or under way already. Its id, or None."""
+        if self.pending_upkeep(slug):
             return None
         return self.add_upkeep(slug, "asked", "asked")
 
