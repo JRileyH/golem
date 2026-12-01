@@ -21,7 +21,7 @@ from golem.config import Settings
 from golem.deployer_client import DeployerClient, DeployerError
 from golem.harness import ClaudeHarness, interpret, merge_results
 from golem.store import EFFORTS, MODELS, Step, Store
-from golem.workspace import About
+from golem.workspace import About, WorkspaceError
 
 # --- settings -----------------------------------------------------------------
 
@@ -1205,6 +1205,41 @@ def test_a_branch_catches_up_with_main_or_says_where_it_conflicts(checkout):
         assert await ws.clean("trees", job=1) and (one / "README.md").read_text() == "job 1\n"  # merged back out
         status = in_tree(one, "status")
         assert "merging" not in status and "unmerged" not in status  # not left mid-merge
+
+    asyncio.run(go())
+
+
+def test_golems_upkeep_pushes_only_memories_to_main_never_over_what_moved(checkout):
+    ws = checkout
+
+    async def go():
+        await ws.ensure_main("trees", "# Trees\n")
+        tree = await ws.ensure_tree("trees", 1)  # a change, caught up with main
+        await ws.start_branch("trees", "golem/job-1", job=1)
+        up = await ws.ensure_tree("trees", 2, at="origin/main")  # upkeep's tree
+        memories = up / "docs" / "memory"
+        memories.mkdir(parents=True)
+        (memories / "quiz-order.md").write_text("old\n")
+        (up / "app.js").write_text("not a memory\n")  # an agent's stray edit: left out
+        sha = await ws.push_memory("trees", "Memory upkeep: quiz-order written", job=2)
+        assert sha and git(ws, "ls-tree", "-r", "--name-only", "origin/main").splitlines() == ["README.md", "docs/memory/quiz-order.md"]
+        assert await ws.push_memory("trees", "nothing", job=2) is None  # nothing new in docs/memory/
+        assert await ws.behind("trees", job=1) == 1 and await ws.moved("trees", job=1) == 0  # main moved, by memories alone
+
+        (memories / "quiz-order.md").unlink()
+        assert await ws.push_memory("trees", "Memory upkeep: quiz-order retired", job=2)
+        assert await ws.deleted_memory("trees", "quiz-order") == "old\n" and await ws.deleted_memory("trees", "never") is None
+
+        git(ws, "pull", "--quiet", "--ff-only", "origin", "main")
+        (ws.path("trees") / "README.md").write_text("# Trees, shipped\n")  # a change ships meanwhile
+        git(ws, "commit", "--quiet", "-am", "Shipped")
+        git(ws, "push", "--quiet", "origin", "HEAD:main")
+        assert await ws.moved("trees", job=1) == 1
+        (memories / "late.md").write_text("late\n")
+        with pytest.raises(WorkspaceError):  # never forced over what went live
+            await ws.push_memory("trees", "Memory upkeep: late", job=2)
+        assert "late.md" not in git(ws, "ls-tree", "-r", "--name-only", "origin/main")
+        assert tree.exists()
 
     asyncio.run(go())
 

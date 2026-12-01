@@ -48,6 +48,9 @@ LABELS = {"preview": "golem: CI keeps this PR's image, for a preview of it (a tr
 # sides' lines (git's union driver), ours first. It's in the checkout's own git directory,
 # info/attributes, which its jobs' trees share: it holds for golem's merges and a worker's in any
 # of them, and the project's repo never sees it.
+# A project's memories (memory.FOLDER): golem's upkeep commits them straight to main by themselves,
+# and a commit of nothing else isn't main moving for a change to catch up with (moved).
+MEMORIES = "docs/memory"
 UNION = ("docs/lessons.md", "docs/decisions.md")
 ATTRIBUTES = "".join(f"/{name} merge=union\n" for name in UNION)
 
@@ -121,6 +124,9 @@ class Workspace(Protocol):
     async def push_branch(self, slug: str, branch: str, *, job: int | None = None) -> str | None: ...
     async def sync_branch(self, slug: str, *, job: int | None = None) -> tuple[int, list[str]]: ...
     async def behind(self, slug: str, *, job: int | None = None) -> int: ...
+    async def moved(self, slug: str, *, job: int | None = None) -> int: ...
+    async def push_memory(self, slug: str, message: str, *, job: int) -> str | None: ...
+    async def deleted_memory(self, slug: str, name: str) -> str | None: ...
     async def merge_branch(self, slug: str, branch: str, *, job: int | None = None) -> tuple[int, list[str]]: ...
     async def back_to_main(self, slug: str, branch: str, *, job: int | None = None) -> None: ...
     async def pull_request(self, slug: str, branch: str) -> PullRequest | None: ...
@@ -467,6 +473,38 @@ class GitHubWorkspace:
         await self.git(slug, "fetch", "--quiet", "--prune", "origin", job=job)
         return int(await self.git(slug, "rev-list", "--count", "HEAD..origin/main", job=job))
 
+    async def moved(self, slug: str, *, job: int | None = None) -> int:
+        """How many of main's commits the checkout doesn't have change anything but memories: a
+        commit of golem's upkeep (docs/memory/ alone) changes nothing a preview shows, so a staged
+        change isn't built again for one (staged.py)."""
+        await self.git(slug, "fetch", "--quiet", "--prune", "origin", job=job)
+        return int(await self.git(slug, "rev-list", "--count", "HEAD..origin/main", "--", ".", f":(exclude){MEMORIES}", job=job))
+
+    async def push_memory(self, slug: str, message: str, *, job: int) -> str | None:
+        """Commit what changed in docs/memory/ in the job's tree (made at origin/main) and push it to
+        main, its new commit; None if nothing there changed. Anything else changed in the tree stays
+        out. Never forced: if main moved meanwhile the push is refused (a WorkspaceError), and nothing
+        is lost but this push."""
+        await self.git(slug, "add", "-A", "--", MEMORIES, job=job)
+        if not (await self.git(slug, "diff", "--cached", "--name-only", job=job)).strip():
+            return None
+        await self.git(slug, "commit", "--quiet", "-m", message, job=job)
+        await self.git(slug, "push", "--quiet", "origin", "HEAD:refs/heads/main", job=job)
+        return (await self.git(slug, "rev-parse", "HEAD", job=job)).strip()
+
+    async def deleted_memory(self, slug: str, name: str) -> str | None:
+        """A memory as it was before it was deleted from main, from git's history; None if it never was."""
+        path = f"{MEMORIES}/{name}.md"
+        await self.git(slug, "fetch", "--quiet", "--prune", "origin")
+        sha = (await self.git(slug, "log", "-1", "--format=%H", "--diff-filter=D", "origin/main", "--", path)).strip()
+        if not sha:
+            return None
+        async with self.lock(slug):  # the file exactly, as `run` would strip it
+            proc = await asyncio.create_subprocess_exec("git", "show", f"{sha}^:{path}", cwd=self.path(slug),
+                                                        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)  # fmt: skip
+            out, _ = await proc.communicate()
+        return out.decode(errors="replace") if proc.returncode == 0 else None
+
     async def merge_branch(self, slug: str, branch: str, *, job: int | None = None) -> tuple[int, list[str]]:
         """Merge another job's branch into the checkout's, to ship them together (shipments.py):
         (how many commits it had that this didn't, the files they conflict in), the checkout left
@@ -656,6 +694,8 @@ class LocalWorkspace:
         self.pushed: dict[tuple[str, str], str] = {}
         self.prs: dict[tuple[str, str], PullRequest] = {}
         self.caught_up: dict[int | None, str] = {}  # by job: the main it last caught up with (behind)
+        self.memory_pushes: dict[str, str] = {}  # main's commits golem's upkeep pushed: the main each was on top of
+        self.retired_files: dict[tuple[str, str], str] = {}  # (slug, name): a memory as it was before a push deleted it
 
     def path(self, slug: str) -> Path:
         return self.root / slug
@@ -795,6 +835,34 @@ class LocalWorkspace:
 
     async def behind(self, slug: str, *, job: int | None = None) -> int:
         return int(self.caught_up.get(job, "") != self.main.get(slug, ""))
+
+    async def moved(self, slug: str, *, job: int | None = None) -> int:
+        sha, seen = self.main.get(slug, ""), self.caught_up.get(job, "")
+        while sha in self.memory_pushes and sha != seen:  # back past upkeep's commits
+            sha = self.memory_pushes[sha]
+        return int(sha != seen)
+
+    async def push_memory(self, slug: str, message: str, *, job: int) -> str | None:
+        """The tree's docs/memory/ becomes the project's, as main: a commit of its own on top."""
+        mine, theirs = self.tree_path(job) / MEMORIES, self.path(slug) / MEMORIES
+        files = lambda d: {p.name: p.read_text() for p in d.glob("*.md")} if d.is_dir() else {}  # noqa: E731
+        new, old = files(mine), files(theirs)
+        if new == old:
+            return None
+        for name in old.keys() - new.keys():
+            self.retired_files[(slug, name.removesuffix(".md"))] = old[name]
+        if theirs.is_dir():
+            shutil.rmtree(theirs)
+        if mine.is_dir():
+            shutil.copytree(mine, theirs)
+        sha = self._sha()
+        self.memory_pushes[sha] = self.main.get(slug, "")
+        self.main[slug] = sha
+        self.actions.append(f"push memory to main: {message.splitlines()[0]}")
+        return sha
+
+    async def deleted_memory(self, slug: str, name: str) -> str | None:
+        return self.retired_files.get((slug, name))
 
     async def merge_branch(self, slug: str, branch: str, *, job: int | None = None) -> tuple[int, list[str]]:
         found = self.merges.pop(0) if self.merges else (1, [])

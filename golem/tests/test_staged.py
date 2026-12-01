@@ -129,6 +129,25 @@ def test_main_moving_after_a_promotion_sends_it_back_to_its_preview(golem):
     run(go())
 
 
+def test_a_memory_commit_of_golems_upkeep_isnt_main_moving_for_a_staged_change(golem):
+    async def go():
+        live(golem)
+        job = golem.store.add_job("trees", "change", "add a quiz mode", "feature", title="Quiz Mode")
+        await golem.finish()
+        tree = golem.workspace.tree_path(999)  # upkeep's own tree: it changes nothing a preview shows
+        await golem.workspace.ensure_tree("trees", 999)
+        (tree / "docs" / "memory").mkdir(parents=True)
+        (tree / "docs" / "memory" / "quiz-order.md").write_text("a memory\n")
+        assert await golem.workspace.push_memory("trees", "Memory upkeep: one rewritten", job=999)
+        await golem.control.promote(job.id)
+        await golem.finish()
+        job = golem.store.job(job.id)
+        assert (job.state, job.staged) == ("done", "promote") and len(golem.deployer.deploys) == 1  # it shipped what was seen
+        assert not any("Something went live" in t for t in golem.chat.texts("trees"))
+
+    run(go())
+
+
 def test_a_staged_change_never_ships_with_others_and_nothing_waits_for_it(golem):
     async def go():
         live(golem, parallel=2)  # changes ship together here: but not a staged one

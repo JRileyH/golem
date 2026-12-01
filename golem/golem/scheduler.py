@@ -1300,8 +1300,9 @@ class Scheduler:
         branch, tree = self.branch(job), self.tree(job)
         await self.workspace.start_branch(project.slug, branch, job=tree)
         await self.workspace.commit_all(project.slug, "Work left uncommitted", job=tree)
+        promoted = job.staged == staged.PROMOTE and await self.workspace.moved(project.slug, job=tree)  # not for upkeep's memory commits
         merged, conflicts = await self.workspace.sync_branch(project.slug, job=tree)
-        if job.staged == staged.PROMOTE and (merged or conflicts):
+        if promoted and (merged or conflicts):
             self.store.update_job(job.id, staged=staged.STAGED)
             await self.say(project, f"Something went live after you promoted {plan.title(job)}, so it isn't what you looked at any more: "
                                     "building its preview again on top, for you to look at before it ships.", notice=True, job=job)  # fmt: skip
@@ -1654,7 +1655,7 @@ class Scheduler:
         if job.staged != staged.STAGED:  # no preview came up: it changed nothing to look at
             self.store.update_job(job.id, staged="")
             return Outcome("done", "Nothing to stage: it changed nothing.", port="end")
-        if await self.workspace.behind(project.slug, job=self.tree(job)):
+        if await self.workspace.moved(project.slug, job=self.tree(job)):  # a memory commit of golem's upkeep isn't
             await self.stop_variant(project.slug, staged.variant(job))  # built again on a fresh copy of the live data
             return Outcome("done", "Something went live since its preview was built: building it again on top, on a fresh copy of the live data.",
                            port="refresh")  # fmt: skip
