@@ -127,6 +127,7 @@ class Workspace(Protocol):
     async def moved(self, slug: str, *, job: int | None = None) -> int: ...
     async def push_memory(self, slug: str, message: str, *, job: int) -> str | None: ...
     async def deleted_memory(self, slug: str, name: str) -> str | None: ...
+    async def strays(self, slug: str, *, job: int) -> list[str]: ...
     async def merge_branch(self, slug: str, branch: str, *, job: int | None = None) -> tuple[int, list[str]]: ...
     async def back_to_main(self, slug: str, branch: str, *, job: int | None = None) -> None: ...
     async def pull_request(self, slug: str, branch: str) -> PullRequest | None: ...
@@ -491,6 +492,11 @@ class GitHubWorkspace:
         await self.git(slug, "commit", "--quiet", "-m", message, job=job)
         await self.git(slug, "push", "--quiet", "origin", "HEAD:refs/heads/main", job=job)
         return (await self.git(slug, "rev-parse", "HEAD", job=job)).strip()
+
+    async def strays(self, slug: str, *, job: int) -> list[str]:
+        """What changed in the job's tree besides its memories: what push_memory leaves out."""
+        out = await self.git(slug, "status", "--porcelain", "--untracked-files=all", "--", ".", f":(exclude){MEMORIES}", job=job)
+        return [line[3:] for line in out.splitlines() if line.strip()]
 
     async def deleted_memory(self, slug: str, name: str) -> str | None:
         """A memory as it was before it was deleted from main, from git's history; None if it never was."""
@@ -863,6 +869,9 @@ class LocalWorkspace:
 
     async def deleted_memory(self, slug: str, name: str) -> str | None:
         return self.retired_files.get((slug, name))
+
+    async def strays(self, slug: str, *, job: int) -> list[str]:
+        return []
 
     async def merge_branch(self, slug: str, branch: str, *, job: int | None = None) -> tuple[int, list[str]]:
         found = self.merges.pop(0) if self.merges else (1, [])

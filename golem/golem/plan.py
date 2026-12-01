@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from . import engine as graphs
 from . import modes
 from .config import Settings
-from .store import ACTIVE, DIGEST, LOOKS, OPEN, REPORT, TRIAGE, Job, Project, Step, Store
+from .store import ACTIVE, DIGEST, LOOKS, OPEN, REPORT, TRIAGE, UPKEEP, Job, Project, Step, Store
 
 # How golem's own steps read in messages and in the web app.
 LABELS = {
@@ -153,6 +153,10 @@ def preview(settings: Settings, store: Store, job: Job) -> dict | None:
         from .digest import snapshot as digest_snapshot
 
         return digest_snapshot()
+    if job.start == UPKEEP:
+        from .upkeep import snapshot as upkeep_snapshot
+
+        return upkeep_snapshot()
     key, _ = workflow_for(job, store.project(job.slug))
     library = Library(store, settings.process_dir / "workflows", settings.web_password)
     wf = library.get(key)

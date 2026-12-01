@@ -270,6 +270,24 @@ def of(job: Job) -> str:
     return m.group(1) if m else ""
 
 
+def actions(raw: object) -> list[dict]:
+    """What the agent said it did, each memory's action with why, kept to what upkeep can do."""
+    found = []
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict) or item.get("action") not in ACTIONS or item.get("action") == "put back":
+            continue
+        made = {k: " ".join(str(item.get(k) or "").split())[:600] for k in ("name", "action", "why", "into", "test")}
+        if memory.NAME_RE.match(made["name"]):
+            found.append(made)
+    return found[:200]
+
+
+def test_proposal(action: dict) -> dict:
+    """A proposal for a test that holds what a memory says better than the memory can (proposals.collect)."""
+    return {"title": f"A test for what the memory {action['name']} says", "gain": f"golem's tests check what {action['name']} says, "
+            "so no worker has to remember it.", "changes": [action.get("test") or action["why"]], "saw": action["why"], "size": "small"}  # fmt: skip
+
+
 def report(actions: list[dict]) -> str:
     """What a run did, in a line: "1 rewritten, 2 kept"."""
     counts: dict[str, int] = {}

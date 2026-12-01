@@ -45,7 +45,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from . import about, adopt, digest, engine, glance, lint, memory, modes, options, plan, proposals, reports, shipments, staged, stages, stepreport, teardown, trials, triage, turns
+from . import about, adopt, digest, engine, glance, lint, memory, modes, options, plan, proposals, reports, shipments, staged, stages, stepreport, teardown, trials, triage, turns, upkeep
 from .workflows import Library, parts_for
 from .cards import Cards
 from .config import Settings
@@ -55,7 +55,7 @@ from .history import records
 from .talk import STATUS, Talk
 from .upgrade import Upgrades
 from .prompts import Prompts
-from .store import ACTIVE, DIGEST, INTERNAL, LOOKS, MAX_WORKERS, REPORT, TRIAGE, Job, Project, Proposal, Shipment, Step, Store, Trial, later, now
+from .store import ACTIVE, DIGEST, INTERNAL, LOOKS, MAX_WORKERS, REPORT, TRIAGE, UPKEEP, Job, Project, Proposal, Shipment, Step, Store, Trial, later, now
 from .watch import Steps, Tail, span
 from .workspace import JOB_BRANCHES, Workspace, WorkspaceError
 
@@ -250,7 +250,7 @@ class Scheduler:
                     continue
                 if not self.paused:
                     await self.build_accepted()
-                    if not self.fill() and (self.propose() or self.triage_reports() or self.condense()) is not None:
+                    if not self.fill() and (self.propose() or self.triage_reports() or self.condense() or self.keep_memories()) is not None:
                         continue
                 await self.idle()
         except asyncio.CancelledError:  # golem is shutting down; the jobs carry on when it starts
@@ -357,6 +357,17 @@ class Scheduler:
         log.info("job %s: %s", job.id, job.request)
         return job
 
+    def keep_memories(self) -> Job | None:
+        """With nothing else to do (a worker spare), golem's upkeep of a project's memories, nightly
+        or when the Architect asked, once nothing is under way on it (upkeep.py)."""
+        found = upkeep.due(self.store, datetime.now(UTC), spare=self.counted() < self.workers)
+        if found is None:
+            return None
+        slug, asked = found
+        job = upkeep.start(self.store, slug, asked or self.store.add_upkeep(slug, "nightly", "asked"))
+        log.info("job %s: %s", job.id, job.request)
+        return job
+
     async def build_accepted(self) -> None:
         """A change job for each proposal the Architect accepted, queued at once like anything they ask
         for: it waits its turn behind the project's changes under way (turns.behind), and says so."""
@@ -395,11 +406,11 @@ class Scheduler:
         One golem doesn't have (any more), its start type's fallback, and the Architect is told. A triage
         job took its copy when it was made, from golem's code (triage.py), as does a report job
         (stepreport.py): no workflow is one."""
-        if job.start in (TRIAGE, REPORT, DIGEST):
+        if job.start in (TRIAGE, REPORT, DIGEST, UPKEEP):
             if job.graph:
                 return job
             mode = plan.mode_of(self.store, job)
-            made = {TRIAGE: triage, REPORT: stepreport, DIGEST: digest}[job.start]
+            made = {TRIAGE: triage, REPORT: stepreport, DIGEST: digest, UPKEEP: upkeep}[job.start]
             snap = {**made.snapshot(), "mode": mode.record()}
             return self.store.update_job(job.id, workflow=job.start, mode=mode.key, graph=json.dumps(snap), graph_hash=engine.digest(snap))
         project = self.store.project(job.slug)
@@ -682,11 +693,13 @@ class Scheduler:
             self.store.update_job(job.id, state="parked", attempts=attempts, retry_at=later(wait), resume_session=None)
             log.warning("job %s attempt %s failed: %s", job.id, attempts, error)
             return
-        if job.start in ("propose", TRIAGE, REPORT, DIGEST):  # nothing waits on it: no reason to interrupt the Architect, just stop
+        if job.start in ("propose", TRIAGE, REPORT, DIGEST, UPKEEP):  # nothing waits on it: no reason to interrupt the Architect, just stop
             self.store.update_job(job.id, state="failed", attempts=0, resume_session=None)
             self.store.stop_steps(job.id)
+            if job.start == UPKEEP and (run := self.store.upkeep_of(job.id)):
+                self.store.update_upkeep(run["id"], state="failed", notes=error[:2000])
             what = {TRIAGE: "triaging the reports about golem", REPORT: f"the report you asked for on step #{stepreport.step_of(job)}",
-                    DIGEST: "condensing what you decided on golem's proposals"}  # fmt: skip
+                    DIGEST: "condensing what you decided on golem's proposals", UPKEEP: f"keeping the memories of {upkeep.of(job)} true"}  # fmt: skip
             what = what.get(job.start, "looking for proposals")
             await self.say(project, f"I couldn't finish {what}: {error[:300]}", notice=True)
             return
@@ -739,6 +752,8 @@ class Scheduler:
             prompt, resume = self.report_prompt(job, project), None
         elif job.start == DIGEST:
             prompt, resume = self.digest_prompt(job, project), None
+        elif job.start == UPKEEP:
+            prompt, resume = self.upkeep_prompt(job, project), None
         else:
             steps = plan.shown(self.store.steps(job.id))
             prompt, resume = self.prompts.step(project, job, intro, instructions, step, steps, branch, feedback,
@@ -752,6 +767,8 @@ class Scheduler:
             schema = stepreport.SCHEMA
         elif job.start == DIGEST:
             schema = digest.SCHEMA
+        elif job.start == UPKEEP:
+            schema = upkeep.SCHEMA
         if outputs:  # its verdict is the output it takes, or blocked
             schema = {**VERDICT_SCHEMA, "properties": {**VERDICT_SCHEMA["properties"], "verdict": {"enum": [*(o["name"] for o in outputs), "blocked"]}}}
         turns = step.max_turns or FIX_TURNS
@@ -811,6 +828,11 @@ class Scheduler:
             if not digest.keep(self.store, job, v.get("brief")):
                 return Outcome("error", problem="no brief: it needs the new brief")
             return Outcome("done", message or "Condensed the Architect's decisions.")
+        if job.start == UPKEEP:  # nor here: what it did is landed by golem's next block (do_upkeep_apply)
+            done = upkeep.actions(v.get("actions"))
+            if run := self.store.upkeep_of(job.id):
+                self.store.update_upkeep(run["id"], actions=run["actions"] + done)
+            return Outcome("done", message or upkeep.report(done))
         if v["verdict"] == "blocked":
             return Outcome("blocked", message, links, session_id=result.session_id)
         if not looking:
@@ -844,6 +866,100 @@ class Scheduler:
             what = f"improvements to {named.name if named else slug}, one of the Architect's projects"
         lines = [digest.line(p) for p in digest.folded(self.store, job)]
         return self.prompts.digest(what, brief[0] if brief else "", lines, digest.WORDS, self.checkout(project, job))
+
+    def upkeep_prompt(self, job: Job, project: Project) -> str:
+        """An upkeep job's prompt (upkeep.py): what golem's code found to weigh, written out by its check."""
+        target = self.store.project(upkeep.of(job))
+        found = self.settings.job_logs(job.id) / "upkeep.md"
+        return self.prompts.upkeep(target.name if target else upkeep.of(job), found.read_text() if found.is_file() else "(nothing)", self.checkout(project, job))
+
+    async def do_upkeep_check(self, job: Job, project: Project, step: Step) -> Outcome:
+        """golem's code checks a project's memories on a tree of its main (upkeep.checkup), and puts
+        back any the Architect asked back: with something to judge, on to the agent; with only
+        memories put back, straight to landing them; else a quiet night, at no cost."""
+        slug = upkeep.of(job)
+        target, run = self.store.project(slug), self.store.upkeep_of(job.id)
+        if target is None or run is None:
+            return Outcome("done", "Nothing to keep: the project is gone.", port="quiet")
+        if not upkeep.idle(self.store, slug):
+            self.store.update_upkeep(run["id"], state="asked", job_id=None)  # again once it's idle
+            return Outcome("done", f"Waited: work started on {target.name} meanwhile.", port="quiet")
+        tree = await self.workspace.ensure_tree(slug, job.id, at="origin/main")
+        entries = memory.load(tree / memory.FOLDER, "project")
+        running = self.version()
+        last = next((r for r in self.store.upkeeps(slug, limit=10) if r["id"] != run["id"] and r["golem"]), None)
+        theirs = frozenset(e.name for e in memory.load(self.settings.memory(slug if target.vacuum else ""), "golem"))
+        checkout = await asyncio.to_thread(lambda: lint.Checkout(tree, lint.files(tree), self.settings.url("golem"), theirs))
+        signals, tombstones = self.store.memory_signals(slug, "project"), self.store.memory_tombstones(slug, "project")
+        found = await asyncio.to_thread(upkeep.checkup, entries, checkout, signals, self.store.memory_flags(slug, "project"), tombstones,
+                                        datetime.now(UTC), bool(running and last and last["golem"] != running))  # fmt: skip
+        back, notes = [], list(found.notes)
+        for name in found.restores:
+            text = await self.workspace.deleted_memory(slug, name)
+            if text is None:
+                notes.append(f"{name} couldn't be put back: git has no file of it")
+                continue
+            (tree / memory.FOLDER).mkdir(parents=True, exist_ok=True)
+            (tree / memory.FOLDER / f"{name}.md").write_text(text)
+            back.append({"name": name, "action": "put back", "why": "You asked for it back.", "into": "", "test": ""})
+        logs = self.settings.job_logs(job.id)
+        logs.mkdir(parents=True, exist_ok=True)
+        (logs / "upkeep-before.json").write_text(json.dumps({e.name: e.summary for e in entries}))  # what a retired one said
+        self.store.update_upkeep(run["id"], findings=[asdict(f) for f in found.findings], actions=back, notes="\n".join(notes), golem=running)
+        if found.findings:
+            (logs / "upkeep.md").write_text(upkeep.dossier(found, entries, signals, tombstones))
+            names = list(dict.fromkeys(f.name for f in found.findings))
+            return Outcome("done", f"{len(names)} memor{'y' if len(names) == 1 else 'ies'} to weigh: {', '.join(names[:6])}"
+                                   + ("…" if len(names) > 6 else "") + ".", port="judge")  # fmt: skip
+        if back:
+            return Outcome("done", f"Putting back {', '.join(a['name'] for a in back)}.", port="apply")
+        self.store.update_upkeep(run["id"], state="quiet")
+        return Outcome("done", f"Nothing to weigh: all {len(entries)} memories check out.", port="quiet")
+
+    async def do_upkeep_apply(self, job: Job, project: Project, step: Step) -> Outcome:
+        """Land what upkeep did: memories alone, checked by golem's lint, each retired one leaving a
+        tombstone with why, pushed straight to main and never forced (workspace.push_memory)."""
+        slug = upkeep.of(job)
+        target, run = self.store.project(slug), self.store.upkeep_of(job.id)
+        if target is None or run is None:
+            return Outcome("done", "Nothing to land: the project is gone.")
+        tree, acts = self.workspace.tree_path(job.id), run["actions"]
+        before = json.loads(p.read_text()) if (p := self.settings.job_logs(job.id) / "upkeep-before.json").is_file() else {}
+        now_ = {e.name for e in memory.load(tree / memory.FOLDER, "project")}
+        notes = [run["notes"]] if run["notes"] else []
+        if strays := await self.workspace.strays(slug, job=job.id):
+            notes.append(f"Left out, as not memories: {', '.join(strays[:10])}")
+        theirs = frozenset(e.name for e in memory.load(self.settings.memory(slug if target.vacuum else ""), "golem"))
+        checked = lint.check_memory(await asyncio.to_thread(lambda: lint.Checkout(tree, lint.files(tree), self.settings.url("golem"), theirs)))
+
+        def failed(why: str) -> Outcome:
+            self.store.update_upkeep(run["id"], state="failed", notes="\n".join([*notes, why]))
+            return Outcome("done", f"Nothing pushed: {why}")
+
+        if checked.problems:
+            return failed(f"golem's lint found {len(checked.problems)} problem(s) with the memories: " + "; ".join(checked.problems[:5]))
+        if not upkeep.idle(self.store, slug):
+            return failed(f"work started on {target.name} meanwhile; the next run will look again")
+        message = f"Memory upkeep: {upkeep.report(acts)}\n\n" + "\n".join(f"- {a['name']}: {upkeep.ACTIONS[a['action']]}. {a['why']}" for a in acts)
+        try:
+            sha = await self.workspace.push_memory(slug, message, job=job.id)
+        except WorkspaceError as e:
+            return failed(f"main moved before it could push ({str(e)[:200]}); the next run will look again")
+        why = {a["name"]: a for a in acts}
+        for name in [n for n in before if n not in now_]:
+            said = why.get(name) or next((a for a in acts if a["action"] == "merge" and a["name"] == name), {})
+            self.store.retire_memory(slug, "project", name, before[name], said.get("why") or "Retired by golem's upkeep.", job.id)
+        for a in acts:
+            if a["action"] == "put back" and a["name"] in now_:
+                self.store.unretire(slug, "project", a["name"])
+        self.store.flags_weighed([i for f in run["findings"] for i in f.get("flags") or []])
+        if tests := [a for a in acts if a["action"] == "test"]:
+            self.store.add_proposals(slug, job.id, "tests", proposals.collect([upkeep.test_proposal(a) for a in tests]))
+        self.store.update_upkeep(run["id"], state="done", sha=sha or "", notes="\n".join(notes))
+        if sha:
+            await self.say(project, f"Kept the memories of {target.name} true: {upkeep.report(acts)} ({self.settings.url('golem')}/p/{slug}/memory).")
+        links = {"commit": self.commit_url(target, sha)} if sha else {}
+        return Outcome("done", f"Pushed {sha[:7]} to main: {upkeep.report(acts)}." if sha else "Nothing in the memories changed.", links)
 
     def report_prompt(self, job: Job, project: Project) -> str:
         """A report job's prompt (stepreport.py): what golem knows of the step, written out in full
@@ -1985,6 +2101,8 @@ class Scheduler:
     def checkout(self, project: Project, job: Job) -> Path:
         """Where the job's files are: its tree, or the project's checkout. golem's own jobs have
         no repo: a scratch directory of their own."""
+        if job.start == UPKEEP:  # a tree of the project its memories are of, at main (upkeep.py)
+            return self.workspace.tree_path(job.id)
         if project.slug == INTERNAL:
             scratch = self.settings.job_tmp(job.id) / "work"
             scratch.mkdir(parents=True, exist_ok=True)

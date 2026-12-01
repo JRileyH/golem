@@ -182,6 +182,10 @@ class Prompts:
         return self.render("digest", what=what, brief=brief or "(none yet: this is the first)", decisions="\n".join(decisions),
                            words=words, cwd=cwd)  # fmt: skip
 
+    def upkeep(self, project: str, found: str, cwd: Path) -> str:
+        """An upkeep job's step (upkeep.py): what golem's code found to weigh in a project's memories."""
+        return self.render("upkeep", project=project, found=found, cwd=cwd)
+
     def report_step(self, name: str, job: Job, step: Step, said: str, step_file: Path, cwd: Path, source: Path, version: str,
                     logs: Path) -> str:  # fmt: skip
         """A report the Architect asked for on a step that was stopped or failed (stepreport.py):

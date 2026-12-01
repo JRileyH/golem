@@ -101,3 +101,95 @@ def test_upkeep_waits_for_a_project_with_work_under_way(golem: Golem):
     store.update_job(question.id, state="running")
     assert upkeep.idle(store, "trees")  # a question never pushes
     assert upkeep.due(store, NOW, spare=False) is None  # but golem isn't idle: it waits for a spare worker
+
+
+# --- its hidden job, end to end -------------------------------------------------------------
+
+
+def memories(golem: Golem) -> list[str]:
+    return sorted(p.name for p in (golem.workspace.path("trees") / memory.FOLDER).glob("*.md"))
+
+
+def project(golem: Golem) -> Path:
+    golem.store.add_project("trees", "Trees", "Tree flashcards.")
+    root = golem.workspace.path("trees")
+    tree(root, {
+        "docs/memory/quiz-order.md": note("quiz-order"), "docs/memory/old-port.md": note("old-port"),
+        "docs/memory/moved.md": note("moved", paths="[src/old.py]"),
+        "src/app.py": "# memory: quiz-order\n# memory: old-port\n# memory: moved\n",
+    })  # fmt: skip
+    return root
+
+
+def test_a_night_of_upkeep_weighs_what_the_code_found_and_lands_memories_alone_on_main(golem: Golem):
+    from test_flow import by_label, run, verdict
+
+    async def go():
+        root = project(golem)
+        store = golem.store
+        store.flag_memory("trees", "project", "old-port", "the app listens on GOLEM_PORT now")
+        main = await golem.workspace.main_sha("trees")
+
+        def judge(call):
+            found = call.prompt.split("# Your step")[0]
+            assert "### moved (rule, local), docs/memory/moved.md\n\n- gone: names what isn't in the repo: src/old.py" in found
+            assert "- flagged: “the app listens on GOLEM_PORT now”" in found and "quiz-order" not in found
+            assert call.cwd == golem.workspace.tree_path(int(call.env["GOLEM_JOB"]))  # a tree of the project at main
+            (call.cwd / "docs/memory/old-port.md").unlink()
+            (call.cwd / "docs/memory/moved.md").write_text(note("moved", paths="[src/app.py]"))
+            (call.cwd / "src/app.py").write_text("an agent's stray edit\n")  # never lands: not a memory
+            return {**verdict("done", "Retired one, fixed one."), "actions": [
+                {"name": "old-port", "action": "retire", "why": "The app reads GOLEM_PORT."},
+                {"name": "moved", "action": "rewrite", "why": "Its code moved to src/app.py."}, {"name": "x", "action": "dance", "why": "?"},
+            ]}  # fmt: skip
+
+        golem.harness.script = by_label({"upkeep": [judge]})
+        job = golem.scheduler.keep_memories()
+        assert job and golem.scheduler.keep_memories() is None  # one at a time
+        await golem.finish()
+        assert golem.store.job(job.id).state == "done" and golem.labels(job.id) == ["upkeep-check", "upkeep", "upkeep-apply"]
+        [night] = store.upkeeps("trees")
+        assert (night["why"], night["state"]) == ("nightly", "done") and night["sha"] == golem.workspace.main["trees"] != main
+        assert [(f["name"], f["kind"]) for f in night["findings"]] == [("moved", "gone"), ("old-port", "flagged")]
+        assert [(a["name"], a["action"]) for a in night["actions"]] == [("old-port", "retire"), ("moved", "rewrite")]  # not the dance
+        assert memories(golem) == ["moved.md", "quiz-order.md"] and "src/app.py" in (root / "docs/memory/moved.md").read_text()
+        assert (root / "src/app.py").read_text().startswith("# memory: quiz-order")  # the stray edit stayed out
+        tomb = store.memory_tombstones("trees", "project")["old-port"]
+        assert (tomb["summary"], tomb["why"], tomb["job_id"]) == ("The gist of old-port.", "The app reads GOLEM_PORT.", job.id)
+        assert not store.memory_flags("trees")  # weighed
+        assert "push memory to main: Memory upkeep: 1 retired, 1 rewritten" in golem.workspace.actions and golem.deployer.deploys == []
+        assert not store.project_jobs("trees")  # never one of the project's jobs
+        assert any("Kept the memories of Trees true: 1 retired, 1 rewritten" in t for t in golem.chat.texts("status"))
+        assert golem.scheduler.keep_memories() is None  # once a night
+
+        store.ask_restore("trees", "project", "old-port")  # Put back, and Run now
+        store.ask_upkeep("trees")
+        job = golem.scheduler.keep_memories()
+        await golem.finish()
+        assert golem.labels(job.id) == ["upkeep-check", "upkeep-apply"]  # nothing to judge: no agent
+        assert memories(golem) == ["moved.md", "old-port.md", "quiz-order.md"] and not store.memory_tombstones("trees", "project")
+        assert store.upkeeps("trees")[0]["actions"] == [{"name": "old-port", "action": "put back", "why": "You asked for it back.", "into": "", "test": ""}]
+        assert [c.label for c in golem.harness.calls].count("upkeep") == 1
+
+    run(go())
+
+
+def test_a_quiet_night_lands_nothing_and_a_busy_project_waits(golem: Golem):
+    from test_flow import run
+
+    async def go():
+        project(golem)
+        (golem.workspace.path("trees") / "docs/memory/moved.md").unlink()
+        busy = golem.store.add_job("trees", "change", "add a quiz", "feature")
+        golem.store.update_job(busy.id, state="running")
+        assert golem.scheduler.keep_memories() is None  # work under way on it
+        golem.store.update_job(busy.id, state="done")
+        job = golem.scheduler.keep_memories()
+        await golem.finish()
+        assert golem.labels(job.id) == ["upkeep-check"] and not golem.harness.calls
+        [night] = golem.store.upkeeps("trees")
+        assert night["state"] == "quiet" and night["sha"] == "" and not any(a.startswith("push memory") for a in golem.workspace.actions)
+        step = next(s for s in golem.store.steps(job.id) if s.kind == "upkeep-check")
+        assert step.summary == "Nothing to weigh: all 2 memories check out."
+
+    run(go())

@@ -35,7 +35,7 @@ SINCE = "insights_since"  # kv: when the Architect last started Insights over (r
 REPORTED = "insights:"  # a report the Architect filed from one of Insights' suggestions: its fingerprint starts with this
 POINTS = 26  # a trend line has at most this many points
 NAMES = {QUEUE: "waiting to go on", RETRIES: "retries and limits"}  # segments as the page says them
-BESIDES = {"look": "questions", "propose": "proposals", "triage": "triage", "report": "step reports", "digest": "digests",
+BESIDES = {"look": "questions", "propose": "proposals", "triage": "triage", "report": "step reports", "digest": "digests", "upkeep": "memory upkeep",
            "change": "golem's own changes", "new": "golem's own", "adopt": "golem's own"}  # other jobs, by where they started
 
 
