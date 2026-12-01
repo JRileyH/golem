@@ -14,6 +14,150 @@ from golem.harness import model_env
 
 TREE = "/workspace/.jobs/7"
 
+DRAFTS = """---
+name: wizard-draft-ownership
+kind: rule
+scope: local
+paths: [src/mimic/server/static/wizard.js, tests/test_wizard_draft.py]
+enforced_by: [tests/test_wizard_draft.py]
+by: worker
+summary: A wizard draft is the browser's; no other page's code reads or clears it.
+since: 2026-11-30 job 124
+---
+The draft is kept after each step and cleared only when the wizard ends, is left on purpose or is
+started over. Review found Sign in from the "Signed out" page lost a resumed run.
+"""
+
+WORDING = """---
+name: card-wording
+kind: preference
+scope: always
+paths:
+  - src/mimic/rules/data/
+  - "src/mimic/outputs/cards/*.html"
+by: architect
+summary: "Card wording is the Architect's call: show options, don't ship new text."
+---
+They once got 80 feature texts rewritten at once and wanted to go through them one by one.
+"""
+
+
+def write(folder: Path, files: dict[str, str]) -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, text in files.items():
+        (folder / name).write_text(text)
+    return folder
+
+
+# --- the files ------------------------------------------------------------------------------
+
+
+def test_a_memory_is_read_from_its_file():
+    e = memory.parse(DRAFTS, "wizard-draft-ownership", "project")
+    assert (e.kind, e.scope, e.by, e.since, e.problems) == ("rule", "local", "worker", "2026-11-30 job 124", ())
+    assert e.paths == ("src/mimic/server/static/wizard.js", "tests/test_wizard_draft.py") and e.enforced_by == ("tests/test_wizard_draft.py",)
+    assert e.body.startswith("The draft is kept") and e.gist == "A wizard draft is the browser's; no other page's code reads or clears it."
+    w = memory.parse(WORDING, "card-wording", "project")  # a list on lines of its own, quoted values
+    assert (w.scope, w.by, w.paths) == ("always", "architect", ("src/mimic/rules/data/", "src/mimic/outputs/cards/*.html"))
+    assert w.summary == "Card wording is the Architect's call: show options, don't ship new text." and w.problems == ()
+
+
+def test_a_badly_written_memory_is_still_read_and_says_whats_wrong():
+    e = memory.parse("---\nname: Other Name\nkind: lesson\nscope: everywhere\nsummary: " + "x" * 130 + "\n---\n", "Bad_Name", "project")
+    assert (e.kind, e.scope) == ("fact", "local")  # what it couldn't say is the safe default: never in every prompt
+    assert e.problems == (
+        "its name says 'Other Name' but its file is Bad_Name.md",
+        "'Bad_Name' isn't lowercase words joined by hyphens",
+        "kind 'lesson' isn't one of rule, gotcha, decision, preference, fact",
+        "scope 'everywhere' isn't one of always, local",
+        "its summary is 130 characters, past 120",
+        "no body: say what it is and why",
+        "local, but no paths: nothing leads to it",
+    )
+    assert len(e.gist) == memory.SUMMARY_CHARS and e.gist.endswith("…")
+    plain = memory.parse("Just a note someone wrote.\nMore.", "note", "golem")
+    assert plain.problems[0].startswith("no fields") and plain.body.startswith("Just") and plain.gist == "Just a note someone wrote."
+
+
+def test_a_folder_of_memories_is_read_by_name(tmp_path):
+    folder = write(tmp_path / "memory", {"wizard-draft-ownership.md": DRAFTS, "card-wording.md": WORDING, "README.md": "# Memories", "notes.txt": "x"})
+    assert [e.name for e in memory.load(folder, "project")] == ["card-wording", "wizard-draft-ownership"]
+    assert memory.load(tmp_path / "none", "project") == [] and memory.load(None, "golem") == []
+
+
+# --- what a step sees -----------------------------------------------------------------------
+
+
+def entry(name: str, scope: str = "always", tier: str = "project", **more) -> memory.Entry:
+    return memory.Entry(name, tier, kind=more.pop("kind", "rule"), scope=scope, summary=more.pop("summary", f"About {name}."), **more)
+
+
+def test_the_index_lists_what_every_step_should_know_tier_by_tier():
+    tiers = {
+        "project": [entry("card-wording", kind="preference"), entry("weasyprint-gradients", kind="gotcha"), entry("drafts", "local")],
+        "golem": [entry("ci-cache", tier="golem")],
+    }
+    idx = memory.index(tiers)
+    assert idx.shown == {"project": ["card-wording", "weasyprint-gradients"], "golem": ["ci-cache"]} and idx.over == {}
+    assert idx.text == (
+        "## This project's (`docs/memory/`)\n\n"
+        "- card-wording (preference): About card-wording.\n"
+        "- weasyprint-gradients (gotcha): About weasyprint-gradients.\n"
+        "And 1 about one part of the code each: a `memory: <name>` comment there points at one, and `golem memory for <path>` lists those about a file.\n\n"
+        "## golem's, from every project (`$GOLEM_MEMORY_GOLEM`)\n\n"
+        "- ci-cache (rule): About ci-cache."
+    )
+    assert "(none yet)" in memory.index({}).text
+    legacy = memory.index({}, legacy="- deploys take a minute\n").text
+    assert legacy.endswith("## golem's lessons from before memories (being moved into them)\n\n- deploys take a minute")
+
+
+def test_past_its_budget_a_tier_lists_the_memories_that_earned_their_place():
+    tiers = {"project": [entry(n) for n in ("a", "b", "c", "d")]}
+    signals = {"c": {"opened": 3}, "d": {"touched": 1}, "a": {"opened": 1, "flagged": 1}}  # a: read, then flagged as wrong
+    idx = memory.index(tiers, budget=2, strength=memory.strength(signals))
+    assert idx.shown["project"] == ["c", "d"] and idx.over == {"project": 2}
+    assert "- …and 2 more (`golem memory search <words>`)" in idx.text
+
+
+# --- finding memories -----------------------------------------------------------------------
+
+
+def test_a_memory_is_about_the_files_its_paths_name_hold_or_match():
+    e = entry("cards", "local", paths=("src/mimic/rules/data/", "src/mimic/outputs/cards/*.html", "./bin/test"))
+    assert memory.about(e, "src/mimic/rules/data/feats/alert.json")  # in a folder it names
+    assert memory.about(e, "src/mimic/outputs/cards/spell_front.html")  # a glob
+    assert memory.about(e, "src/mimic/rules")  # a folder holding what it's about
+    assert memory.about(e, "bin/test") and memory.about(e, "./bin/test")
+    assert not memory.about(e, "src/mimic/server/app.py") and not memory.about(entry("x", "local"), "anything")
+
+
+def test_search_finds_memories_by_every_word():
+    found = [memory.parse(DRAFTS, "wizard-draft-ownership", "project"), memory.parse(WORDING, "card-wording", "project")]
+    assert [e.name for e in memory.search(found, "Draft browser")] == ["wizard-draft-ownership"]
+    assert [e.name for e in memory.search(found, "rules/data")] == ["card-wording"]  # its paths count
+    assert memory.search(found, "draft wording") == []
+
+
+def test_a_memory_in_full_says_what_it_is_about_and_whose_call_it_was():
+    shown = memory.render(memory.parse(WORDING, "card-wording", "project"))
+    assert shown.startswith("project memory card-wording (preference, always)\nsummary: Card wording is the Architect's call")
+    assert "about: src/mimic/rules/data/, src/mimic/outputs/cards/*.html" in shown
+    assert shown.rstrip().endswith("one by one.")
+    assert "since: 2026-11-30 job 124\n" in memory.render(memory.parse(DRAFTS, "wizard-draft-ownership", "project"))
+
+
+def test_the_memories_a_run_opened_are_read_from_its_log():
+    folders = {"project": Path(f"{TREE}/docs/memory"), "golem": Path("/var/lib/golem/memory/golem")}
+    events = [
+        *read_call(1, f"{TREE}/docs/memory/wizard-draft-ownership.md", "x"),
+        *read_call(2, "/var/lib/golem/memory/golem/ci-cache.md", "y"),
+        *read_call(3, f"{TREE}/docs/memory/README.md", "z"),  # not a memory
+        *read_call(4, f"{TREE}/docs/lessons.md", "w"),
+        *bash_call(5, "cat docs/memory/card-wording.md && ls docs/memory"),
+    ]
+    assert memory.opened(events, folders) == {("project", "wizard-draft-ownership"), ("golem", "ci-cache"), ("project", "card-wording")}
+
 
 # --- nothing outside golem's memory reaches a run -------------------------------------------
 
