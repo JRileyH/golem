@@ -31,10 +31,10 @@ from __future__ import annotations
 import re
 from dataclasses import replace
 
-from . import insights, modes, options, plan, shipments, stepreport, triage
+from . import insights, modes, options, plan, shipments, stepreport, triage, upkeep
 from .proposals import LENSES, WAITING, kinds
 from .scheduler import Outcome, Scheduler
-from .store import ACTIVE, CHANGES_AT_ONCE, EFFORTS, EVERY, INTERNAL, MAX_WORKERS, MODELS, TRIAGE, Job, Project, Step, Store, Tag
+from .store import ACTIVE, CHANGES_AT_ONCE, EFFORTS, EVERY, INTERNAL, MAX_WORKERS, MODELS, TRIAGE, UPKEEPS, Job, Project, Step, Store, Tag
 
 SKIPPED = "Skipped."  # a step the Architect skipped: its summary
 OLD_SKIPPED = "Skipped from the status page."  # the same, before 2026-11-29
@@ -265,11 +265,50 @@ class Control:
             if value == "on":
                 return f"{project.name}: every page loads golem's widget, and golem's lint checks it before each push."
             return f"{project.name}: golem's widget is off, and golem's lint doesn't look for it."
+        if name == "upkeep":  # when golem's upkeep keeps its memories true (upkeep.py)
+            when = value or "off"
+            if when not in UPKEEPS:
+                raise ControlError(f"Upkeep can't be {value}.")
+            self.store.update_project(slug, upkeep=when)
+            self.scheduler.wake()
+            at = self.store.get("upkeep_at") or upkeep.AT
+            said = {"off": "no upkeep of its memories", "manual": "its memories are kept when you press Run now on its Memory tab",
+                    "nightly": f"its memories are kept nightly at {at} UTC, once nothing's under way on it"}[when]  # fmt: skip
+            return f"{project.name}: {said}."
         if name == "tag":
             tag = self._tag(value) if value else None
             self.store.update_project(slug, tag=tag.name if tag else "")
             return f"{project.name}: {tag.name if tag else 'no tag'}."
         raise ControlError(f"A project has no setting {name}: its default mode says how golem works on it.")
+
+    async def upkeep_now(self, slug: str) -> str:
+        """Run golem's upkeep of a project's memories as soon as nothing's under way on it (upkeep.py)."""
+        project = self._project(slug)
+        if project.upkeep == "off":
+            raise ControlError(f"{project.name}'s upkeep is off: set it to Manual or Nightly first.")
+        if self.store.ask_upkeep(slug) is None:
+            return f"{project.name}: its upkeep is asked for already."
+        self.scheduler.wake()
+        return f"{project.name}: upkeep runs as soon as nothing's under way on it; what it does shows on its Memory tab."
+
+    async def upkeep_at(self, value: str) -> str:
+        """The time of night golem's upkeep runs for every project, UTC."""
+        if not re.fullmatch(r"([01]\d|2[0-3]):00", value):
+            raise ControlError("Pick an hour, 00:00 to 23:00 UTC.")
+        self.store.put("upkeep_at", value)
+        self.scheduler.wake()
+        return f"Upkeep runs nightly at {value} UTC, for every project set to Nightly."
+
+    async def memory_restore(self, slug: str, name: str) -> str:
+        """Put a retired memory back: upkeep's next run takes it from git and pushes it to main."""
+        project = self._project(slug)
+        if project.upkeep == "off":
+            raise ControlError(f"{project.name}'s upkeep is off, and it's upkeep that puts memories back: set it to Manual or Nightly first.")
+        if not self.store.ask_restore(slug, "project", name):
+            raise ControlError(f"{name} isn't one of {project.name}'s retired memories.")
+        self.store.ask_upkeep(slug)
+        self.scheduler.wake()
+        return f"{project.name}: {name} goes back at upkeep's next run, as soon as nothing's under way on it."
 
     async def proposal_kind(self, slug: str, name: str, on: bool) -> str:
         """Turn one kind of proposal (a lens) on or off for the project. One stays on: "How often"

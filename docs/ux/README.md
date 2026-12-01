@@ -19,7 +19,7 @@ and `brand.py`.
 | [pages/](pages/) | One file per page: its wireframe, each element in order, and how you get there |
 
 **Status (2026-11-29):** this is the app as it is, after the rebuild the decisions in
-[decisions.md](decisions.md) (U1–U43, all built) called for. [findings.md](findings.md) keeps what
+[decisions.md](decisions.md) (U1–U44, all built) called for. [findings.md](findings.md) keeps what
 was wrong before, and what fixed each. Keep the book true as the app changes: see
 [Where things go](#where-things-go).
 
@@ -35,7 +35,7 @@ Phone (under 64rem wide):
 ┌───────────────────────────────────────────────┐
 │ ‹ Back            Page title             [+]  │  Top bar: Back link, Page title, + New project
 ├───────────────────────────────────────────────┤
-│  Jobs   Staged   Trials   Proposals ②  Settings │  Project tabs (a project's pages only)
+│ Jobs Staged Trials Proposals ② Memory Settings │  Project tabs (a project's pages only)
 ├───────────────────────────────────────────────┤
 │ Work is paused… in Settings.                  │  Banner
 │                 ┌───────────┐                 │
@@ -55,7 +55,7 @@ Desktop (64rem and wider): the Tab bar and the Top bar's + New project go, and t
 ┌──────────────┬──────────────────────────────────────────────┐
 │ ☻ Golem      │ ‹ Back            Page title                 │  Top bar
 │              ├──────────────────────────────────────────────┤
-│ ∿ Now      ② │  Jobs  Staged  Trials  Proposals ②  Settings  │  Project tabs
+│ ∿ Now      ② │  Jobs Staged Trials Proposals ② Memory Settings │  Project tabs
 │ ▣ Projects   ├──────────────────────────────────────────────┤
 │ ⚑ Reports  ① │  Work is paused…                             │  Banner
 │ ◔ Insights   │                                              │
@@ -89,7 +89,7 @@ Desktop (64rem and wider): the Tab bar and the Top bar's + New project go, and t
 | **Dot** | The dot on Settings: a newer golem is on GitHub | `pages.page` |
 | **Settings tabs** | The row of tabs on golem Settings' pages: General · Modes · Tags | `pages.SETTINGS_TABS` |
 | **Page tabs** | What the Project tabs and the Settings tabs are: a row of tabs under the Top bar, one lit, with counts | `pages.page_tabs` |
-| **Project tabs** | The row of tabs under the Top bar on a project's pages: Jobs · Staged · Trials · Proposals · Settings, each with a count when something in it waits on the Architect | `pages.project_tabs` |
+| **Project tabs** | The row of tabs under the Top bar on a project's pages: Jobs · Staged · Trials · Proposals · Memory · Settings, each with a count when something in it waits on the Architect | `pages.project_tabs` |
 | **Banner** | A strip across the top of Main that stays put. Today the only one is "Work is paused… in Settings", which links to golem Settings → All work | `pages.page` |
 | **Toast** | A message after an action that fades after 5 s (`?msg=`) | `pages.page` (`.flash`) |
 | **Main** | The page's own content, which the page's script refreshes | `<main id=lanes>` |
@@ -150,7 +150,7 @@ order, and write it into this book in the same commit.
    Projects · Reports · Insights · Settings), as many as the phone's Tab bar holds; a sixth is the
    Architect's call. Almost everything fits in one of the five.
 2. **About one project, and something the Architect comes back to**: a project tab (Jobs · Staged ·
-   Trials · Proposals · Settings). A thing a project has many of gets a tab with their list; one of
+   Trials · Proposals · Memory · Settings). A thing a project has many of gets a tab with their list; one of
    them with more than a row's worth gets a page under its tab, lighting it (a Trial page).
 3. **About one job**: the Job pane. A job's controls live there and nowhere else (U12).
 4. **About one step**: the Sheet. Its controls come back to the page under it (U14).
@@ -159,7 +159,7 @@ order, and write it into this book in the same commit.
 6. **Now** is what's happening across every project, right now: golem's news, Needs you, Running,
    Up next, Recently done (U37). Nothing set up or browsed goes there.
 7. **A feature's settings live with the feature** (U26): on its tab or page (Staged → Ships;
-   Proposals → How golem proposes; Reports → Triage). Project settings and golem Settings hold only
+   Proposals → How golem proposes; Memory → Upkeep; Reports → Triage). Project settings and golem Settings hold only
    what's about the whole project or the whole of golem.
 8. **A setting is a setting row** in a grouped card (`pages.setting_row`, `pages.settings_card`):
    a label, a short hint, the control on the right, and any long explanation folded under "How it

@@ -128,6 +128,7 @@ class Workspace(Protocol):
     async def push_memory(self, slug: str, message: str, *, job: int) -> str | None: ...
     async def deleted_memory(self, slug: str, name: str) -> str | None: ...
     async def strays(self, slug: str, *, job: int) -> list[str]: ...
+    async def drop_strays(self, slug: str, *, job: int) -> None: ...
     async def merge_branch(self, slug: str, branch: str, *, job: int | None = None) -> tuple[int, list[str]]: ...
     async def back_to_main(self, slug: str, branch: str, *, job: int | None = None) -> None: ...
     async def pull_request(self, slug: str, branch: str) -> PullRequest | None: ...
@@ -497,6 +498,11 @@ class GitHubWorkspace:
         """What changed in the job's tree besides its memories: what push_memory leaves out."""
         out = await self.git(slug, "status", "--porcelain", "--untracked-files=all", "--", ".", f":(exclude){MEMORIES}", job=job)
         return [line[3:] for line in out.splitlines() if line.strip()]
+
+    async def drop_strays(self, slug: str, *, job: int) -> None:
+        """Put back everything in the job's tree but its memories, as it was at its commit."""
+        await self.git(slug, "checkout", "--", ".", f":(exclude){MEMORIES}", job=job)
+        await self.git(slug, "clean", "-fdq", "--", ".", f":(exclude){MEMORIES}", job=job)
 
     async def deleted_memory(self, slug: str, name: str) -> str | None:
         """A memory as it was before it was deleted from main, from git's history; None if it never was."""
@@ -870,8 +876,22 @@ class LocalWorkspace:
     async def deleted_memory(self, slug: str, name: str) -> str | None:
         return self.retired_files.get((slug, name))
 
+    def _outside_memories(self, root: Path) -> dict[str, bytes]:
+        return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*")
+                if p.is_file() and not p.relative_to(root).as_posix().startswith(MEMORIES + "/")}  # fmt: skip
+
     async def strays(self, slug: str, *, job: int) -> list[str]:
-        return []
+        mine, main = self._outside_memories(self.tree_path(job)), self._outside_memories(self.path(slug))
+        return sorted(n for n in mine.keys() | main.keys() if mine.get(n) != main.get(n))
+
+    async def drop_strays(self, slug: str, *, job: int) -> None:
+        tree, main = self.tree_path(job), self._outside_memories(self.path(slug))
+        for name in await self.strays(slug, job=job):
+            if name in main:
+                (tree / name).parent.mkdir(parents=True, exist_ok=True)
+                (tree / name).write_bytes(main[name])
+            else:
+                (tree / name).unlink(missing_ok=True)
 
     async def merge_branch(self, slug: str, branch: str, *, job: int | None = None) -> tuple[int, list[str]]:
         found = self.merges.pop(0) if self.merges else (1, [])

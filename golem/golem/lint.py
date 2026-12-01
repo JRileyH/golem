@@ -52,7 +52,9 @@ class Checkout:
     root: Path
     files: list[str]  # relative paths, /-separated
     golem: str  # golem's address (https://golem.<domain>)
-    memories: frozenset[str] = frozenset()  # golem's own memories' names: a comment may point at one
+    # Names a `memory:` comment may point at besides the project's memories: golem's own, and the
+    # project's retired ones (`golem memory show` says why one went; a change there can drop it).
+    memories: frozenset[str] = frozenset()
 
     def text(self, name: str) -> str | None:
         """A file's text; None for one too big to be code, or not text."""
@@ -326,8 +328,9 @@ def applying(project: Project) -> list[Rule]:
 
 
 def run(root: Path, project: Project, golem: str, memories: Iterable[str] = ()) -> list[Result]:
-    """Each rule that applies to the project, checked on the checkout at `root` (`memories`:
-    golem's own memories' names). A rule that found nothing to check here isn't in the list."""
+    """Each rule that applies to the project, checked on the checkout at `root` (`memories`: names
+    a comment may point at beside the project's memories, Checkout.memories). A rule that found
+    nothing to check here isn't in the list."""
     rules = applying(project)
     if not rules:
         return []

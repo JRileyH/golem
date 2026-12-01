@@ -11,7 +11,7 @@ site, with the setting that decides whether changes are staged at all.
 
 ```
 ┌─ Top bar: ‹ Tree Cards          Tree Cards: staged ──────┐
-├─ Jobs  [Staged ①]  Trials  Proposals  Settings ──────────┤
+├─ Jobs  [Staged ①]  Trials  Proposals  Memory  Settings ──┤
 │ ┌ Staged changes ──────────────────────────────────────┐ │ 1
 │ │ Quiz mode                        [Ready to look at]  │ │
 │ │ job #14 · new since you looked                       │ │

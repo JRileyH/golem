@@ -237,7 +237,9 @@ Every `/act` post. Each control names its `action`, and each action is handled i
 | `pause`, `resume` | Project settings: Pause project / Resume project |
 | `pause-all`, `resume-all` | golem Settings: All work |
 | `workers` | golem Settings: Parallel workers |
-| `setting` | Project settings: default mode, changes at once, widget, tag; Staged tab: Ships (YOLO); Proposals tab: how often, at most, mode |
+| `setting` | Project settings: default mode, changes at once, widget, tag; Staged tab: Ships (YOLO); Proposals tab: how often, at most, mode; Memory tab: Upkeep → When |
+| `upkeep-now`, `upkeep-at` | Memory tab: Upkeep → Run now, Time |
+| `memory-restore` | Memory tab: Retired → Put back |
 | `proposal-kind` | Proposals tab: What it looks for |
 | `proposal` | Proposal cards (Proposals tab, Now, Reports) |
 | `fix-fixed` | Reports → Fixes you took, and the Fix page: Mark fixed (R6) |
@@ -283,7 +285,7 @@ The **Project tabs** and the new **Settings tabs** (U40) are the same component:
 tabs under the Top bar, one lit, each with a Count when something in it waits.
 
 ```
-  Jobs   Staged ①   Trials   Proposals ②   Settings        (Project tabs)
+  Jobs   Staged ①   Trials   Proposals ②   Memory   Settings        (Project tabs)
   General   Modes   Tags                                   (Settings tabs)
 ```
 

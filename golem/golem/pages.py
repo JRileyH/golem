@@ -204,13 +204,13 @@ def sidebar(nav: list[NavProject], here: str, signed_in: bool, marks: dict[str, 
 
 
 def project_tabs(project: Project, color: int, here: str, signed_in: bool, counts: dict[str, int] | None = None) -> str:
-    """A project's own row of tabs, on each of its pages (docs/ux decision U6): its jobs (with their
-    search), its staged changes, its trials, its proposals, and its settings (signed in). `here`:
-    "jobs", "staged", "trials", "proposals" or "settings"; `counts`: how many wait on the Architect
-    in a tab, by tab."""
+    """A project's own row of tabs, on each of its pages (docs/ux decisions U6, U44): its jobs (with
+    their search), its staged changes, its trials, its proposals, its memory, and its settings
+    (signed in). `here`: "jobs", "staged", "trials", "proposals", "memory" or "settings"; `counts`:
+    how many wait on the Architect in a tab, by tab."""
     slug = project.slug
     tabs = [("jobs", f"/p/{slug}", "Jobs"), ("staged", f"/p/{slug}/staged", "Staged"), ("trials", f"/p/{slug}/trials", "Trials"),
-            ("proposals", f"/p/{slug}/proposals", "Proposals")]  # fmt: skip
+            ("proposals", f"/p/{slug}/proposals", "Proposals"), ("memory", f"/p/{slug}/memory", "Memory")]  # fmt: skip
     if signed_in:
         tabs.append(("settings", f"/p/{slug}/settings", "Settings"))
     return page_tabs(tabs, here, project.name, counts, f"c{color}")

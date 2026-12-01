@@ -13,7 +13,7 @@ proposes on the Proposals tab, and a job's place in the queue on its Job pane.
 
 ```
 ┌─ Top bar: ‹ Tree Cards          Tree Cards: settings ────┐
-├─ Jobs  Staged  Trials  Proposals  [Settings] ────────────┤
+├─ Jobs  Staged  Trials  Proposals  Memory  [Settings] ────┤
 │ ┌ How it runs ─────────────────────────────────────────┐ │ 1
 │ │ Default mode                [golem's default ▾]      │ │
 │ │ Changes at once             [1 ▾]                    │ │

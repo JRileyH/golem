@@ -15,7 +15,7 @@ page compares one. Trials across projects are a section of Insights
 
 ```
 ┌─ Top bar: ‹ Tree Cards          Tree Cards: trials ──────┐
-├─ Jobs  Staged  [Trials ①]  Proposals  Settings ──────────┤
+├─ Jobs  Staged  [Trials ①]  Proposals  Memory  Settings ──┤
 │ ┌ Trials ──────────────────────────────────────────────┐ │
 │ │ Trial 3: Quiz mode                       [ready]     │ │ ← one row per trial, newest first
 │ │ A: Claude power vs B: OpenCode free · 2026-11-03     │ │
@@ -40,7 +40,7 @@ which those jobs' "trial N, arm A" still links to. It won't while a trial has an
 
 ```
 ┌─ Top bar: ‹ Trials               Trial 3 ───────────────────────────────┐
-├─ Jobs  Staged  [Trials ①]  Proposals  Settings ─────────────────────────┤
+├─ Jobs  Staged  [Trials ①]  Proposals  Memory  Settings ─────────────────┤
 │ ┌ Trial 3: Quiz mode ─────────────────────────────────────────────────┐ │ 1
 │ │ Started 3 Nov · ready · The live site ↗ · CSV of every step and run │ │
 │ │ (the request)                                                       │ │

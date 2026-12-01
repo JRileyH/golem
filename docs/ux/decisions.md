@@ -4,8 +4,8 @@ One numbered item per thing to place, fix or remove. Each says where it is now, 
 and why. The Architect marks each item ("U3 yes", "U7 no: make it a project tab", "U12 ?") and
 their call and reason go under **Call**.
 
-**Status (2026-11-29):** every item is marked (U1–U35, then U36–U43, which came out of the first
-marks) and built; each says when under **Built**. R1–R9 (reports and triage) are marked and
+**Status (2026-12-01):** every item is marked (U1–U35, then U36–U43, which came out of the first
+marks, then U44) and built; each says when under **Built**. R1–R9 (reports and triage) are marked and
 built too. The rules they add up to are README's [Where things go](README.md#where-things-go).
 Ideas for later are at the bottom.
 
@@ -353,6 +353,14 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 - **Why:** the Architect: "skipped" means no human looked at it, and pressing Looks good is approving it.
 - **Call:** Yes.
 - **Built:** 2026-11-29.
+
+### U44. A Memory tab on each project (Emet, 2026-12-01)
+- **Now:** a project's memories (`docs/memory/`, memory.py) show nowhere in golem: each job's Memory fold says what that job did with them, but there's no one place for them, for what golem has seen of each, or for golem's upkeep of them (upkeep.py), which needs a home for its settings and its reports (rule 7).
+- **Asked (the Architect):** "a Memory tab per project", when golem's memory was redesigned (Emet); and "I thought there was going to be a memory section somewhere".
+- **Proposal:** a sixth project tab, **Memory**, between Proposals and Settings, counted while workers' flags wait to be weighed. On it: the memories, each with what golem has seen of it; the flags; what each upkeep run did and why; the retired ones, with Put back; and Upkeep's settings (when, the time, Run now). It reverses U6's "five tabs": on a phone the row scrolls sideways, as U6 allowed.
+- **Why:** memories are something a project has many of and the Architect comes back to (rule 2); upkeep changes them by itself, so what it did must be in plain sight, with a way back.
+- **Call:** Yes (the Emet plan, 2026-12-01).
+- **Built:** 2026-12-01.
 
 ## M. Reports and triage (2026-11-29)
 

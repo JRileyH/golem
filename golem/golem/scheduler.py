@@ -927,9 +927,11 @@ class Scheduler:
         before = json.loads(p.read_text()) if (p := self.settings.job_logs(job.id) / "upkeep-before.json").is_file() else {}
         now_ = {e.name for e in memory.load(tree / memory.FOLDER, "project")}
         notes = [run["notes"]] if run["notes"] else []
-        if strays := await self.workspace.strays(slug, job=job.id):
+        if strays := await self.workspace.strays(slug, job=job.id):  # put back: what's checked is what's pushed
             notes.append(f"Left out, as not memories: {', '.join(strays[:10])}")
+            await self.workspace.drop_strays(slug, job=job.id)
         theirs = frozenset(e.name for e in memory.load(self.settings.memory(slug if target.vacuum else ""), "golem"))
+        theirs |= set(self.store.memory_tombstones(slug, "project")) | {n for n in before if n not in now_}  # retired, and retiring now
         checked = lint.check_memory(await asyncio.to_thread(lambda: lint.Checkout(tree, lint.files(tree), self.settings.url("golem"), theirs)))
 
         def failed(why: str) -> Outcome:
@@ -1464,6 +1466,7 @@ class Scheduler:
         broken fails it, and what's wrong, file by file, goes to the fix step after it."""
         root, golem = self.checkout(project, job), self.settings.url("golem")
         theirs = [e.name for e in memory.load(self.memory_folders(project, job)["golem"], "golem")]
+        theirs += list(self.store.memory_tombstones(project.slug, "project"))  # retired: golem memory show says why
         results = await asyncio.to_thread(lint.run, root, project, golem, theirs)
         if not results:
             return Outcome("skipped", "Nothing to check: golem's widget is off for this project, and it has no memories.", port="pass")

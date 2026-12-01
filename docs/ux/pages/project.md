@@ -12,7 +12,7 @@ Desktop (56rem and wider): two panes.
 
 ```
 ┌─ Top bar: ‹ Projects            Tree Cards ───────────────────────────────────────────┐
-├─ [Jobs]  Staged ①  Trials  Proposals ②  Settings ─────────────────────────────────────┤
+├─ [Jobs]  Staged ①  Trials  Proposals ②  Memory  Settings ─────────────────────────────┤
 │ ┌ Jobs pane ─────────────────────────┐ ┌ Job pane ─────────────────────────────────┐ │
 │ │ A flashcard game for northeastern…│ │ ┌ Head card ────────────────────────────┐ │ │
 │ │ Site ↗  Repo ↗                    │1│ │ Tree Flashcard Game        [Needs you]│ │ │ 8

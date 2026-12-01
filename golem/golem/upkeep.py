@@ -139,6 +139,8 @@ def checkup(entries: list[memory.Entry], c: lint.Checkout, signals: dict[str, di
         for m in lint.ANCHOR_RE.finditer(text):
             if m.group(1) in names:
                 anchored.add(m.group(1))
+            elif m.group(1) in tombstones:
+                found.notes.append(f"{name} points at `{m.group(1)}`, which was retired: a change there can drop the comment")
             elif "-" in m.group(1) and m.group(1) not in c.memories:
                 found.notes.append(f"{name} points at `{m.group(1)}`, which isn't a memory (golem's lint asks the next change to fix it)")
     found.notes += [f"{e.name} is local, but no `memory:` comment in the code points at it" for e in entries

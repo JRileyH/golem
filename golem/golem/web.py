@@ -39,9 +39,9 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Host, Route, Router
 
-from . import brand, config, gallery, home, insights, intake, ledger, memory, options, pages, plan, pwa, turns
+from . import brand, config, gallery, home, insights, intake, ledger, memory, options, pages, plan, pwa, turns, upkeep
 from . import now as now_page
-from . import insightspage, jobhistory, modes, newproject, pointing, projectpage, projectsettings, proposalspage, reports, reportspage, staged, stagedpage, stepreport, trials, trialspage, triage, widget
+from . import insightspage, jobhistory, memorypage, modes, newproject, pointing, projectpage, projectsettings, proposalspage, reports, reportspage, staged, stagedpage, stepreport, trials, trialspage, triage, widget
 from .cards import fallback
 from .config import Settings
 from .control import Control, ControlError
@@ -271,7 +271,8 @@ def create_app(
         if signed:
             trial = trials.open_trial(store, project.slug)
             waiting = trial is not None and trial_rows([trial])[0][3] == "ready"
-            counts = {"staged": stagedpage.ready(staged_items(project)), "trials": int(waiting), "proposals": len(store.proposals(project.slug, ("open",)))}
+            counts = {"staged": stagedpage.ready(staged_items(project)), "trials": int(waiting), "proposals": len(store.proposals(project.slug, ("open",))),
+                      "memory": len(store.memory_flags(project.slug, "project"))}  # fmt: skip
         return pages.project_tabs(project, colors().get(project.slug, 1), here, signed, counts)
 
     def staged_items(project: Project) -> list[staged.Item]:
@@ -708,6 +709,22 @@ def create_app(
         return respond(request, f"{project.name}: staged", body, signed, here=project.slug, up=(f"/p/{project.slug}", project.name),
                        subnav=tabs(project, "staged", signed))  # fmt: skip
 
+    async def project_memory(request: Request) -> Response:
+        """A project's Memory tab (memorypage.py)."""
+        project = visible_project(request.path_params["slug"])
+        if project is None:
+            return HTMLResponse("No such project.", 404)
+        signed, slug = signed_in(request), project.slug
+        entries = memory.load(scheduler.workspace.path(slug) / memory.FOLDER, "project") if signed else []  # as on main
+        body = memorypage.page(
+            project, entries, store.memory_signals(slug, "project"), store.memory_flags(slug, "project") if signed else [],
+            store.memory_tombstones(slug, "project") if signed else {}, store.upkeeps(slug, limit=20) if signed else [],
+            store.project_memory_events(slug, "project") if signed else [], store.get("upkeep_at") or upkeep.AT, signed, datetime.now(UTC),
+            settings.repo_url(slug),
+        )  # fmt: skip
+        return respond(request, f"{project.name}: memory", body, signed, here=slug, up=(f"/p/{slug}", project.name),
+                       subnav=tabs(project, "memory", signed))  # fmt: skip
+
     async def project_proposals(request: Request) -> Response:
         """A project's Proposals tab (proposalspage.py)."""
         project = visible_project(request.path_params["slug"])
@@ -974,6 +991,12 @@ def create_app(
                     message = control.report_insight(value)
                 case "setting":
                     message = await control.setting(slug, form.get("name", ""), value)
+                case "upkeep-now":
+                    message = await control.upkeep_now(slug)
+                case "upkeep-at":
+                    message = await control.upkeep_at(value)
+                case "memory-restore":
+                    message = await control.memory_restore(slug, value)
                 case "proposal-kind":
                     message = await control.proposal_kind(slug, form.get("name", ""), value == "on")
                 case "step-setting":
@@ -1073,6 +1096,7 @@ def create_app(
             Route("/p/{slug}/trials", project_trials),
             Route("/p/{slug}/trials/{trial_id:int}", project_trial),
             Route("/p/{slug}/proposals", project_proposals),
+            Route("/p/{slug}/memory", project_memory),
             Route("/p/{slug}/jobs", project_jobs_page),
             Route("/p/{slug}/jobs/{job_id:int}", project_job_page),
             Route("/p/{slug}/ask", project_ask, methods=["POST"]),

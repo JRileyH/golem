@@ -154,6 +154,7 @@ def test_a_night_of_upkeep_weighs_what_the_code_found_and_lands_memories_alone_o
         assert [(a["name"], a["action"]) for a in night["actions"]] == [("old-port", "retire"), ("moved", "rewrite")]  # not the dance
         assert memories(golem) == ["moved.md", "quiz-order.md"] and "src/app.py" in (root / "docs/memory/moved.md").read_text()
         assert (root / "src/app.py").read_text().startswith("# memory: quiz-order")  # the stray edit stayed out
+        assert night["notes"] == "Left out, as not memories: src/app.py"  # and its comment naming old-port stays: show says why it went
         tomb = store.memory_tombstones("trees", "project")["old-port"]
         assert (tomb["summary"], tomb["why"], tomb["job_id"]) == ("The gist of old-port.", "The app reads GOLEM_PORT.", job.id)
         assert not store.memory_flags("trees")  # weighed
@@ -193,3 +194,60 @@ def test_a_quiet_night_lands_nothing_and_a_busy_project_waits(golem: Golem):
         assert step.summary == "Nothing to weigh: all 2 memories check out."
 
     run(go())
+
+
+# --- the Memory tab -------------------------------------------------------------------------
+
+
+def test_the_memory_tab_shows_memories_flags_what_upkeep_did_and_its_settings(golem: Golem):
+    from urllib.parse import unquote
+
+    from starlette.testclient import TestClient
+    from test_flow import by_label, run, verdict
+    from test_web import act
+
+    from golem.web import create_app
+
+    async def night():
+        project(golem)
+        golem.store.flag_memory("trees", "project", "old-port", "the app listens on GOLEM_PORT now")
+
+        def judge(call):
+            (call.cwd / "docs/memory/old-port.md").unlink()
+            (call.cwd / "docs/memory/moved.md").write_text(note("moved", paths="[src/app.py]"))
+            return {**verdict("done"), "actions": [{"name": "old-port", "action": "retire", "why": "The app reads GOLEM_PORT."},
+                                                  {"name": "moved", "action": "rewrite", "why": "Its code moved."}]}  # fmt: skip
+
+        golem.harness.script = by_label({"upkeep": [judge]})
+        golem.scheduler.keep_memories()
+        await golem.finish()
+
+    run(night())
+    golem.store.flag_memory("trees", "project", "quiz-order", "a later flag, not weighed yet")
+    app = TestClient(create_app(golem.settings, golem.store, golem.scheduler, golem.bot), base_url="https://golem.unlaunched.dev")
+    assert "Sign in" in app.get("/p/trees/memory").text and "quiz-order" not in app.get("/p/trees/memory").text
+    app.post("/login", data={"password": "pw", "back": "/"})
+    html = app.get("/p/trees/memory").text
+    assert "<a href='/p/trees/memory' class=on aria-current=page>Memory <b class=tab-count aria-label='1 waiting'>1</b>" in html  # one flag waits
+    assert "<h2>Memories <span class=muted>2 · 0 in every prompt, 2 reached at the code they&#x27;re about</span></h2>" in html
+    assert "<b>quiz-order</b>" in html and "<dt>About</dt><dd>src/app.py</dd>" in html and "blob/main/docs/memory/moved.md" in html
+    assert "<h2>Flagged as wrong <span class=muted>1</span></h2>" in html and "“a later flag, not weighed yet”" in html
+    assert "<b>1 retired, 1 rewritten</b>" in html and "<b>old-port</b>: retired. The app reads GOLEM_PORT." in html
+    assert "Its check found: moved (gone), old-port (flagged)" in html
+    assert "<h2>Retired <span class=muted>1</span></h2>" in html and "Retired: The app reads GOLEM_PORT." in html
+    assert "<option value='nightly' selected>Nightly at 08:00 UTC</option>" in html and "<option selected>08:00</option>" in html
+
+    page = "/p/trees/memory"
+    assert "upkeep runs as soon as nothing" in unquote(act(app, action="upkeep-now", slug="trees", back=page))
+    assert "asked for already" in unquote(act(app, action="upkeep-now", slug="trees", back=page))
+    assert "As soon as nothing is under way on it" in app.get(page).text
+    assert "goes back at upkeep" in unquote(act(app, action="memory-restore", slug="trees", value="old-port", back=page))
+    assert "Goes back at upkeep's next run." in app.get(page).text
+    assert "isn't one of Trees" in unquote(act(app, action="memory-restore", slug="trees", value="never", back=page))
+    assert "nightly at 03:00 UTC" in unquote(act(app, action="upkeep-at", value="03:00", back=page)) and golem.store.get("upkeep_at") == "03:00"
+    assert "Pick an hour" in unquote(act(app, action="upkeep-at", value="3pm", back=page))
+    assert "when you press Run now" in unquote(act(app, action="setting", slug="trees", name="upkeep", value="manual", back=page))
+    assert golem.store.project("trees").upkeep == "manual"
+    assert "no upkeep" in unquote(act(app, action="setting", slug="trees", name="upkeep", value="", back=page))
+    assert golem.store.project("trees").upkeep == "off" and "upkeep is off" in unquote(act(app, action="upkeep-now", slug="trees", back=page))
+    assert "can't be weekly" in unquote(act(app, action="setting", slug="trees", name="upkeep", value="weekly", back=page))

@@ -28,6 +28,7 @@ Place names are from the [vocabulary](README.md#vocabulary).
 | F11 | **Cost of a job** | Job pane head "Cost so far"; Trial page arm Facts; Sheet → Usage; Insights (in total) |
 | F12 | **Live refresh** | every page (`/events`) |
 | F41 | **What a job did with memories** (listed, opened, written, flagged as wrong…) | Job pane → Memory (fold); Sheet → Memory |
+| F42 | **A project's memories and their upkeep** (what golem has seen of each, flags, what upkeep did and why, Put back) | the Memory project tab (counted while flags wait); golem's news after an upkeep run |
 
 ## Answering golem
 

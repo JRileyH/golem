@@ -18,12 +18,13 @@ golem.<domain>
 │
 ├── Projects  /p                                  [Projects]  pages/projects.md
 │     ├── Project page  /p/<slug>                 [Projects]  pages/project.md
-│     │     │   Project tabs: Jobs · Staged · Trials · Proposals · Settings
+│     │     │   Project tabs: Jobs · Staged · Trials · Proposals · Memory · Settings
 │     │     ├── (Jobs tab)  /p/<slug>  and  /p/<slug>/jobs/<id> (a job open in the Job pane)
 │     │     ├── Staged  /p/<slug>/staged          [Projects]  pages/staged.md
 │     │     ├── Trials  /p/<slug>/trials          [Projects]  pages/trials.md
 │     │     │     └── Trial page  /p/<slug>/trials/<id>       pages/trials.md
 │     │     ├── Proposals  /p/<slug>/proposals    [Projects]  pages/proposals.md
+│     │     ├── Memory  /p/<slug>/memory          [Projects]  pages/memory.md
 │     │     └── Project settings  /p/<slug>/settings  [Projects]  pages/project-settings.md
 │     ├── Step page  /steps/<id>, /jobs/<id>/planned/<n>   (the Sheet as a page) pages/step-sheet.md
 │     └── Public gallery  /projects   (footer link, opens in a new tab)      pages/public-gallery.md
@@ -65,6 +66,7 @@ where the Back link goes when there's nowhere to go back to.
 | `/p/{slug}/trials` | **Trials** (a project tab) | Projects | ‹ Project | no | the Trials project tab, counted while a trial waits on a pick; the Widget's empty Trials tab |
 | `/p/{slug}/trials/{trial_id:int}` | **Trial page** | Projects | ‹ Trials | no (Pick needs it) | the Trials tab; Insights → Trials; the Compare them Ask card; "trial N, arm A" on Job rows; the Widget; after starting a trial; notifications |
 | `/p/{slug}/proposals` | **Proposals** (a project tab) | Projects | ‹ Project | yes (sign-in card) | the Proposals project tab; "golem proposes N ›" on the Jobs pane; the project's name on its proposals on Now; notifications about proposals |
+| `/p/{slug}/memory` | **Memory** (a project tab) | Projects | ‹ Project | yes (sign-in card) | the Memory project tab, with a count of flags waiting; golem's news after an upkeep run |
 | `/p/{slug}/settings` | **Project settings** | Projects | ‹ Project | yes (redirect) | the Settings project tab; the Project gear |
 | `/new` | **New project** | Projects | ‹ Projects | yes (redirect to Settings) | + New project; empty states on Now and Projects |
 | `/settings` | **golem Settings** → General | Settings | none | no (sign-in card) | Main nav; the Settings tabs; the Banner |
@@ -117,7 +119,7 @@ where the Back link goes when there's nowhere to go back to.
 ## What the map shows
 
 - **Five sections.** Reports and Insights have their own Main nav items (2026-11-29).
-- **A project's own things are its tabs:** its staged changes, trials and proposals (2026-11-29).
+- **A project's own things are its tabs:** its staged changes, trials and proposals (2026-11-29), and its memory (U44, 2026-12-01).
 - **One way in:** the Fix page (after a 👍, or deep in Reports).
 
 ## How the map got here
