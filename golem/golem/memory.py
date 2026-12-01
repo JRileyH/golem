@@ -218,7 +218,7 @@ def index(
             over[tier] = len(always) - budget
         if local:
             lines.append(f"And {local} about one part of the code each: a `memory: <name>` comment there points at one, "
-                         "and `golem memory for <path>` lists those about a file.")  # fmt: skip
+                         "and `golem memory for <path>...` lists those about files.")  # fmt: skip
         if tier == "project" and (older := [f"`{name}`" for name in older]):
             lines.append(f"Its older lessons and decisions are still in {' and '.join(older)}, until golem moves them into memories: "
                          "read them before you change what they're about, as before.")  # fmt: skip

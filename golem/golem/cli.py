@@ -124,7 +124,9 @@ def configure_memory(parser: argparse.ArgumentParser) -> None:
     parser.description = MEMORY_ABOUT
     sub = parser.add_subparsers(dest="do", metavar="WHAT", required=True)
     sub.add_parser("show", help="a memory in full").add_argument("name")
-    sub.add_parser("for", help="the memories about a file or folder, in full: read them before you change it").add_argument("path")
+    sub.add_parser("for", help="the memories about files or folders, in full: name all you're about to change, and read them first").add_argument(
+        "paths", nargs="+", metavar="path"
+    )
     sub.add_parser("search", help="memories (and retired ones) by every word: look before you write one").add_argument("words", nargs="+")
     flag = sub.add_parser("flag", help="say a memory was wrong or misled you: golem's upkeep weighs it")
     flag.add_argument("name")
@@ -149,15 +151,17 @@ def run_memory(args: argparse.Namespace, env: Mapping[str, str]) -> int:
         _log(env, [{"do": "show", "tier": found.tier, "name": found.name}])
         print(memory.render(found), end="")
         return 0
-    if args.do == "for":
-        path = _in_repo(args.path, folders["project"])
-        found = [e for e in every if memory.about(e, path)]
-        if not found:
-            print(f"No memory is about {path}.")
-            return 0
-        _log(env, [{"do": "for", "tier": e.tier, "name": e.name} for e in found])
-        print(f"{len(found)} {'memory is' if len(found) == 1 else 'memories are'} about {path}:\n")
-        print("\n---\n\n".join(memory.render(e) for e in found), end="")
+    if args.do == "for":  # every file a worker is about to change, in one call: each call costs it a turn
+        paths = list(dict.fromkeys(_in_repo(p, folders["project"]) for p in args.paths))
+        about = {e.name: [p for p in paths if memory.about(e, p)] for e in every}
+        found = [e for e in every if about[e.name]]
+        bare = [p for p in paths if not any(p in about[e.name] for e in found)]
+        if found:
+            _log(env, [{"do": "for", "tier": e.tier, "name": e.name, "path": " ".join(about[e.name])} for e in found])
+            print(f"{len(found)} {'memory is' if len(found) == 1 else 'memories are'} about {', '.join(p for p in paths if p not in bare)}:\n")
+            print("\n---\n\n".join(memory.render(e) for e in found), end="")
+        if bare:
+            print(("\n" if found else "") + f"No memory is about {', '.join(bare)}.")
         return 0
     if args.do == "search":
         words = " ".join(args.words)

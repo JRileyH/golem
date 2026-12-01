@@ -103,7 +103,7 @@ def test_the_index_lists_what_every_step_should_know_tier_by_tier():
         "## This project's (`docs/memory/`)\n\n"
         "- card-wording (preference): About card-wording.\n"
         "- weasyprint-gradients (gotcha): About weasyprint-gradients.\n"
-        "And 1 about one part of the code each: a `memory: <name>` comment there points at one, and `golem memory for <path>` lists those about a file.\n\n"
+        "And 1 about one part of the code each: a `memory: <name>` comment there points at one, and `golem memory for <path>...` lists those about files.\n\n"
         "## golem's, from every project (`$GOLEM_MEMORY_GOLEM`)\n\n"
         "- ci-cache (rule): About ci-cache."
     )
@@ -213,6 +213,19 @@ def test_golem_memory_for_a_file_gives_every_memory_about_it(tmp_path, capsys, m
     monkeypatch.chdir(tree)
     assert cli.main(["memory", "for", "src/elsewhere.py"], env) == 0 and capsys.readouterr().out == "No memory is about src/elsewhere.py.\n"
     assert [(x["do"], x["name"]) for x in logged(env)] == [("for", "wizard-draft-ownership"), ("for", "card-wording")]
+
+
+def test_golem_memory_for_several_files_is_one_call_with_each_memory_once(tmp_path, capsys, monkeypatch):
+    from golem import cli
+
+    env = memory_env(tmp_path)
+    monkeypatch.chdir(tmp_path / "tree")
+    wizard, feat = "src/mimic/server/static/wizard.js", "src/mimic/rules/data/feats/alert.json"
+    assert cli.main(["memory", "for", wizard, feat, "src/elsewhere.py", f"./{wizard}"], env) == 0
+    out = capsys.readouterr().out
+    assert out.startswith(f"2 memories are about {wizard}, {feat}:\n\nproject memory ")
+    assert out.count("wizard-draft-ownership (rule, local)") == 1 and out.endswith("\nNo memory is about src/elsewhere.py.\n")
+    assert [(x["name"], x["path"]) for x in logged(env)] == [("card-wording", feat), ("wizard-draft-ownership", wizard)]
 
 
 def test_golem_memory_search_lists_memories_and_retired_ones_before_one_is_written(tmp_path, capsys):

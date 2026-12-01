@@ -8,7 +8,7 @@
    (skills/new-repo.md). Every change would edit that line, and changes made at
    once conflict on it.
 2. Memory (skills/memory.md): are the memories about what this work changed
-   (`golem memory for <path>`) still true? Fix one it made wrong, and delete one
+   (`golem memory for <path>...`) still true? Fix one it made wrong, and delete one
    whose code it deleted. Then the retro: did this work teach something that
    would have changed what a worker did, had they known it at the start? Usually
    not, and then write nothing. If it did, put it where it costs least: a test, a

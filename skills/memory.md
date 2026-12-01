@@ -8,7 +8,8 @@ code, and reached there.
 
 ## Reading
 
-- Before you change a file: `golem memory for <path>` prints every memory about it.
+- Before you change files: `golem memory for <path>...` prints every memory about them. Name
+  every file you're about to change in one call, not one call each.
 - A `memory: <name>` comment in the code points at one: `golem memory show <name>`, if you're
   doing what its note in brackets says.
 - `golem memory search <words>` finds memories by what they say, and retired ones with why.

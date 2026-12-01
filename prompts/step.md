@@ -65,8 +65,8 @@ $memory
   keep scratch files in `$$TMPDIR` (your job's own), and stop what you start
   (skills/browser.md).
 - **Memory:** read a memory before you do what it's about: `golem memory for
-  <path>` before you change a file, and any `memory: <name>` comment you come
-  across (`golem memory show <name>`). One that's wrong or misled you: fix it if
+  <path>...` before you change files (name them all in one call), and any
+  `memory: <name>` comment you come across (`golem memory show <name>`). One that's wrong or misled you: fix it if
   you're sure, else `golem memory flag <name> "why"`. Write memories only where
   your step says to, as `skills/memory.md` says.
 $report
