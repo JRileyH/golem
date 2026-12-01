@@ -80,8 +80,46 @@ wrong: fix it in place if you're sure how, and say so in your message. One you'r
 or that misled you: `golem memory flag <name> "why"`, for golem's upkeep to weigh. Delete a
 memory only with what it's about: deleting the code deletes its memory, and its comments.
 
+golem's lint checks every memory before a push: that it reads right, that the files in its
+`paths` and `enforced_by` are there, and that each `memory:` comment names one. Renaming or
+deleting code means putting its memories right in the same change.
+
 ## A project not moved yet
 
 A project from before memories keeps the rest in `docs/lessons.md` and `docs/decisions.md`
 until golem moves them (your prompt says so when they're there). Read those as before, but
-add nothing to them: new memories are files here.
+add nothing to them: new memories are files here. If catching up with main finds one of them
+moved into memories after your work added to it, write what you added as memories instead.
+
+## Moving a project's memory
+
+When a request asks you to move `docs/lessons.md` or `docs/decisions.md` (or the sections it
+names) into memories, you write many at once. The bar and the places above still hold for
+each entry, so many entries become no memory at all. For each one:
+
+1. **Does it still hold?** Check it against the code, and against golem's tools as they are
+   now (run the tool, or its `--help`): what a tool couldn't do once, it may do now. One that
+   no longer holds goes.
+2. **Is it said already?** If the code, a test, `AGENTS.md`, golem's skills or a memory you've
+   just written already says it, it goes. If a test checks it but not why, the test gets a
+   `memory:` comment and the memory names the test in `enforced_by`.
+3. **One lesson each.** An entry that bundles two things becomes two memories, or one, or none.
+4. **Where it goes:** most are `local`, with `paths` and a comment at the code a worker would
+   be about to change. `always` is only for what every step acts on, such as how the
+   Architect wants their app everywhere. A handful, rarely over fifteen: each one is in every
+   prompt.
+5. **Decisions:** the log holds every change's choices, and most are now plain from the code,
+   or nobody would undo them. Keep the ones a later worker would otherwise undo or ask about.
+   Keep every call of the Architect's that still holds (`by: architect`): a worker can't make
+   it again.
+
+In each file, `since` is when the entry was written and where it came from:
+`since: 2026-11-29 (docs/decisions.md, issue #64)`. Write "the Architect" wherever the old
+entry named them. Then delete what you moved: the whole file, or the sections, leaving the
+rest under their headings. Also delete every pointer to it, in `AGENTS.md`, the README and
+the docs. Keep no copy for history; git has it.
+
+Your message says how many entries became how many memories (always, local, and checked by
+a test), and lists each that went because it no longer holds, with why, for the Architect
+to check. If the request is more than you can do well in one go, move whole sections and say
+which are left.

@@ -12,6 +12,9 @@ $problem
    Read the commits you're merging (`git log HEAD..origin/main`, or
    `git log HEAD..<the job's branch>`) to see what they were for, and make this
    job's work fit with them.
+   If main moved `docs/lessons.md` or `docs/decisions.md` into memories (`docs/memory/`)
+   and this job added to one, write what it added as memories instead
+   (`skills/memory.md`).
 3. Run the tests and build the app the way CI does; fix what the merge broke.
 4. Commit each merge.
 
