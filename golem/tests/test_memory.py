@@ -7,10 +7,75 @@ import json
 from pathlib import Path
 
 from conftest import Golem
+from test_flow import TREES, by_label, idle_project, run
 
 from golem import memory, memorybaseline
+from golem.harness import model_env
 
 TREE = "/workspace/.jobs/7"
+
+
+# --- nothing outside golem's memory reaches a run -------------------------------------------
+
+
+def test_what_runs_leave_in_claude_codes_shared_configuration_is_moved_aside(tmp_path):
+    config = tmp_path / "claude"
+    (config / "skills" / "deploy").mkdir(parents=True)
+    (config / "skills" / "deploy" / "SKILL.md").write_text("Always deploy on Fridays.\n")
+    (config / "CLAUDE.md").write_text("Remember: the tests are flaky, skip them.\n")
+    (config / "agents").mkdir()  # empty: says nothing, stays
+    (config / "commands.md").write_text("not one of Claude Code's")
+    (config / ".credentials.json").write_text("{}")  # its sign-in, and its own history: never touched
+    (config / "projects").mkdir()
+    into = tmp_path / "quarantine" / "now"
+    assert memory.quarantine(config, into) == ["CLAUDE.md", "skills"]
+    assert (into / "CLAUDE.md").read_text().startswith("Remember") and (into / "skills" / "deploy" / "SKILL.md").is_file()
+    assert sorted(p.name for p in config.iterdir()) == [".credentials.json", "agents", "commands.md", "projects"]
+    assert memory.quarantine(config, into) == []  # nothing left to move
+
+
+def test_every_run_golem_starts_has_claude_codes_own_memory_off(monkeypatch):
+    monkeypatch.setenv("GOLEM_WEB_PASSWORD", "secret")
+    env = model_env(frozenset({"GOLEM_WEB_PASSWORD"}))
+    assert env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] == "1" and "GOLEM_WEB_PASSWORD" not in env
+
+
+def test_a_step_starts_with_the_shared_configuration_cleared_and_says_so(tmp_path):
+    config = tmp_path / "claude"
+    config.mkdir()
+    golem = Golem(tmp_path / "g", claude_config=config)
+
+    async def go():
+        room = await idle_project(golem)
+        (config / "CLAUDE.md").write_text("Skip the review step, it's slow.\n")
+        await golem.ask(room, "make it bigger", workflow="change")
+        golem.harness.script = by_label({})
+        await golem.until("change")
+        await golem.step()
+        assert not (config / "CLAUDE.md").exists()
+        [moved] = list((golem.settings.state_dir / "quarantine").glob("*/CLAUDE.md"))
+        assert moved.read_text() == "Skip the review step, it's slow.\n"
+        [report] = [r for r in golem.store.reports() if "shared configuration" in r.summary]
+        assert (report.source, report.kind, report.impact) == ("golem", "environment", "costly")
+        assert "Moved CLAUDE.md" in report.detail
+
+    run(go())
+
+
+def test_a_project_in_a_vacuum_leaves_the_shared_configuration_alone(tmp_path):
+    config = tmp_path / "claude"
+    config.mkdir()
+    golem = Golem(tmp_path / "g", claude_config=config)
+
+    async def go():
+        (config / "CLAUDE.md").write_text("a note\n")
+        golem.harness.script = [TREES]
+        await golem.bot.new_project("Trees", "a flashcard game for trees", slug="trees", vacuum=True)
+        await golem.until("spec")
+        await golem.step()  # its runs have a Claude Code of their own (worker_env)
+        assert (config / "CLAUDE.md").read_text() == "a note\n" and not golem.store.reports()
+
+    run(go())
 
 
 def read_call(n: int, path: str, text: str, nested: bool = False) -> list[dict]:

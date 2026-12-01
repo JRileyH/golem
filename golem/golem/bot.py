@@ -19,12 +19,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 
 from . import adopt, intake, modes, options, plan, pointing, teardown, trials
 from .config import Settings
 from .deployer_client import Deployer, DeployerError
-from .harness import Harness
+from .harness import Harness, model_env
 from .prompts import Prompts
 from .scheduler import WORKER_ENV_DENY, Scheduler
 from .store import Job, Project, Store
@@ -99,7 +98,7 @@ class Bot:
             idea,
             cwd=self.settings.state_dir / "triage",
             log_path=self.settings.state_dir / "triage" / "summary.jsonl.gz",
-            env={k: v for k, v in os.environ.items() if k not in WORKER_ENV_DENY},
+            env=model_env(WORKER_ENV_DENY),
         )
 
     async def slug_taken(self, slug: str) -> bool:
@@ -140,7 +139,7 @@ class Bot:
             about,
             cwd=self.settings.state_dir / "triage",
             log_path=self.settings.state_dir / "triage" / "adopt.jsonl.gz",
-            env={k: v for k, v in os.environ.items() if k not in WORKER_ENV_DENY},
+            env=model_env(WORKER_ENV_DENY),
             tags=[t.name for t in self.store.tags()],
         )
 

@@ -12,12 +12,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from .config import Settings
-from .harness import Harness
+from .harness import Harness, model_env
 from .store import Card, Project, Store
 
 log = logging.getLogger(__name__)
@@ -98,7 +97,7 @@ class Cards:
                 model=CARD_MODEL,
                 max_turns=3,
                 log_path=work / f"{project.slug}.jsonl.gz",  # each project's latest: two can be made at once
-                env={k: v for k, v in os.environ.items() if k not in DENY},
+                env=model_env(DENY),
                 schema=SCHEMA,
                 label="card",
             )

@@ -29,6 +29,10 @@ class Settings:
     platform: str = "linux/amd64"
     # Scratch space: each job's TMPDIR is a directory of its own in here (job_tmp).
     tmp_dir: Path = Path("/tmp/golem")
+    # Claude Code's configuration every worker shares (CLAUDE_CONFIG_DIR, a volume in compose.yml),
+    # kept clear of what runs leave there (memory.quarantine). Only ever the one golem is told
+    # of: None leaves every configuration alone, a developer's own included.
+    claude_config: Path | None = None
 
     @classmethod
     def from_env(cls, env: dict[str, str] = os.environ) -> Settings:
@@ -57,6 +61,7 @@ class Settings:
             process_dir=Path(env.get("GOLEM_PROCESS_DIR", "/opt/golem")),
             web_password=web_password,
             platform=env.get("GOLEM_PLATFORM") or _platform(),
+            claude_config=Path(env["CLAUDE_CONFIG_DIR"]) if env.get("CLAUDE_CONFIG_DIR") else None,
             **defaults,
         )
 

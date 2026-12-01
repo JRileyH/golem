@@ -62,6 +62,14 @@ VERDICT_GRACE = 60
 # Tools a worker doesn't get: Monitor's watches keep a headless run alive after its verdict.
 DISALLOWED_TOOLS = ("Monitor",)
 
+
+def model_env(deny: frozenset[str]) -> dict[str, str]:
+    """golem's environment for a run it starts, a worker's or its own (a card, a classification,
+    intake's brief): without the secrets in `deny`, and with Claude Code's own memory off. What a
+    run knows is its prompt, its repo and golem's memory (memory.py), never what an earlier run
+    left in a memory shared by every run and kept where golem can't see it."""
+    return {**{k: v for k, v in os.environ.items() if k not in deny}, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
+
 # How Claude Code reports running out of subscription usage. Matched loosely on purpose:
 # a false positive only parks a job for a while; a miss burns retries.
 LIMIT_RE = re.compile(r"usage limit|limit reached|limit will reset|resets at|rate.?limit|out of (extra )?usage", re.I)
@@ -108,6 +116,9 @@ class ClaudeHarness:
             "--max-turns", str(max_turns),
             # Nobody is there to approve anything; the golem container is the sandbox.
             "--permission-mode", "bypassPermissions",
+            # The repo's settings, never user-level ones: a run could leave hooks or settings there
+            # for every run after it (memory.py, quarantine, for what settings don't cover).
+            "--setting-sources", "project,local",
             "--json-schema", json.dumps(schema or VERDICT_SCHEMA),
             "--disallowedTools", ",".join(DISALLOWED_TOOLS),
         ]  # fmt: skip

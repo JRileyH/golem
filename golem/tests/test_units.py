@@ -621,6 +621,7 @@ def test_claude_harness_runs_the_cli(tmp_path):
     assert (r.outcome, r.session_id) == ("verdict", "sess-1")
     message = r.verdict["message"]
     assert "-p --output-format stream-json --verbose --model sonnet --max-turns 60 --permission-mode bypassPermissions" in message
+    assert "--setting-sources project,local" in message  # never user-level settings a run before it left (memory.py)
     assert "--resume old" in message and message.endswith("prompt=build it")
     with gzip.open(log_path, "rt") as f:
         assert [json.loads(line)["type"] for line in f] == ["system", "assistant", "result"]

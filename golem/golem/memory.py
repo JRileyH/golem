@@ -3,19 +3,49 @@
 A golem was brought to life by *emet*, truth, written on its forehead; rub out a letter and it
 reads *met*, dead. golem's memories keep it working only while they're true.
 
-This part reads what a run looked at, from its log: the files it read, with what they cost in
-context, and the commands it ran. golem tells from it which memories were opened, and
-`memorybaseline.py` how much of a project's past runs went on reading its docs.
+What a run knows is its prompt, its repo and golem's memory, never something an earlier run left
+where golem can't see it: Claude Code's own memory is off for every run golem starts
+(harness.model_env), and what a run leaves in Claude Code's user-level configuration is moved
+out of the way before the next (quarantine).
 
-Pure: events in (Claude Code's stream-json, as watch.py reads them; OpenCode's are rewritten into
-the same shape, opencode.py).
+What a run looked at is read from its log: the files it read, with what they cost in context,
+and the commands it ran (Claude Code's stream-json, as watch.py reads it; OpenCode's is rewritten
+into the same shape, opencode.py). golem tells from it which memories were opened, and
+`memorybaseline.py` how much of a project's past runs went on reading its docs.
 """
 
 from __future__ import annotations
 
+import shutil
 from dataclasses import dataclass
+from pathlib import Path
 
 from .glance import _text
+
+# What Claude Code loads into every run from its user-level configuration besides settings, which
+# workers don't load (harness.py: --setting-sources): instructions, and things that bring their
+# own. golem writes none of them. One there was left by a run, for every run after it to follow:
+# a memory outside golem's, that nothing tends and the Architect can't see.
+USER_INSTRUCTIONS = ("CLAUDE.md", "rules", "skills", "agents", "commands", "output-styles")
+
+
+def quarantine(config: Path, into: Path) -> list[str]:
+    """Move what runs left in Claude Code's user-level configuration (USER_INSTRUCTIONS, in
+    `config`) into `into`, out of every later run's way; the names moved. An empty file or
+    folder is left: it says nothing."""
+    moved = []
+    for name in USER_INSTRUCTIONS:
+        path = config / name
+        try:
+            said = path.stat().st_size > 0 if path.is_file() else any(p.is_file() for p in path.rglob("*"))
+            if not said:
+                continue
+            into.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(path), str(into / name))
+        except OSError:  # gone meanwhile (another run moved it), or never there
+            continue
+        moved.append(name)
+    return moved
 
 
 @dataclass(frozen=True)

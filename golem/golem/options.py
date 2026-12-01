@@ -24,7 +24,7 @@ from pathlib import Path
 from . import plan
 from .cards import DENY
 from .config import Settings
-from .harness import VERDICT_SCHEMA, Harness
+from .harness import VERDICT_SCHEMA, Harness, model_env
 from .store import Step
 
 log = logging.getLogger(__name__)
@@ -407,7 +407,7 @@ async def _ask(harness: Harness, settings: Settings, name: str, values: dict[str
             model=CALL_MODEL,
             max_turns=3,
             log_path=cwd / f"{name}.jsonl.gz",
-            env={k: v for k, v in os.environ.items() if k not in DENY},
+            env=model_env(DENY),
             schema=schema,
             label=name,
         )

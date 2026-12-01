@@ -45,12 +45,12 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from . import about, adopt, digest, engine, glance, lint, modes, options, plan, proposals, reports, shipments, staged, stages, stepreport, teardown, trials, triage, turns
+from . import about, adopt, digest, engine, glance, lint, memory, modes, options, plan, proposals, reports, shipments, staged, stages, stepreport, teardown, trials, triage, turns
 from .workflows import Library, parts_for
 from .cards import Cards
 from .config import Settings
 from .deployer_client import Deployer, DeployerError
-from .harness import VERDICT_SCHEMA, VERDICTS, WRAPUP_SCHEMA, Harness, RunResult, wrapup_schema
+from .harness import VERDICT_SCHEMA, VERDICTS, WRAPUP_SCHEMA, Harness, RunResult, model_env, wrapup_schema
 from .history import records
 from .talk import STATUS, Talk
 from .upgrade import Upgrades
@@ -969,6 +969,8 @@ class Scheduler:
                 return RunResult("error", error=f"OpenCode runs a provider/model, not {chosen.model or 'nothing'}")
         log_path = self.settings.job_logs(job.id) / f"{len(self.store.runs(job.id)) + 1:03d}-{label}.jsonl.gz"
         self.settings.job_tmp(job.id).mkdir(parents=True, exist_ok=True)
+        if mode.harness == "claude" and not project.vacuum:  # a vacuum's job has a Claude Code of its own (worker_env)
+            self.clear_claude_config(job, current)
         run_id = self.store.start_run(job.id, label, str(chosen), str(log_path), step.id)
         notes = self.progress_path(job)
         seen = notes.stat().st_size if notes.exists() else 0  # notes from earlier steps were passed on then
@@ -1006,6 +1008,22 @@ class Scheduler:
         self.store.finish_run(run_id, result.outcome, session_id=result.session_id, glance=_glance(log_path), **result.usage)
         self.take_reports(job, project, current, run_id, str(chosen), filed_before)
         return result
+
+    def clear_claude_config(self, job: Job, step: Step) -> None:
+        """What runs left in the Claude Code configuration every worker shares, that every run
+        after them would load (memory.quarantine), moved aside before the next run, with a report
+        about golem so the Architect learns a run did it."""
+        if self.settings.claude_config is None:
+            return
+        into = self.settings.state_dir / "quarantine" / now().replace(":", "-")
+        moved = memory.quarantine(self.settings.claude_config, into)
+        if moved:
+            self.incident(
+                job, step, ("quarantine",), "environment", "costly",
+                "A run left instructions in Claude Code's shared configuration, for every later run to follow",
+                f"Moved {', '.join(moved)} from {self.settings.claude_config} to {into}. A worker's memory is its repo and golem's "
+                "(memory.py); nothing a run writes outside them may reach the next. Look at what it wrote, and at the run before this one.",
+            )  # fmt: skip
 
     async def free_model(self, job: Job, harness: Harness) -> str:
         """The free model an OpenCode job runs (modes.FREE): the first OpenCode Zen offers when its
@@ -1980,7 +1998,7 @@ class Scheduler:
     def worker_env(self, project: Project, job: Job) -> dict[str, str]:
         """What a worker is told. Workers on other projects may run beside it, so it gets ports
         and a TMPDIR of its own: its slot's GOLEM_PORT to GOLEM_PORT+9, and its job's directory."""
-        env = {k: v for k, v in os.environ.items() if k not in WORKER_ENV_DENY}
+        env = model_env(WORKER_ENV_DENY)  # Claude Code's own memory off: what it knows is its repo and golem's memory
         slot = self.running[job.id].slot if job.id in self.running else 0
         tmp = str(self.settings.job_tmp(job.id))
         env.update(
@@ -1998,9 +2016,6 @@ class Scheduler:
             GOLEM_PORT=str(PORTS + PORTS_PER_SLOT * slot),
             GOLEM_TMP=tmp,
             TMPDIR=tmp,
-            # What a worker knows is its repo and golem's lessons (lessons_path): Claude Code's own
-            # memory, shared by every job on a repo and kept where golem can't see it, stays off.
-            CLAUDE_CODE_DISABLE_AUTO_MEMORY="1",
             # Nothing in the background: a command it moved there (Claude Code does, past its
             # timeout) had the worker polling it, and kept the run going after its verdict. A long
             # command (a whole test suite) gets five minutes to finish instead, ten if it asks.
