@@ -2,10 +2,12 @@
 
     golem report KIND IMPACT "what happened, in the past tense" [--detail TEXT | --detail -]
     golem deploy status | logs [service] [tail]
+    golem memory show NAME | for PATH | search WORDS… | flag NAME "why"
 
 Each subcommand is a `Command` in COMMANDS: its name, a line of help, its arguments and what
 it does. Standard library only, and nothing a command does needs golem's web app or database:
-`report` appends to a file golem reads after the run. Shaped so each could become an MCP tool.
+`report` and `memory` append to files golem reads after the run. Shaped so each could become an
+MCP tool.
 """
 
 from __future__ import annotations
@@ -16,8 +18,9 @@ import os
 import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from pathlib import Path
 
-from . import deploy_cli, reports
+from . import deploy_cli, memory, reports
 
 
 @dataclass(frozen=True)
@@ -108,9 +111,124 @@ def run_deploy(args: argparse.Namespace, env: Mapping[str, str]) -> int:
     return deploy_cli.main(args.what)
 
 
+# --- golem memory ---------------------------------------------------------------
+
+MEMORY_ABOUT = """\
+What golem remembers about working here (skills/memory.md): this project's memories, in its
+docs/memory/, and golem's from every project. Your prompt lists those every step should know;
+the rest are each about one part of the code. Read one before you do what it's about."""
+MAX_FLAGS = 5  # per run: a memory wrong enough to flag is worth saying why
+
+
+def configure_memory(parser: argparse.ArgumentParser) -> None:
+    parser.description = MEMORY_ABOUT
+    sub = parser.add_subparsers(dest="do", metavar="WHAT", required=True)
+    sub.add_parser("show", help="a memory in full").add_argument("name")
+    sub.add_parser("for", help="the memories about a file or folder, in full: read them before you change it").add_argument("path")
+    sub.add_parser("search", help="memories (and retired ones) by every word: look before you write one").add_argument("words", nargs="+")
+    flag = sub.add_parser("flag", help="say a memory was wrong or misled you: golem's upkeep weighs it")
+    flag.add_argument("name")
+    flag.add_argument("why", help="what's wrong with it, in a sentence or two")
+
+
+def run_memory(args: argparse.Namespace, env: Mapping[str, str]) -> int:
+    folders = {"project": env.get("GOLEM_MEMORY_PROJECT", ""), "golem": env.get("GOLEM_MEMORY_GOLEM", "")}
+    tiers = {tier: memory.load(Path(f), tier) if f else [] for tier, f in folders.items()}
+    every = [e for tier in memory.TIERS for e in tiers[tier]]
+    retired = _retired(env.get("GOLEM_MEMORY_RETIRED", ""))
+    if args.do == "show":
+        found = memory.find(every, args.name)
+        if found is None:
+            gone = next(((t, r[args.name]) for t, r in retired.items() if args.name in r), None)
+            if gone:
+                print(f"{args.name} was retired on {gone[1].get('retired_at', '')[:10]}: {gone[1].get('why', '')}\n"
+                      f"It said: {gone[1].get('summary', '')}")  # fmt: skip
+                return 0
+            print(f"No memory called {args.name}. `golem memory search <words>` finds one by what it says.", file=sys.stderr)
+            return 1
+        _log(env, [{"do": "show", "tier": found.tier, "name": found.name}])
+        print(memory.render(found), end="")
+        return 0
+    if args.do == "for":
+        path = _in_repo(args.path, folders["project"])
+        found = [e for e in every if memory.about(e, path)]
+        if not found:
+            print(f"No memory is about {path}.")
+            return 0
+        _log(env, [{"do": "for", "tier": e.tier, "name": e.name} for e in found])
+        print(f"{len(found)} {'memory is' if len(found) == 1 else 'memories are'} about {path}:\n")
+        print("\n---\n\n".join(memory.render(e) for e in found), end="")
+        return 0
+    if args.do == "search":
+        words = " ".join(args.words)
+        found = memory.search(every, words)
+        lines = [f"{e.tier}/{e.name} ({e.kind}, {e.scope}): {e.gist}" for e in found]
+        lines += [f"retired {tier}/{name}: {r.get('summary', '')} (retired because: {r.get('why', '')})"
+                  for tier, rs in retired.items() for name, r in rs.items()
+                  if all(w in f"{name} {r.get('summary', '')} {r.get('why', '')}".lower() for w in words.lower().split())]  # fmt: skip
+        print("\n".join(lines) if lines else f"No memory says {words!r}.")
+        return 0
+    found = memory.find(every, args.name)  # flag
+    if found is None:
+        print(f"No memory called {args.name} to flag.", file=sys.stderr)
+        return 1
+    if not env.get("GOLEM_MEMORY_LOG") or not env.get("GOLEM_RUN"):
+        print("golem memory flag only works inside one of golem's agent steps (GOLEM_MEMORY_LOG and GOLEM_RUN aren't set).", file=sys.stderr)
+        return 1
+    why = " ".join(args.why.split())
+    if not why:
+        print("Say why it's wrong.", file=sys.stderr)
+        return 2
+    if _flags(env) >= MAX_FLAGS:
+        print(f"You've flagged {MAX_FLAGS} memories in this step, as many as golem keeps.", file=sys.stderr)
+        return 1
+    _log(env, [{"do": "flag", "tier": found.tier, "name": found.name, "why": why[:2000]}])
+    print("Flagged: golem's upkeep weighs it. If you're sure it's wrong and how, fix the memory too.")
+    return 0
+
+
+def _in_repo(path: str, project: str) -> str:
+    """A path as the memories name theirs: relative to the repo (the folder holding docs/memory/)."""
+    if not project:
+        return path
+    root, at = Path(project).parent.parent, Path(path)
+    full = at if at.is_absolute() else Path.cwd() / at
+    try:
+        return os.path.normpath(full.relative_to(root)).replace(os.sep, "/")
+    except ValueError:
+        return path
+
+
+def _retired(path: str) -> dict[str, dict[str, dict]]:
+    try:
+        found = json.loads(Path(path).read_text()) if path else {}
+    except (OSError, ValueError):
+        return {}
+    return {t: r for t, r in found.items() if isinstance(r, dict)} if isinstance(found, dict) else {}
+
+
+def _log(env: Mapping[str, str], lines: list[dict]) -> None:
+    """What the run asked of golem's memory, for golem to read once the step ends. Nothing in a
+    shell that isn't one of golem's steps."""
+    path, run = env.get("GOLEM_MEMORY_LOG", ""), env.get("GOLEM_RUN", "")
+    if not path or not run:
+        return
+    with open(path, "a") as out:  # one write, so lines never interleave
+        out.write("".join(json.dumps({**line, "run": run}) + "\n" for line in lines))
+
+
+def _flags(env: Mapping[str, str]) -> int:
+    try:
+        with open(env["GOLEM_MEMORY_LOG"]) as f:
+            return sum(1 for line in f if _run_of(line) == env["GOLEM_RUN"] and '"do": "flag"' in line)
+    except FileNotFoundError:
+        return 0
+
+
 COMMANDS = (
     Command("report", "report something golem did that got in your way", configure_report, run_report),
     Command("deploy", "your project's deployment: what's live, and its logs", configure_deploy, run_deploy),
+    Command("memory", "what golem remembers about working here: show, for a file, search, flag", configure_memory, run_memory),
 )
 
 

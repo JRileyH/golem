@@ -159,6 +159,85 @@ def test_the_memories_a_run_opened_are_read_from_its_log():
     assert memory.opened(events, folders) == {("project", "wizard-draft-ownership"), ("golem", "ci-cache"), ("project", "card-wording")}
 
 
+# --- golem memory, from a worker's shell (cli.py) -------------------------------------------
+
+
+def memory_env(tmp_path: Path) -> dict[str, str]:
+    tree = tmp_path / "tree"
+    write(tree / "docs" / "memory", {"wizard-draft-ownership.md": DRAFTS, "card-wording.md": WORDING})
+    write(tmp_path / "golem", {"ci-cache.md": "---\nname: ci-cache\nkind: gotcha\nscope: always\nsummary: Cache uv in CI.\n---\nIt halves CI.\n"})
+    (tmp_path / "retired.json").write_text(json.dumps({"project": {"old-port": {
+        "summary": "The app listens on 8080.", "why": "It listens on GOLEM_PORT now.", "retired_at": "2026-12-01T03:00:00+00:00"}}}))  # fmt: skip
+    return {"GOLEM_MEMORY_PROJECT": str(tree / "docs" / "memory"), "GOLEM_MEMORY_GOLEM": str(tmp_path / "golem"),
+            "GOLEM_MEMORY_RETIRED": str(tmp_path / "retired.json"), "GOLEM_MEMORY_LOG": str(tmp_path / "memory.jsonl"), "GOLEM_RUN": "9"}  # fmt: skip
+
+
+def logged(env: dict[str, str]) -> list[dict]:
+    path = Path(env["GOLEM_MEMORY_LOG"])
+    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+
+def test_golem_memory_shows_one_in_full_and_says_so_for_one_retired(tmp_path, capsys):
+    from golem import cli
+
+    env = memory_env(tmp_path)
+    assert cli.main(["memory", "show", "card-wording"], env) == 0
+    assert capsys.readouterr().out.startswith("project memory card-wording (preference, always)\nsummary: Card wording")
+    assert cli.main(["memory", "show", "ci-cache"], env) == 0 and "golem memory ci-cache (gotcha, always)" in capsys.readouterr().out
+    assert logged(env) == [{"do": "show", "tier": "project", "name": "card-wording", "run": "9"},
+                           {"do": "show", "tier": "golem", "name": "ci-cache", "run": "9"}]  # fmt: skip
+    assert cli.main(["memory", "show", "old-port"], env) == 0
+    assert capsys.readouterr().out == "old-port was retired on 2026-12-01: It listens on GOLEM_PORT now.\nIt said: The app listens on 8080.\n"
+    assert cli.main(["memory", "show", "nothing"], env) == 1 and "golem memory search" in capsys.readouterr().err
+    assert len(logged(env)) == 2  # neither of those was a memory read
+
+
+def test_golem_memory_for_a_file_gives_every_memory_about_it(tmp_path, capsys, monkeypatch):
+    from golem import cli
+
+    env = memory_env(tmp_path)
+    tree = tmp_path / "tree"
+    assert cli.main(["memory", "for", str(tree / "src/mimic/server/static/wizard.js")], env) == 0  # an absolute path, in the repo
+    out = capsys.readouterr().out
+    assert out.startswith("1 memory is about src/mimic/server/static/wizard.js:\n\nproject memory wizard-draft-ownership (rule, local)")
+    monkeypatch.chdir(tree / "docs")
+    assert cli.main(["memory", "for", "../src/mimic/rules/data/feats/alert.json"], env) == 0  # relative to where it's asked
+    assert "card-wording" in capsys.readouterr().out
+    monkeypatch.chdir(tree)
+    assert cli.main(["memory", "for", "src/elsewhere.py"], env) == 0 and capsys.readouterr().out == "No memory is about src/elsewhere.py.\n"
+    assert [(x["do"], x["name"]) for x in logged(env)] == [("for", "wizard-draft-ownership"), ("for", "card-wording")]
+
+
+def test_golem_memory_search_lists_memories_and_retired_ones_before_one_is_written(tmp_path, capsys):
+    from golem import cli
+
+    env = memory_env(tmp_path)
+    assert cli.main(["memory", "search", "draft"], env) == 0
+    assert capsys.readouterr().out == "project/wizard-draft-ownership (rule, local): A wizard draft is the browser's; no other page's code reads or clears it.\n"
+    assert cli.main(["memory", "search", "listens", "port"], env) == 0
+    assert capsys.readouterr().out.startswith("retired project/old-port: The app listens on 8080. (retired because: It listens on GOLEM_PORT now.)")
+    assert cli.main(["memory", "search", "zebra"], env) == 0 and capsys.readouterr().out == "No memory says 'zebra'.\n"
+    assert logged(env) == []
+
+
+def test_golem_memory_flag_says_one_was_wrong_for_upkeep(tmp_path, capsys):
+    from golem import cli
+
+    env = memory_env(tmp_path)
+    assert cli.main(["memory", "flag", "card-wording", "layout   changes\ndon't need approval"], env) == 0
+    assert logged(env) == [{"do": "flag", "tier": "project", "name": "card-wording", "why": "layout changes don't need approval", "run": "9"}]
+    assert cli.main(["memory", "flag", "nothing", "x"], env) == 1
+    assert cli.main(["memory", "flag", "ci-cache", "  "], env) == 2
+    for n in range(4):
+        assert cli.main(["memory", "flag", "ci-cache", f"wrong {n}"], env) == 0
+    assert cli.main(["memory", "flag", "ci-cache", "once more"], env) == 1  # five a step
+    assert cli.main(["memory", "flag", "ci-cache", "next step"], {**env, "GOLEM_RUN": "10"}) == 0
+    outside = {k: v for k, v in env.items() if k not in ("GOLEM_MEMORY_LOG", "GOLEM_RUN")}
+    assert cli.main(["memory", "flag", "ci-cache", "x"], outside) == 1  # only in a step
+    assert cli.main(["memory", "show", "ci-cache"], outside) == 0  # reading works anywhere, logged nowhere
+    capsys.readouterr()
+
+
 # --- what golem has seen of them (store) ----------------------------------------------------
 
 
