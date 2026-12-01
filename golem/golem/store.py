@@ -37,7 +37,8 @@ CREATE TABLE IF NOT EXISTS projects (
     vacuum INTEGER NOT NULL DEFAULT 0, -- 1: it runs as on a fresh golem, sharing nothing with other projects (Settings.lessons, job_claude)
     proposals_mode TEXT NOT NULL DEFAULT '', -- the mode its proposals jobs run in (proposals.py), '' for its own default mode
     widget INTEGER NOT NULL DEFAULT 1, -- 1: every page of it loads golem's widget, and golem's lint checks it does (lint.py)
-    yolo INTEGER NOT NULL DEFAULT 0 -- 1: its changes go straight to the live site unless a request says to stage it; 0: staged first (staged.py)
+    yolo INTEGER NOT NULL DEFAULT 0, -- 1: its changes go straight to the live site unless a request says to stage it; 0: staged first (staged.py)
+    upkeep TEXT NOT NULL DEFAULT 'nightly' -- when golem's upkeep keeps its memories true (UPKEEPS, upkeep.py)
 );
 -- The few big-picture sorts of project ("Game"), shown on the projects page in their color.
 CREATE TABLE IF NOT EXISTS tags (
@@ -271,7 +272,24 @@ CREATE TABLE IF NOT EXISTS memory_tombstones (
     why TEXT NOT NULL,
     job_id INTEGER,                  -- the upkeep (or change) that retired it
     retired_at TEXT NOT NULL,
+    restore INTEGER NOT NULL DEFAULT 0,  -- 1: the Architect asked for it back (Put back): upkeep's next run does it
     PRIMARY KEY (slug, tier, name)
+);
+-- Each run of golem's upkeep of a project's memories (upkeep.py): what its code pass found, what
+-- it did about each and why, and its commit on main. Its report on the Memory tab.
+CREATE TABLE IF NOT EXISTS memory_upkeeps (
+    id INTEGER PRIMARY KEY,
+    slug TEXT NOT NULL,
+    why TEXT NOT NULL,               -- nightly | asked (Run now)
+    state TEXT NOT NULL,             -- asked | running | quiet | done | failed
+    job_id INTEGER,                  -- its hidden job, when there was something to judge or put back
+    findings TEXT NOT NULL DEFAULT '[]',  -- JSON: what its code pass found (memory.checkup)
+    actions TEXT NOT NULL DEFAULT '[]',   -- JSON: what it did, each with why
+    notes TEXT NOT NULL DEFAULT '',  -- what went wrong, or what it left alone
+    sha TEXT NOT NULL DEFAULT '',    -- its commit on main
+    golem TEXT NOT NULL DEFAULT '',  -- the commit of golem it ran on: a change since is worth a look at memories about golem's tools
+    created_at TEXT NOT NULL,
+    ended_at TEXT
 );
 -- Changes on one project that ship together (shipments.py): one job's ship steps carry them all.
 CREATE TABLE IF NOT EXISTS shipments (
@@ -342,7 +360,9 @@ MIGRATIONS = {
         "proposals_mode": "TEXT NOT NULL DEFAULT ''",
         "widget": "INTEGER NOT NULL DEFAULT 1",
         "yolo": "INTEGER NOT NULL DEFAULT 0",
+        "upkeep": "TEXT NOT NULL DEFAULT 'nightly'",
     },
+    "memory_tombstones": {"restore": "INTEGER NOT NULL DEFAULT 0"},
     # Jobs from before trees have 0 and finish in the project's checkout, where their work is.
     "jobs": {
         "title": "TEXT NOT NULL DEFAULT ''",
@@ -414,14 +434,18 @@ TRIAGE = "triage"
 REPORT = "report"
 # A rewrite of what the Architect has said about golem's proposals, condensed (digest.py): the same.
 DIGEST = "digest"
+# golem's upkeep of a project's memories (upkeep.py): the same. It pushes memory commits to main
+# itself, golem's code and not the job, only with nothing under way on the project.
+UPKEEP = "upkeep"
 # Jobs that only look: nothing is committed, pushed or deployed, so they can run between the
 # steps of a project's change.
-LOOKS = ("look", "propose", TRIAGE, REPORT, DIGEST)
+LOOKS = ("look", "propose", TRIAGE, REPORT, DIGEST, UPKEEP)
+UPKEEPS = ("off", "manual", "nightly")  # when golem's upkeep keeps a project's memories true
 EVERY = ("off", "hourly", "daily", "weekly")  # how often a project gets proposals
 # golem's own project, hidden from every list of projects (its slug is reserved: intake.RESERVED):
 # where its jobs about itself belong, its triage of reports about golem (triage.py).
 INTERNAL = "golem"
-MEMORY_TABLES = ("memory_signals", "memory_flags", "memory_tombstones", "memory_events")  # all keyed by slug and tier (memory.py)
+MEMORY_TABLES = ("memory_signals", "memory_flags", "memory_tombstones", "memory_events", "memory_upkeeps")  # all keyed by slug (memory.py)
 MEMORY_SEEN = ("shown", "opened", "touched")  # what golem counts of a memory, besides flags
 MEMORY_CHANGED = ("wrote", "edited", "deleted")  # what a run did to a memory's file
 MODELS = ("fable", "opus", "sonnet", "haiku")
@@ -478,6 +502,7 @@ class Project:
     # Its changes go straight to the live site, not staged behind a preview for the Architect to promote (staged.py),
     # unless a request says to stage it.
     yolo: bool = False
+    upkeep: str = "nightly"  # when golem's upkeep keeps its memories true (UPKEEPS, upkeep.py)
 
 
 @dataclass
@@ -802,7 +827,7 @@ class Store:
 
     def update_project(self, slug: str, **fields: str | int) -> Project:
         assert set(fields) <= {"name", "mode", "model", "effort", "tag", "proposals", "proposals_max", "proposals_off", "parallel_jobs", "vacuum",
-                               "proposals_mode", "widget", "yolo"}, fields  # fmt: skip
+                               "proposals_mode", "widget", "yolo", "upkeep"}, fields  # fmt: skip
         columns = ", ".join(f"{name} = ?" for name in fields)
         self.db.execute(f"UPDATE projects SET {columns} WHERE slug = ?", (*fields.values(), slug))
         return self.project(slug)
@@ -812,8 +837,8 @@ class Store:
         with self.db:
             self.db.execute("BEGIN")
             self.db.execute(
-                "INSERT INTO projects (slug, name, summary, mode, model, effort, paused, created_at, tag, proposals, proposals_max, proposals_off, parallel_jobs, vacuum, proposals_mode, widget, yolo)"
-                " SELECT ?, name, summary, mode, model, effort, paused, created_at, tag, proposals, proposals_max, proposals_off, parallel_jobs, vacuum, proposals_mode, widget, yolo"
+                "INSERT INTO projects (slug, name, summary, mode, model, effort, paused, created_at, tag, proposals, proposals_max, proposals_off, parallel_jobs, vacuum, proposals_mode, widget, yolo, upkeep)"
+                " SELECT ?, name, summary, mode, model, effort, paused, created_at, tag, proposals, proposals_max, proposals_off, parallel_jobs, vacuum, proposals_mode, widget, yolo, upkeep"
                 " FROM projects WHERE slug = ?",
                 (new, old),
             )
@@ -990,7 +1015,7 @@ class Store:
     ) -> Job:
         """A new job, which works in a tree of its own (Job.worktree)."""
         start = start or start_of(kind, playbook)
-        assert start in (*STARTS, TRIAGE, REPORT, DIGEST), start
+        assert start in (*STARTS, TRIAGE, REPORT, DIGEST, UPKEEP), start
         assert release in ("", "staged", "live"), release
         cur = self.db.execute(
             "INSERT INTO jobs (slug, kind, request, playbook, priority, created_at, updated_at, title, worktree, start, release)"
@@ -1441,6 +1466,57 @@ class Store:
         """A tier's retired memories, by name: what each said and why it went."""
         rows = self.db.execute("SELECT * FROM memory_tombstones WHERE slug = ? AND tier = ?", (slug, tier))
         return {r["name"]: dict(r) for r in rows}
+
+    def ask_restore(self, slug: str, tier: str, name: str) -> bool:
+        """The Architect wants a retired memory back (Put back): upkeep's next run puts it back."""
+        return self.db.execute("UPDATE memory_tombstones SET restore = 1 WHERE slug = ? AND tier = ? AND name = ?", (slug, tier, name)).rowcount > 0
+
+    def unretire(self, slug: str, tier: str, name: str) -> None:
+        """A memory put back: no longer retired."""
+        self.db.execute("DELETE FROM memory_tombstones WHERE slug = ? AND tier = ? AND name = ?", (slug, tier, name))
+
+    def flags_weighed(self, ids: Iterable[int]) -> None:
+        """Flags upkeep has weighed: no longer new."""
+        self.db.executemany("UPDATE memory_flags SET state = 'seen' WHERE id = ?", [(i,) for i in ids])
+
+    def project_memory_events(self, slug: str, tier: str, limit: int = 2000) -> list[dict]:
+        """What jobs did with a tier's memories lately, newest first (memory_happened), for its Memory tab."""
+        rows = self.db.execute("SELECT * FROM memory_events WHERE slug = ? AND tier = ? ORDER BY id DESC LIMIT ?", (slug, tier, limit))
+        return [dict(r) for r in rows]
+
+    # --- golem's upkeep of a project's memories (upkeep.py) ---------------------------------
+
+    def ask_upkeep(self, slug: str) -> int | None:
+        """Run now: a run asked for, unless one is asked for or running already. Its id, or None."""
+        if self.db.execute("SELECT 1 FROM memory_upkeeps WHERE slug = ? AND state IN ('asked', 'running')", (slug,)).fetchone():
+            return None
+        return self.add_upkeep(slug, "asked", "asked")
+
+    def add_upkeep(self, slug: str, why: str, state: str = "running", golem: str = "") -> int:
+        cur = self.db.execute("INSERT INTO memory_upkeeps (slug, why, state, golem, created_at) VALUES (?, ?, ?, ?, ?)", (slug, why, state, golem, now()))
+        return int(cur.lastrowid)
+
+    def update_upkeep(self, upkeep_id: int, **fields) -> None:
+        assert set(fields) <= {"state", "job_id", "findings", "actions", "notes", "sha", "golem", "ended_at"}, fields
+        fields = {k: json.dumps(v) if k in ("findings", "actions") and not isinstance(v, str) else v for k, v in fields.items()}
+        if fields.get("state") in ("quiet", "done", "failed") and "ended_at" not in fields:
+            fields["ended_at"] = now()
+        columns = ", ".join(f"{name} = ?" for name in fields)
+        self.db.execute(f"UPDATE memory_upkeeps SET {columns} WHERE id = ?", (*fields.values(), upkeep_id))
+
+    def upkeeps(self, slug: str, limit: int = 10) -> list[dict]:
+        """A project's upkeep runs, newest first, their findings and actions read."""
+        rows = self.db.execute("SELECT * FROM memory_upkeeps WHERE slug = ? ORDER BY id DESC LIMIT ?", (slug, limit))
+        return [{**dict(r), "findings": json.loads(r["findings"] or "[]"), "actions": json.loads(r["actions"] or "[]")} for r in rows]
+
+    def upkeep(self, upkeep_id: int) -> dict | None:
+        r = self.db.execute("SELECT * FROM memory_upkeeps WHERE id = ?", (upkeep_id,)).fetchone()
+        return r and {**dict(r), "findings": json.loads(r["findings"] or "[]"), "actions": json.loads(r["actions"] or "[]")}
+
+    def upkeep_of(self, job_id: int) -> dict | None:
+        """The upkeep run a hidden upkeep job is doing."""
+        r = self.db.execute("SELECT id FROM memory_upkeeps WHERE job_id = ? ORDER BY id DESC LIMIT 1", (job_id,)).fetchone()
+        return r and self.upkeep(r["id"])
 
     def proposal(self, proposal_id: int) -> Proposal | None:
         row = self.db.execute("SELECT * FROM proposals WHERE id = ?", (proposal_id,)).fetchone()

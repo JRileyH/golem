@@ -413,6 +413,34 @@ def test_what_golem_sees_of_memories_is_counted_by_whose_they_are(golem: Golem):
     assert store.memory_signals("golem", "golem")  # golem's own stays
 
 
+def test_upkeep_runs_put_backs_and_weighed_flags_are_kept_by_project(golem: Golem):
+    store = golem.store
+    store.add_project("trees", "Trees", "Tree flashcards.")
+    assert store.project("trees").upkeep == "nightly"  # every project's memories are kept by default
+    assert store.update_project("trees", upkeep="manual").upkeep == "manual"
+    asked = store.ask_upkeep("trees")
+    assert asked and store.ask_upkeep("trees") is None  # Run now twice is one run
+    store.update_upkeep(asked, state="done", findings=[{"name": "drafts", "kind": "flagged"}], actions=[{"name": "drafts", "action": "keep"}])
+    [run_] = store.upkeeps("trees")
+    assert run_["findings"][0]["kind"] == "flagged" and run_["actions"][0]["action"] == "keep" and run_["ended_at"]
+    assert store.ask_upkeep("trees")  # one done, another may be asked for
+    store.retire_memory("trees", "project", "drafts", "Drafts are the browser's.", "The wizard keeps none now.")
+    assert store.ask_restore("trees", "project", "drafts") and not store.ask_restore("trees", "project", "never")
+    assert store.memory_tombstones("trees", "project")["drafts"]["restore"] == 1
+    flag = store.flag_memory("trees", "project", "quiz", "wrong")
+    store.flags_weighed([flag])
+    assert not store.memory_flags("trees") and store.memory_flags("trees", state=None)[0]["state"] == "seen"
+    job = store.add_job("trees", "change", "x", "feature")
+    store.memory_happened("trees", "project", "opened", {"quiz": "golem memory show"}, job.id)
+    assert [e["name"] for e in store.project_memory_events("trees", "project")] == ["quiz"]
+    store.move_project("trees", "tree-cards")
+    assert store.upkeeps("tree-cards") and store.project("tree-cards").upkeep == "manual" and store.project_memory_events("tree-cards", "project")
+    store.unretire("tree-cards", "project", "drafts")
+    assert not store.memory_tombstones("tree-cards", "project")
+    store.delete_project("tree-cards")
+    assert not store.upkeeps("tree-cards") and not store.project_memory_events("tree-cards", "project")
+
+
 # --- nothing outside golem's memory reaches a run -------------------------------------------
 
 
