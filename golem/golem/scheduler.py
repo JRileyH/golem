@@ -742,7 +742,7 @@ class Scheduler:
         else:
             steps = plan.shown(self.store.steps(job.id))
             prompt, resume = self.prompts.step(project, job, intro, instructions, step, steps, branch, feedback,
-                                               self.memory_index(project, job), outputs, self.after(job, step, outputs)), None  # fmt: skip
+                                               self.memory_index(project, job, step), outputs, self.after(job, step, outputs)), None  # fmt: skip
 
         contract = block.get("contract") or ""
         schema = {"options": options.SCHEMA, "design": options.DESIGN_SCHEMA, "propose": proposals.SCHEMA}.get(contract)
@@ -977,6 +977,7 @@ class Scheduler:
         asked = self.memory_log(job)
         asked_before = asked.stat().st_size if asked.exists() else 0  # and what they asked of golem's memory
         self.write_retired(project, job)
+        files = memory.snapshot(self.memory_folders(project, job))  # its memories' files, to see what the run writes
         run = asyncio.create_task(
             harness.run(
                 cwd=self.checkout(project, job),
@@ -999,7 +1000,7 @@ class Scheduler:
             await asyncio.wait({run})
             self.store.finish_run(run_id, "killed", glance=_glance(log_path))
             self.take_reports(job, project, current, run_id, str(chosen), filed_before)
-            self.take_memory(job, project, current, run_id, asked_before, log_path)
+            self.take_memory(job, project, current, run_id, asked_before, log_path, files)
             raise
         finally:
             monitor.cancel()
@@ -1009,7 +1010,7 @@ class Scheduler:
             result = run.result()
         self.store.finish_run(run_id, result.outcome, session_id=result.session_id, glance=_glance(log_path), **result.usage)
         self.take_reports(job, project, current, run_id, str(chosen), filed_before)
-        self.take_memory(job, project, current, run_id, asked_before, log_path)
+        self.take_memory(job, project, current, run_id, asked_before, log_path, files)
         return result
 
     def clear_claude_config(self, job: Job, step: Step) -> None:
@@ -1436,15 +1437,15 @@ class Scheduler:
         except WorkspaceError:
             changed = []
         sha = await self.workspace.merge(project.slug, pr, self.branch(job), job=self.tree(job))
-        self.memory_touched(project, job, changed)
+        self.memory_touched(project, job, step, changed)
         return Outcome("done", f"Merged PR #{pr.number} as {sha[:7]}.", {"pr": pr.url, "commit": self.commit_url(project, sha)})
 
-    def memory_touched(self, project: Project, job: Job, changed: list[str]) -> None:
+    def memory_touched(self, project: Project, job: Job, step: Step, changed: list[str]) -> None:
         """The project's memories about what a change merged changed, counted as touched: what
         they say may have changed with it, and one never touched may be about nothing now."""
         if changed:
             entries = memory.load(self.memory_folders(project, job)["project"], "project")
-            self.store.memory_seen(project.slug, "project", memory.touched(entries, changed), "touched")
+            self.store.memory_seen(project.slug, "project", memory.touched(entries, changed), "touched", job.id, step.id)
 
     async def do_deploy(self, job: Job, project: Project, step: Step) -> Outcome:
         """Deploy main once its CI passes; done only when the deployer has the site answering.
@@ -2009,7 +2010,7 @@ class Scheduler:
         golem's (a project in a vacuum's golem tier is its own)."""
         return project.slug if tier == "project" or project.vacuum else INTERNAL
 
-    def memory_index(self, project: Project, job: Job) -> str:
+    def memory_index(self, project: Project, job: Job, step: Step) -> str:
         """What a step's prompt says of golem's memory (memory.index), each memory it lists
         counted as shown."""
         folders, checkout = self.memory_folders(project, job), self.checkout(project, job)
@@ -2021,7 +2022,7 @@ class Scheduler:
             older=[name for name in memory.LEGACY if (checkout / name).is_file()],
         )  # fmt: skip
         for tier, names in idx.shown.items():
-            self.store.memory_seen(self.memory_owner(project, tier), tier, names, "shown")
+            self.store.memory_seen(self.memory_owner(project, tier), tier, names, "shown", job.id, step.id)
         return idx.text
 
     def memory_log(self, job: Job) -> Path:
@@ -2038,14 +2039,20 @@ class Scheduler:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(retired))
 
-    def take_memory(self, job: Job, project: Project, step: Step, run_id: int, offset: int, log_path: Path) -> None:
+    def take_memory(self, job: Job, project: Project, step: Step, run_id: int, offset: int, log_path: Path,
+                    files: dict[tuple[str, str], str]) -> None:  # fmt: skip
         """What a run did with golem's memory, counted: the memories it opened (`golem memory show`
         or `for`, or their files read) and flagged (`golem memory flag`, its words with no secrets:
-        upkeep's prompt and golem's pages show them)."""
+        upkeep's prompt and golem's pages show them), and for the job's pages, how it opened each
+        and the files it wrote, edited or deleted (`files`: them as the run started, memory.snapshot).
+        Another job's run writing golem's own memories meanwhile would show here too: rare enough."""
         if project.slug == INTERNAL:
             return
+        folders = self.memory_folders(project, job)
+        for (tier, name), what in sorted(memory.changes(files, memory.snapshot(folders)).items()):
+            self.store.memory_happened(self.memory_owner(project, tier), tier, what, {name: ""}, job.id, step.id, run_id)
         lines, _ = _new_lines(self.memory_log(job), offset)
-        opened: set[tuple[str, str]] = set()
+        how: dict[tuple[str, str], str] = {}
         for line in lines:
             try:
                 said = json.loads(line)
@@ -2055,14 +2062,15 @@ class Scheduler:
                 continue
             tier, name = said["tier"], str(said["name"])
             if said.get("do") in ("show", "for"):
-                opened.add((tier, name))
+                how.setdefault((tier, name), f"golem memory for {said['path']}" if said.get("path") else f"golem memory {said['do']}")
             elif said.get("do") == "flag" and str(said.get("why") or "").strip():
                 why = reports.redact(str(said["why"])[:2000], os.environ)
                 self.store.flag_memory(self.memory_owner(project, tier), tier, name, why, job.id, step.id, run_id)
-        opened |= memory.opened(Tail(log_path).events(), self.memory_folders(project, job))
+        for key in memory.opened(Tail(log_path).events(), folders):
+            how.setdefault(key, "read its file")
         for tier in memory.TIERS:
-            if names := [n for t, n in opened if t == tier]:
-                self.store.memory_seen(self.memory_owner(project, tier), tier, names, "opened")
+            if names := {n: h for (t, n), h in how.items() if t == tier}:
+                self.store.memory_seen(self.memory_owner(project, tier), tier, names, "opened", job.id, step.id, run_id, names)
 
     def error_log(self, job: Job, step: Step) -> Path:
         """Where all that a step's failed commands printed is kept, each try after the last."""

@@ -312,6 +312,18 @@ def test_a_job_sees_golems_memory_and_what_its_runs_do_with_it_is_counted(golem:
         assert (flag["why"], flag["job_id"]) == ("this project has no uv", job.id)
         assert not golem.store.memory_flags(slug)
 
+        # what the job did with each, step by step, for its pages
+        steps = {s.id: s.name for s in golem.store.steps(job.id)}
+        told = memory.stories(golem.store.memory_events(job.id), golem.store.job_memory_flags(job.id))
+        assert [(t.tier, t.name) for t in told] == [("project", "quiz-scoring"), ("golem", "ci-cache")]  # what more was done with first
+        quiz, cache = told
+        assert [(what, how, steps[step]) for what, how, step in quiz.did] == [
+            ("wrote", "", "change"), ("opened", "golem memory show", "review"), ("touched", "", "merge")
+        ]  # fmt: skip
+        assert [steps[step] for step in quiz.shown] == ["review", "docs"]  # the change step's prompt was from before it wrote it
+        assert [(what, how, steps[step]) for what, how, step in cache.did] == [("flagged", "this project has no uv", "review")]
+        assert [steps[step] for step in cache.shown] == ["change", "review", "docs"]
+
     run(go())
 
 
@@ -324,14 +336,30 @@ def test_a_runs_reads_of_memory_files_count_as_opened(golem: Golem):
             path = Path(call.env["GOLEM_MEMORY_GOLEM"]) / "ci-cache.md"
             log = golem.store.runs(int(call.env["GOLEM_JOB"]))[-1]["log_path"]
             write_log(Path(log), read_call(1, str(path), path.read_text()))
+            path.write_text(CI_CACHE + "It halves CI on every project.\n")  # and edited it, as a worker may golem's
             return verdict("done")
 
         golem.harness.script = by_label({"change": [change]})
-        await golem.ask(room, "add a quiz", workflow="change")
+        job = await golem.ask(room, "add a quiz", workflow="change")
         await golem.until("review")
         assert golem.store.memory_signals("golem", "golem")["ci-cache"]["opened"] == 1
+        [told] = memory.stories(golem.store.memory_events(job.id), [])
+        assert [(what, how) for what, how, _ in told.did] == [("edited", ""), ("opened", "read its file")]
 
     run(go())
+
+
+def test_what_a_run_wrote_edited_or_deleted_is_what_changed_between_snapshots(tmp_path):
+    project, golems = tmp_path / "docs" / "memory", tmp_path / "golem"
+    write(project, {"a.md": "one", "b.md": "two", "README.md": "what these are"})
+    write(golems, {"c.md": "three"})
+    folders = {"project": project, "golem": golems, "none": None}
+    before = memory.snapshot(folders)
+    assert sorted(before) == [("golem", "c"), ("project", "a"), ("project", "b")]
+    (project / "a.md").write_text("one, edited")
+    (project / "b.md").unlink()
+    write(project, {"d.md": "four", "README.md": "edited too"})
+    assert memory.changes(before, memory.snapshot(folders)) == {("project", "a"): "edited", ("project", "b"): "deleted", ("project", "d"): "wrote"}
 
 
 # --- what golem has seen of them (store) ----------------------------------------------------

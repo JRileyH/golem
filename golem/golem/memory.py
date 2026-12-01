@@ -32,6 +32,7 @@ Standard library only: `golem memory` (cli.py) reads memories from a worker's sh
 from __future__ import annotations
 
 import fnmatch
+import hashlib
 import re
 import shutil
 from collections.abc import Callable, Iterable
@@ -301,6 +302,63 @@ def strength(signals: dict[str, dict]) -> Callable[[Entry], float]:
         return 2 * s.get("opened", 0) + s.get("touched", 0) - 3 * s.get("flagged", 0)
 
     return of
+
+
+# --- what a job did with them ---------------------------------------------------------------
+
+
+def snapshot(folders: dict[str, Path | None]) -> dict[tuple[str, str], str]:
+    """Each memory's file as it is, (tier, name) -> a hash of it: taken before a run and after, what
+    changed is what the run wrote, edited or deleted, whichever harness ran it and however it wrote."""
+    found = {}
+    for tier, folder in folders.items():
+        if folder is None or not folder.is_dir():
+            continue
+        for path in folder.glob("*.md"):
+            if path.stem.lower() == "readme":
+                continue
+            try:
+                found[(tier, path.stem)] = hashlib.sha1(path.read_bytes()).hexdigest()
+            except OSError:
+                continue
+    return found
+
+
+def changes(before: dict[tuple[str, str], str], after: dict[tuple[str, str], str]) -> dict[tuple[str, str], str]:
+    """What became of each memory between two snapshots: wrote, edited or deleted."""
+    found = {key: "wrote" for key in after.keys() - before.keys()}
+    found |= {key: "deleted" for key in before.keys() - after.keys()}
+    return found | {key: "edited" for key in before.keys() & after.keys() if before[key] != after[key]}
+
+
+@dataclass
+class Story:
+    """One memory in a job: the steps whose prompts listed it, and what else happened to it, in
+    order: (what, how, step id), what being opened, wrote, edited, deleted, flagged (how: why) or
+    touched (the change merged changed what it's about)."""
+
+    tier: str
+    name: str
+    shown: list[int] = field(default_factory=list)
+    did: list[tuple[str, str, int | None]] = field(default_factory=list)
+
+
+def stories(events: list[dict], flags: list[dict]) -> list[Story]:
+    """What a job did with each memory (Store.memory_events, job_memory_flags): those it did more
+    with than list first, in the order it first did."""
+    rows = [(e["at"], 0, e["id"], e["tier"], e["name"], e["what"], e["how"], e["step_id"]) for e in events]
+    rows += [(f["created_at"], 1, f["id"], f["tier"], f["name"], "flagged", f["why"], f["step_id"]) for f in flags]
+    found: dict[tuple[str, str], Story] = {}
+    done: list[Story] = []
+    for _, _, _, tier, name, what, how, step in sorted(rows):
+        story = found.setdefault((tier, name), Story(tier, name))
+        if what == "shown":
+            story.shown += [step] if step not in story.shown else []
+            continue
+        if not story.did:
+            done.append(story)
+        story.did.append((what, how, step))
+    return done + [s for s in found.values() if not s.did]
 
 
 # --- what a run read ------------------------------------------------------------------------

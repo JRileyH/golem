@@ -232,6 +232,22 @@ CREATE TABLE IF NOT EXISTS memory_signals (
     last_flagged TEXT,
     PRIMARY KEY (slug, tier, name)
 );
+-- What each job did with memories, a row each time, for its pages (memory_signals has the totals):
+-- each listed in a step's prompt, opened by a run (and how), written, edited or deleted by one, or
+-- about what the change merged changed. Flags are in memory_flags, with their job and step.
+CREATE TABLE IF NOT EXISTS memory_events (
+    id INTEGER PRIMARY KEY,
+    slug TEXT NOT NULL,              -- whose memory: the project's, or golem's (as memory_signals)
+    tier TEXT NOT NULL,
+    name TEXT NOT NULL,
+    what TEXT NOT NULL,              -- shown | opened | touched | wrote | edited | deleted
+    how TEXT NOT NULL DEFAULT '',    -- opened: golem memory show, for <paths>, or its file read
+    job_id INTEGER NOT NULL,
+    step_id INTEGER,
+    run_id INTEGER,
+    at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS memory_events_by_job ON memory_events (job_id, id);
 -- A worker's word that a memory was wrong or misled it (golem memory flag), for upkeep to weigh.
 CREATE TABLE IF NOT EXISTS memory_flags (
     id INTEGER PRIMARY KEY,
@@ -405,8 +421,9 @@ EVERY = ("off", "hourly", "daily", "weekly")  # how often a project gets proposa
 # golem's own project, hidden from every list of projects (its slug is reserved: intake.RESERVED):
 # where its jobs about itself belong, its triage of reports about golem (triage.py).
 INTERNAL = "golem"
-MEMORY_TABLES = ("memory_signals", "memory_flags", "memory_tombstones")  # all keyed by slug and tier (memory.py)
+MEMORY_TABLES = ("memory_signals", "memory_flags", "memory_tombstones", "memory_events")  # all keyed by slug and tier (memory.py)
 MEMORY_SEEN = ("shown", "opened", "touched")  # what golem counts of a memory, besides flags
+MEMORY_CHANGED = ("wrote", "edited", "deleted")  # what a run did to a memory's file
 MODELS = ("fable", "opus", "sonnet", "haiku")
 MAX_WORKERS = 8  # steps that can run at once, across projects (the workers setting, kv `workers`)
 # A job that isn't a trial's arm, or is the arm the Architect picked: one whose work goes to main (trials.py).
@@ -826,6 +843,7 @@ class Store:
             self.db.execute("DELETE FROM digests WHERE slug = ?", (slug,))
             for table in MEMORY_TABLES:
                 self.db.execute(f"DELETE FROM {table} WHERE slug = ?", (slug,))
+            self.db.execute(f"DELETE FROM memory_events WHERE job_id IN ({jobs})", (slug,))  # with golem's memories too
             self.db.execute("DELETE FROM shipments WHERE slug = ?", (slug,))
             self.db.execute("DELETE FROM trials WHERE slug = ?", (slug,))
             self.db.execute("DELETE FROM jobs WHERE slug = ?", (slug,))
@@ -1345,18 +1363,42 @@ class Store:
 
     # --- memory (memory.py) ---------------------------------------------------
 
-    def memory_seen(self, slug: str, tier: str, names: Iterable[str], what: str) -> None:
+    def memory_seen(self, slug: str, tier: str, names: Iterable[str], what: str, job_id: int | None = None, step_id: int | None = None,
+                    run_id: int | None = None, how: dict[str, str] | None = None) -> None:  # fmt: skip
         """Count what golem saw of these memories, once each: `what` is shown (in a prompt's index),
-        opened (by a run) or touched (by a change merged)."""
+        opened (by a run) or touched (by a change merged). In a job, its pages' rows too (`how`:
+        by name, how each was opened)."""
         if what not in MEMORY_SEEN:
             raise ValueError(f"not something seen of a memory: {what}")
-        at = now()
-        for name in sorted(set(names)):
+        at, names = now(), sorted(set(names))
+        for name in names:
             self.db.execute(
                 f"INSERT INTO memory_signals (slug, tier, name, {what}, last_{what}, first_seen) VALUES (?, ?, ?, 1, ?, ?)"
                 f" ON CONFLICT (slug, tier, name) DO UPDATE SET {what} = {what} + 1, last_{what} = excluded.last_{what}",
                 (slug, tier, name, at, at),
             )
+        if job_id is not None:
+            self.memory_happened(slug, tier, what, {n: (how or {}).get(n, "") for n in names}, job_id, step_id, run_id)
+
+    def memory_happened(self, slug: str, tier: str, what: str, names: dict[str, str], job_id: int, step_id: int | None = None,
+                        run_id: int | None = None) -> None:  # fmt: skip
+        """What a job did with memories, for its pages: `what` (MEMORY_SEEN, MEMORY_CHANGED) with
+        each of `names`, and how (by name)."""
+        if what not in MEMORY_SEEN + MEMORY_CHANGED:
+            raise ValueError(f"not something done with a memory: {what}")
+        at = now()
+        self.db.executemany(
+            "INSERT INTO memory_events (slug, tier, name, what, how, job_id, step_id, run_id, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [(slug, tier, name, what, how, job_id, step_id, run_id, at) for name, how in sorted(names.items())],
+        )
+
+    def memory_events(self, job_id: int) -> list[dict]:
+        """What a job did with memories, in order (memory_happened)."""
+        return [dict(r) for r in self.db.execute("SELECT * FROM memory_events WHERE job_id = ? ORDER BY id", (job_id,))]
+
+    def job_memory_flags(self, job_id: int) -> list[dict]:
+        """The memories a job's runs flagged as wrong, in order."""
+        return [dict(r) for r in self.db.execute("SELECT * FROM memory_flags WHERE job_id = ? ORDER BY id", (job_id,))]
 
     def memory_signals(self, slug: str, tier: str) -> dict[str, dict]:
         """What golem has seen of each of a tier's memories, by name."""
