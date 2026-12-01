@@ -1208,6 +1208,48 @@ def test_a_branch_catches_up_with_main_or_says_where_it_conflicts(checkout):
     asyncio.run(go())
 
 
+def test_two_changes_adding_to_the_logs_at_once_do_not_conflict(checkout):
+    ws = checkout
+    logs = ("docs/lessons.md", "docs/decisions.md")
+
+    async def go():
+        await ws.ensure_main("trees", "# Trees\n")
+        for name in logs:
+            (ws.path("trees") / name).parent.mkdir(exist_ok=True)
+            (ws.path("trees") / name).write_text("# Log\n\n- first\n")
+        (ws.path("trees") / "AGENTS.md").write_text("Run `bin/test`.\n")
+        git(ws, "add", ".")
+        git(ws, "commit", "--quiet", "-m", "Logs")
+        git(ws, "push", "--quiet", "origin", "HEAD:main")
+        for job in (1, 2):  # each adds a line to the end of both logs, as each change's docs step does
+            tree = await ws.ensure_tree("trees", job)
+            await ws.start_branch("trees", f"golem/job-{job}", job=job)
+            for name in logs:
+                (tree / name).write_text((tree / name).read_text() + f"- from job {job}\n")
+            await ws.commit_all("trees", f"Job {job}", job=job)
+        one = ws.tree_path(1)
+        in_tree(one, "push", "--quiet", "origin", "HEAD:main")  # job 1 ships
+
+        assert await ws.sync_branch("trees", job=2) == (1, [])  # no conflict: both kept, its own first
+        two = ws.tree_path(2)
+        for name in logs:
+            assert (two / name).read_text() == "# Log\n\n- first\n- from job 2\n- from job 1\n"
+        assert await ws.clean("trees", job=2)
+
+        (one / "AGENTS.md").write_text("Run `bin/test` (12 tests).\n")  # any other file conflicts as before
+        await ws.commit_all("trees", "Count", job=1)
+        in_tree(one, "push", "--quiet", "origin", "HEAD:main")
+        (two / "AGENTS.md").write_text("Run `bin/test` (13 tests).\n")
+        await ws.commit_all("trees", "Count", job=2)
+        assert await ws.sync_branch("trees", job=2) == (1, ["AGENTS.md"])
+        assert (ws.path("trees") / ".git" / "info" / "attributes").read_text() == workspace.ATTRIBUTES  # in git's own files only
+        assert "attributes" not in git(ws, "status", "--porcelain")
+
+    from golem import workspace
+
+    asyncio.run(go())
+
+
 def test_ci_is_read_like_the_deployer_reads_it(checkout, monkeypatch):
     from golem import workspace
 

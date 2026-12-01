@@ -42,6 +42,15 @@ DETAIL_CHARS = 20_000  # of it kept whole (WorkspaceError.detail), for the step'
 # What golem's labels on PRs mean, on GitHub.
 LABELS = {"preview": "golem: CI keeps this PR's image, for a preview of it (a trial's arm)"}
 
+# Logs a change adds to at the end (workflows/stages/docs.md, skills/new-repo.md). Two changes
+# adding to one at once both added at its end, which git calls a conflict though nothing clashes,
+# and it was most of golem's catch-ups with main that went to a resolve step. Merging keeps both
+# sides' lines (git's union driver), ours first. It's in the checkout's own git directory,
+# info/attributes, which its jobs' trees share: it holds for golem's merges and a worker's in any
+# of them, and the project's repo never sees it.
+UNION = ("docs/lessons.md", "docs/decisions.md")
+ATTRIBUTES = "".join(f"/{name} merge=union\n" for name in UNION)
+
 
 class WorkspaceError(Exception):
     """Why a checkout or GitHub call failed: a short message, and for a command that failed, all
@@ -470,6 +479,7 @@ class GitHubWorkspace:
         behind = int(await self.git(slug, "rev-list", "--count", f"HEAD..{ref}", job=job))
         if not behind:
             return 0, []
+        self._union_logs(slug)
         async with self.lock(slug):
             code, out = await run("git", "merge", "--no-edit", "--quiet", ref, cwd=self.where(slug, job))
         if code == 0:
@@ -480,6 +490,15 @@ class GitHubWorkspace:
         if not conflicts:
             raise _failed(f"merging {ref} into {slug}{f' (job {job})' if job else ''}", code, out)
         return behind, conflicts
+
+    def _union_logs(self, slug: str) -> None:
+        """The logs a change adds to merge by keeping both sides (UNION): written into the
+        checkout's info/attributes, golem's own file, before every merge, so checkouts made before
+        it have it too."""
+        path = self.path(slug) / ".git" / "info" / "attributes"
+        if not path.is_file() or path.read_text() != ATTRIBUTES:
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(ATTRIBUTES)
 
     async def pull_request(self, slug: str, branch: str) -> PullRequest | None:
         code, out = await run(
