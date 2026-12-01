@@ -1235,6 +1235,8 @@ main:has(> .panes) { max-width:min(100%, 96rem); }
 .rl.now .what > a b, .rl.waiting .what > a b { color:var(--accent); }
 .rl.todo .what > a b { font-weight:500; color:var(--muted); } .rl.skipped .what > a b { text-decoration:line-through; color:var(--muted); }
 .memory-story { margin:.3rem 0; padding-left:1.1rem; font-size:.9em; } .memory-story li { margin:.2rem 0; }
+.memory-list { list-style:none; padding:0; margin:.4rem 0 0; } .memory-list > li { padding:.45rem 0; border-top:1px solid var(--line); }
+.memory-list > li:first-child { border-top:0; } .memory-list summary { cursor:pointer; } .memory-body { white-space:pre-wrap; margin:.5rem 0; }
 .job-details { margin:0 0 1rem; } .job-details > summary { cursor:pointer; color:var(--muted); font-size:.9rem; padding:.3rem 0; }
 .job-pane .talk { margin-top:.2rem; }
 /* The New project page (newproject.py) */
