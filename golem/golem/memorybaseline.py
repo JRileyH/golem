@@ -1,18 +1,25 @@
-"""How much of a project's past runs went on its memory: the files it keeps it in, read, and
-golem's lessons, in every prompt. The before number for Emet (memory.py), read on the box from
-golem's database and its run logs, changing nothing: `just memory-baseline <slug>`.
+"""How much of a project's runs went on its memory: the files it keeps it in, read, and golem's
+lessons, in every prompt. Emet's (memory.py) before and after, read on the box from golem's
+database and its run logs, changing nothing: `just memory-baseline <slug> [--before|--after
+<UTC time>]`, the time golem was upgraded, to compare the runs before it with those after.
+
+Workers read files with the shell more often than with their Read tool (`cat AGENTS.md`), so a
+command naming a file counts too: as a read, with what it printed (shared out among the files it
+names), unless it only wrote to the file (`cat >> docs/lessons.md`), searched it (`grep`) or
+was git's (`git add`), which are counted apart.
 """
 
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .config import Settings
-from .memory import commands, reads
+from .memory import reads, shell
 from .store import LOOKS, Store
 from .watch import Tail
 
@@ -31,14 +38,26 @@ PLACES: tuple[tuple[str, Callable[[str], bool]], ...] = (
     ("AGENTS.md", _at("AGENTS.md")),
     ("the rest of docs/", lambda path: "/docs/" in path),
 )
+# A command's words for the files it names, by place (a path in it, or a glob like docs/memory/*.md).
+NAMED = {
+    "docs/lessons.md": re.compile(r"docs/lessons\.md"),
+    "docs/decisions.md": re.compile(r"docs/decisions\.md"),
+    "docs/memory/": re.compile(r"docs/memory\b|GOLEM_MEMORY_"),
+    "AGENTS.md": re.compile(r"\bAGENTS\.md"),
+    "the rest of docs/": re.compile(r"\bdocs/(?!lessons\.md|decisions\.md|memory\b)\S*"),
+}
+SEARCHES = re.compile(r"\b(grep|rg|ag|ack)\b")
+READS = re.compile(r"\b(cat|sed|head|tail|less|more|nl|bat|awk)\b")
 
 
 @dataclass
 class Place:
     runs: int = 0  # runs that read it at least once
     reads: int = 0
-    chars: int = 0
-    by_shell: int = 0  # runs that read it with a command (cat, sed…): no size known
+    chars: int = 0  # what reading it put in context (a command naming several shares what it printed)
+    by_shell: int = 0  # of `reads`, with a command
+    wrote: int = 0  # runs that only wrote to it with a command (cat >>), for writes aren't reads
+    searched: int = 0  # runs that searched it (grep), what it printed not counted
 
 
 @dataclass
@@ -58,36 +77,64 @@ def place(path: str) -> str | None:
     return next((name for name, matches in PLACES if matches(path)), None)
 
 
-def measure(store: Store, settings: Settings, slug: str) -> Baseline:
+def kind(command: str, name: str) -> str:
+    """What a command did with a file it names: write, search, git, or read."""
+    if re.search(r"(>>?|\btee\b(\s+-a)?)\s*[\"']?\S*(?:" + NAMED[name].pattern + ")", command):
+        return "write"
+    if command.lstrip().startswith("git ") and not READS.search(command):
+        return "git"
+    if SEARCHES.search(command) and not READS.search(command):
+        return "search"
+    return "read"
+
+
+def measure(store: Store, settings: Settings, slug: str, after: str = "", before: str = "") -> Baseline:
     jobs = store.project_jobs(slug)
     looks = {j.id for j in jobs if j.start in LOOKS}
-    found = Baseline(slug, jobs=len(jobs))
+    found = Baseline(slug)
     project = store.project(slug)
     lessons = settings.lessons(slug if project and project.vacuum else "")
     found.lessons_chars = len(lessons.read_text(errors="replace")) if lessons.is_file() else 0
+    counted: set[int] = set()
     for job_id, runs in store.runs_of([j.id for j in jobs]).items():
         for run in runs:
+            started = run["started_at"]
+            if (after and started < after) or (before and started >= before):
+                continue
             path = run.get("log_path")
             events = Tail(Path(path)).events() if path else []
             if not events:
                 continue
             found.runs += 1
-            found.first = min(found.first or run["started_at"], run["started_at"])
-            found.last = max(found.last, run["started_at"])
+            counted.add(job_id)
+            found.first = min(found.first or started, started)
+            found.last = max(found.last, started)
             if job_id not in looks and not str(run.get("phase", "")).endswith("-wrapup"):
                 found.prompted += 1
-            seen: set[str] = set()
+            read, wrote, searched = set(), set(), set()
             for r in reads(events):
-                name = place(r.path)
-                if name:
+                if name := place(r.path):
                     found.places[name].reads += 1
                     found.places[name].chars += r.chars
-                    seen.add(name)
-            for name in seen:
+                    read.add(name)
+            for s in shell(events):
+                named = [name for name, pattern in NAMED.items() if pattern.search(s.command)]
+                kinds = {name: kind(s.command, name) for name in named}
+                reading = [name for name in named if kinds[name] == "read"]
+                for name in reading:
+                    found.places[name].reads += 1
+                    found.places[name].by_shell += 1
+                    found.places[name].chars += s.chars // len(reading)
+                read |= set(reading)
+                wrote |= {n for n in named if kinds[n] == "write"}
+                searched |= {n for n in named if kinds[n] == "search"}
+            for name in read:
                 found.places[name].runs += 1
-            shelled = {name for command in commands(events) for name, _ in PLACES if name.rstrip("/") in command}
-            for name in shelled - seen:
-                found.places[name].by_shell += 1
+            for name in wrote - read:
+                found.places[name].wrote += 1
+            for name in searched - read:
+                found.places[name].searched += 1
+    found.jobs = len(counted)
     return found
 
 
@@ -95,17 +142,17 @@ def report(b: Baseline) -> str:
     if not b.runs:
         return f"{b.slug}: no runs with a log to read."
     lines = [
-        f"{b.slug}: {b.runs} runs in {b.jobs} jobs, {b.first[:10]} to {b.last[:10]}.",
+        f"{b.slug}: {b.runs} runs in {b.jobs} jobs, {b.first[:16]} to {b.last[:16]} (UTC).",
         "",
-        "Read with the Read tool:",
-        f"  {'':22}{'runs':>12}{'reads':>8}{'≈ tokens':>12}{'per run that read it':>24}",
+        "Read (with the Read tool or a command like cat; a command naming several files shares what it printed):",
+        f"  {'':22}{'runs':>12}{'reads':>8}{'by shell':>10}{'≈ tokens':>12}{'per run that read it':>24}",
     ]
     for name, p in b.places.items():
         share = f"{p.runs} ({100 * p.runs // b.runs}%)"
         per = f"≈ {p.chars // CHARS_PER_TOKEN // p.runs:,}" if p.runs else "-"
-        lines.append(f"  {name:22}{share:>12}{p.reads:>8}{p.chars // CHARS_PER_TOKEN:>12,}{per:>24}")
-    shell = [f"{name} in {p.by_shell}" for name, p in b.places.items() if p.by_shell]
-    lines += ["", f"Read with a shell command only (no size known): {', '.join(shell) if shell else 'none'} runs."]
+        lines.append(f"  {name:22}{share:>12}{p.reads:>8}{p.by_shell:>10}{p.chars // CHARS_PER_TOKEN:>12,}{per:>24}")
+    apart = [f"{name}: written to in {p.wrote}, searched in {p.searched}" for name, p in b.places.items() if p.wrote or p.searched]
+    lines += ["", "Runs that only wrote to or searched a file, not counted as reads:", *(f"  {x}" for x in apart or ["none"])]
     tokens = b.lessons_chars // CHARS_PER_TOKEN
     lines += [
         "",
@@ -118,6 +165,8 @@ def report(b: Baseline) -> str:
 def main(argv: list[str] | None = None, settings: Settings | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m golem.memorybaseline", description=__doc__.split("\n\n")[0])
     parser.add_argument("slug", help="the project's slug")
+    parser.add_argument("--after", default="", help="only runs started at or after this UTC time (2026-12-01T15:00)")
+    parser.add_argument("--before", default="", help="only runs started before this UTC time")
     args = parser.parse_args(argv)
     settings = settings or Settings.from_env()
     db = settings.state_dir / "golem.db"
@@ -128,7 +177,7 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
     if store.project(args.slug) is None:
         print(f"No project at {args.slug}.", file=sys.stderr)
         return 2
-    sys.stdout.write(report(measure(store, settings, args.slug)))
+    sys.stdout.write(report(measure(store, settings, args.slug, args.after, args.before)))
     return 0
 
 

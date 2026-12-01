@@ -157,6 +157,13 @@ def test_the_memories_a_run_opened_are_read_from_its_log():
         *bash_call(5, "cat docs/memory/card-wording.md && ls docs/memory"),
     ]
     assert memory.opened(events, folders) == {("project", "wizard-draft-ownership"), ("golem", "ci-cache"), ("project", "card-wording")}
+    by_shell = [  # workers read files with the shell more often than not
+        *bash_call(6, "cat $GOLEM_MEMORY_GOLEM/theme-before-paint.md"),
+        *bash_call(7, "sed -n 1,20p /var/lib/golem/memory/golem/cdn-cache-busting.md"),
+        *bash_call(8, f"cat {TREE}/docs/memory/dev-screenshots.md"),
+        *bash_call(9, "cat docs/memory/*.md"),  # names none of them
+    ]
+    assert memory.opened(by_shell, folders) == {("golem", "theme-before-paint"), ("golem", "cdn-cache-busting"), ("project", "dev-screenshots")}
 
 
 # --- golem memory, from a worker's shell (cli.py) -------------------------------------------
@@ -418,10 +425,10 @@ def read_call(n: int, path: str, text: str, nested: bool = False) -> list[dict]:
     ]
 
 
-def bash_call(n: int, command: str) -> list[dict]:
+def bash_call(n: int, command: str, printed: str = "ok") -> list[dict]:
     return [
         {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": f"b{n}", "name": "Bash", "input": {"command": command}}]}},
-        {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": f"b{n}", "content": "ok"}]}},
+        {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": f"b{n}", "content": printed}]}},
     ]
 
 
@@ -438,6 +445,7 @@ def test_a_runs_reads_and_commands_come_from_its_log():
         memory.Read(f"{TREE}/docs/lessons.md", 40), memory.Read(f"{TREE}/src/app.py", 10), memory.Read(f"{TREE}/docs/memory/drafts.md", 8),
     ]  # fmt: skip
     assert memory.commands(events) == ["sed -n 1,40p docs/decisions.md"]
+    assert memory.shell(events) == [memory.Shell("sed -n 1,40p docs/decisions.md", 2)]  # with what it printed
 
 
 def write_log(path: Path, events: list[dict]) -> str:
@@ -458,22 +466,31 @@ def test_the_baseline_says_what_a_projects_runs_spent_reading_its_memory(golem: 
     runs = [
         (change, "build", [*read_call(1, f"{TREE}/docs/lessons.md", "a" * 4000), *read_call(2, f"{TREE}/docs/decisions.md", "b" * 8000),
                            *read_call(3, f"{TREE}/AGENTS.md", "c" * 400), *read_call(4, f"{TREE}/docs/specs/quiz.md", "d" * 200)]),
-        (change, "review", [*read_call(5, f"{TREE}/AGENTS.md", "c" * 400), *bash_call(6, "cat docs/lessons.md")]),
-        (change, "docs-wrapup", [*read_call(7, f"{TREE}/docs/lessons.md", "a" * 4000)]),  # a wrapup's prompt has no lessons
-        (look, "answer", [*read_call(8, f"{TREE}/docs/decisions.md", "b" * 8000)]),  # nor a question's
+        (change, "review", [*bash_call(5, "cat AGENTS.md docs/lessons.md", "e" * 4400),  # two files in one: what it printed, shared
+                            *bash_call(6, "grep -n quiz docs/decisions.md", "f" * 90)]),  # a search: not a read
+        (change, "docs", [*bash_call(7, "cat >> docs/decisions.md <<'EOF'\n- Quiz: ten a round.\nEOF"),  # a write: not a read
+                          *bash_call(8, "git add docs/decisions.md && git commit -qm docs")]),  # git's: neither
+        (change, "docs-wrapup", [*read_call(9, f"{TREE}/docs/lessons.md", "a" * 4000)]),  # a wrapup's prompt has no lessons
+        (look, "answer", [*bash_call(10, "sed -n '1,200p' docs/decisions.md", "b" * 8000)]),  # nor a question's
     ]  # fmt: skip
     for n, (job, phase, events) in enumerate(runs):
         run = store.start_run(job.id, phase, "opus", write_log(logs / f"{n:03d}-{phase}.jsonl.gz", events))
         store.finish_run(run, "verdict")
+        store.db.execute("UPDATE runs SET started_at = ? WHERE id = ?", (f"2026-12-01T1{n}:00:00+00:00", run))  # an hour apart
     b = memorybaseline.measure(store, settings, "trees")
-    assert (b.jobs, b.runs, b.prompted, b.lessons_chars) == (2, 4, 2, 400)
+    assert (b.jobs, b.runs, b.prompted, b.lessons_chars) == (2, 5, 3, 400)
     p = b.places
-    assert (p["docs/lessons.md"].runs, p["docs/lessons.md"].reads, p["docs/lessons.md"].chars, p["docs/lessons.md"].by_shell) == (2, 2, 8000, 1)
-    assert (p["docs/decisions.md"].runs, p["docs/decisions.md"].chars) == (2, 16000)
-    assert (p["AGENTS.md"].runs, p["the rest of docs/"].runs, p["docs/memory/"].runs) == (2, 1, 0)
+    assert (p["docs/lessons.md"].runs, p["docs/lessons.md"].reads, p["docs/lessons.md"].by_shell, p["docs/lessons.md"].chars) == (3, 3, 1, 10200)
+    assert (p["AGENTS.md"].runs, p["AGENTS.md"].reads, p["AGENTS.md"].chars) == (2, 2, 2600)  # 400 read, and half of the 4,400 printed
+    assert (p["docs/decisions.md"].runs, p["docs/decisions.md"].chars, p["docs/decisions.md"].searched, p["docs/decisions.md"].wrote) == (2, 16000, 1, 1)
+    assert (p["the rest of docs/"].runs, p["docs/memory/"].runs) == (1, 0)
     text = memorybaseline.report(b)
-    assert text.startswith("trees: 4 runs in 2 jobs")
+    assert text.startswith("trees: 5 runs in 2 jobs")
     decisions = next(line for line in text.splitlines() if line.strip().startswith("docs/decisions.md"))
-    assert decisions.split()[1:] == ["2", "(50%)", "2", "4,000", "≈", "2,000"]  # 16,000 characters, over the 2 runs that read it
-    assert "golem's lessons file today: ≈ 100 tokens, in the prompt of about 2 of these runs (≈ 200 tokens" in text
-    assert "docs/lessons.md in 1" in text  # read with a shell command only, once
+    assert decisions.split()[1:] == ["2", "(40%)", "2", "1", "4,000", "≈", "2,000"]  # 16,000 characters, over the 2 runs that read it
+    assert "  docs/decisions.md: written to in 1, searched in 1" in text
+    assert "golem's lessons file today: ≈ 100 tokens, in the prompt of about 3 of these runs (≈ 300 tokens" in text
+
+    later = memorybaseline.measure(store, settings, "trees", after="2026-12-01T12:00")  # the docs runs on, and the question's
+    assert later.runs == 3 and later.places["docs/decisions.md"].runs == 1
+    assert memorybaseline.measure(store, settings, "trees", before="2026-12-01T12:00").runs == 2

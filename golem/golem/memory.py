@@ -273,16 +273,21 @@ def render(entry: Entry) -> str:
 
 def opened(events: list[dict], folders: dict[str, Path | None]) -> set[tuple[str, str]]:
     """The memories a run read as files, (tier, name): with its Read tool, or a command naming
-    one (`cat docs/memory/x.md`). `golem memory` calls are seen where they're logged (cli.py)."""
+    one (`cat docs/memory/x.md`, `cat $GOLEM_MEMORY_GOLEM/x.md`): workers read files with the
+    shell more often than not. A glob (`cat docs/memory/*.md`) names none, so it counts for none.
+    `golem memory` calls are seen where they're logged (cli.py)."""
     found = set()
     places = {str(f): tier for tier, f in folders.items() if f is not None}  # as given: as the run was told them
     for r in reads(events):
         path = Path(r.path)
         if path.suffix == ".md" and str(path.parent) in places and path.stem.lower() != "readme":
             found.add((places[str(path.parent)], path.stem))
+    named = [(re.compile(re.escape(FOLDER) + r"/([a-z0-9-]+)\.md"), "project")]
+    named += [(re.compile(r"\$\{?GOLEM_MEMORY_" + tier.upper() + r"\}?/([a-z0-9-]+)\.md"), tier) for tier in TIERS]
+    named += [(re.compile(re.escape(folder) + r"/([a-z0-9-]+)\.md"), tier) for folder, tier in places.items()]
     for command in commands(events):
-        for name in re.findall(r"docs/memory/([a-z0-9-]+)\.md", command):
-            found.add(("project", name))
+        for pattern, tier in named:
+            found |= {(tier, name) for name in pattern.findall(command) if name != "readme"}
     return found
 
 
@@ -332,16 +337,34 @@ def reads(events: list[dict]) -> list[Read]:
 
 def commands(events: list[dict]) -> list[str]:
     """Each shell command the run ran: a file read with `cat` or `sed` shows only here."""
-    found = []
+    return [s.command for s in shell(events)]
+
+
+@dataclass(frozen=True)
+class Shell:
+    """A shell command a run ran, and how many characters it printed into the run's context."""
+
+    command: str
+    chars: int
+
+
+def shell(events: list[dict]) -> list[Shell]:
+    """Each shell command the run ran, in order, with what it printed (0 until its result is in)."""
+    asked: dict[str, int] = {}  # a call's id -> its place in `found`
+    found: list[Shell] = []
     for event in events:
-        if event.get("type") != "assistant":
-            continue
         content = (event.get("message") or {}).get("content") if isinstance(event.get("message"), dict) else None
         for block in content if isinstance(content, list) else []:
-            if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name") == "Bash":
+            if not isinstance(block, dict):
+                continue
+            if event.get("type") == "assistant" and block.get("type") == "tool_use" and block.get("name") == "Bash":
                 data = block.get("input") if isinstance(block.get("input"), dict) else {}
                 if data.get("command"):
-                    found.append(str(data["command"]))
+                    asked[str(block.get("id"))] = len(found)
+                    found.append(Shell(str(data["command"]), 0))
+            elif event.get("type") == "user" and block.get("type") == "tool_result" and str(block.get("tool_use_id")) in asked:
+                at = asked.pop(str(block.get("tool_use_id")))
+                found[at] = Shell(found[at].command, len(_text(block.get("content"))))
     return found
 
 
