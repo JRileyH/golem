@@ -14,7 +14,7 @@ make it deploy through golem (skills/deploy.md), fixing each gap golem's checks 
      config): remove them, and say so in `docs/decisions.md`.
    - **`AGENTS.md`:** write it from what you learned (stack, run, test, deploy,
      gotchas), with the template in skills/new-repo.md. Keep anything still true from
-     the docs it had.
+     the docs it had, but no counts, like how many tests: every change would edit them.
    - **README:** the live URL first, then what it already said about the project,
      corrected where it's now wrong (how to run it, where it lives).
    - **`docs/specs/`:** with no spec there, write `current.md`: what the project does

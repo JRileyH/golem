@@ -17,6 +17,17 @@ Every project repo has the same shape, so any worker can pick it up later.
 | `docs/lessons.md` | What a future worker on this project should know. |
 | `docs/design.md` | The design guide, once a design pass has made one (skills/design.md); its rounds in `docs/design/rounds/`. |
 
+golem makes several changes to a project at once and merges each with main as it
+goes, so a line every change edits is a conflict every time, and a conflict costs
+a worker's step:
+
+- **`AGENTS.md` and `README.md` say how, never how many:** no count of tests,
+  files or routes, and no timing a change would update ("1418 tests, about a
+  minute"). Take out any you find.
+- **`docs/decisions.md` and `docs/lessons.md` are logs:** add to the end. A
+  decision that changes gets a new line saying so, not an edit to the old one.
+  golem merges two changes' additions to them by keeping both.
+
 ## Stack
 
 Pick the smallest stack that does the job well:
@@ -180,7 +191,7 @@ pushed on the same condition.
 
 - **Stack:** ...
 - **Run locally:** ...
-- **Test:** `bin/test` (...)
+- **Test:** `bin/test` (how to run one test, and anything the tests need)
 - **Deploy:** golem merges to main and deploys the merge commit once the
   `build` workflow passes on it (see golem's deploy skill).
 - **Gotchas:** ...

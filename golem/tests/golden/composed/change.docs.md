@@ -2,8 +2,10 @@
    is accurate (stack, run, test, deploy, gotchas). Update them where the work
    this step is about (below) made them wrong, and `docs/design.md` if it
    changed the look (a new component, color or screen pattern later work should
-   reuse).
-2. Retro: add anything a future worker on this project should know to
+   reuse). They say how, never how many: no count of tests, files or routes
+   (skills/new-repo.md). Every change would edit that line, and changes made at
+   once conflict on it.
+2. Retro: add anything a future worker on this project should know to the end of
    `docs/lessons.md`. Add lessons that apply to every project (a deploy gotcha,
    a CI trick) to the golem lessons file.
 
