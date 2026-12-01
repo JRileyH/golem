@@ -97,11 +97,12 @@ When a request asks you to move `docs/lessons.md` or `docs/decisions.md` (or the
 names) into memories, you write many at once. The bar and the places above still hold for
 each entry, so many entries become no memory at all. For each one:
 
-1. **Does it still hold?** Check it against the code, and against golem's tools as they are
-   now (run the tool, or its `--help`): what a tool couldn't do once, it may do now. One that
-   no longer holds goes.
-2. **Is it said already?** If the code, a test, `AGENTS.md`, golem's skills or a memory you've
-   just written already says it, it goes. If a test checks it but not why, the test gets a
+1. **Does it still hold?** Check it against the code, the log's later entries (a later
+   change may have undone it) and golem's tools as they are now (run the tool, or its
+   `--help`): what a tool couldn't do once, it may do now. One that no longer holds goes.
+2. **Is it said already?** If the code, a test, `AGENTS.md`, golem's skills or a memory
+   already in `docs/memory/` (`golem memory search`) says it, it goes. If a memory says part
+   of it, add the rest to that memory. If a test checks it but not why, the test gets a
    `memory:` comment and the memory names the test in `enforced_by`.
 3. **One lesson each.** An entry that bundles two things becomes two memories, or one, or none.
 4. **Where it goes:** most are `local`, with `paths` and a comment at the code a worker would
