@@ -69,6 +69,10 @@ compare a b:
     docker compose run --rm --no-deps -T golem python -m golem.compare --columns > compare/columns.txt
     echo "Wrote $out, and compare/columns.txt saying what each column means: give the model both."
 
+# How much of a project's past runs went on reading its lessons, decisions and docs, and on golem's lessons in every prompt (changes nothing)
+memory-baseline slug:
+    docker compose run --rm --no-deps -T golem python -m golem.memorybaseline "{{slug}}"
+
 # Delete every project and start from zero (says what will go, asks first)
 nuke:
     bin/nuke.sh
