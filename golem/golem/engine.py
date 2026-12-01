@@ -34,8 +34,10 @@ CODE = {
     "lint": ("pass", "fail"),  # golem's rules, checked by code (lint.py): in front of every push
     "pick": ("end", "ship"),  # a trial's arm waiting for the Architect's pick (trials.py): only golem puts one in
     "promote": ("end", "ship", "refresh"),  # a staged change waiting for the Architect to promote it (staged.py): the same
+    "upkeep-check": ("judge", "apply", "quiet"),  # golem's check of a project's memories, round its upkeep's agent (upkeep.py): the same
+    "upkeep-apply": ("next",),  # and landing what it did
 }  # fmt: skip
-GOLEMS = ("pick", "promote")  # golem's own blocks that only golem puts in a job's copy: no workflow file can
+GOLEMS = ("pick", "promote", "upkeep-check", "upkeep-apply")  # golem's own blocks that only golem puts in a job's copy: no workflow file can
 # Golem's own blocks that ship: one change at a time per project goes from its lint to deploy (turns.py).
 SHIPS = ("lint", "push", "pr", "checks", "merge", "deploy")
 # Blocks golem passes through on the way, leaving a row each, already done.
