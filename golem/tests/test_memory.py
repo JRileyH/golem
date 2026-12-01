@@ -324,6 +324,24 @@ def test_a_job_sees_golems_memory_and_what_its_runs_do_with_it_is_counted(golem:
         assert [(what, how, steps[step]) for what, how, step in cache.did] == [("flagged", "this project has no uv", "review")]
         assert [steps[step] for step in cache.shown] == ["change", "review", "docs"]
 
+        # and on its pages: the Job pane's fold, and each step's Sheet (signed in only)
+        from starlette.testclient import TestClient
+
+        from golem.web import create_app
+
+        app = TestClient(create_app(golem.settings, golem.store, golem.scheduler, golem.bot), base_url="https://golem.unlaunched.dev")
+        assert "Memory:" not in app.get(f"/p/{slug}/jobs/{job.id}").text
+        app.post("/login", data={"password": "pw", "back": "/"})
+        html = app.get(f"/p/{slug}/jobs/{job.id}").text
+        review = next(s for s in golem.store.steps(job.id) if s.name == "review")
+        assert "<summary>Memory: 2 listed · 1 opened · 1 written · 1 flagged as wrong · 1 about code it merged</summary>" in html
+        assert ("<li><b>quiz-scoring</b>: written in <a href='/steps/" in html and f"opened in <a href='/steps/{review.id}' data-sheet>review</a>"
+                " <span class=muted>(golem memory show)</span>" in html and "· listed in 2 steps</span>" in html)  # fmt: skip
+        assert "<b>ci-cache</b> <span class=muted>(golem's)</span>: flagged as wrong in <a" in html and "“this project has no uv”" in html
+        sheet = app.get(f"/steps/{review.id}").text
+        assert "<h3>Memory</h3>" in sheet and "<li><b>quiz-scoring</b>: opened <span class=muted>(golem memory show)</span></li>" in sheet
+        assert "<li class=muted>Its prompt listed 2: quiz-scoring, ci-cache</li>" in sheet
+
     run(go())
 
 

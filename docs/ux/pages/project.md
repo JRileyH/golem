@@ -32,7 +32,8 @@ Desktop (56rem and wider): two panes.
 │ │ └ … latest 12 + any unfinished ─┘ │ │ ■ Activity                                │ │ 10
 │ │ All 40 jobs ›                     │6│  ✓ spec: MVP: pick the tree…   (bubbles)  │ │
 │ └───────────────────────────────────┘ │                                           │ │
-│                                       │ ▸ The request and its runs                │ │ 11
+│                                       │ ▸ Memory: 12 listed · 2 opened · 1 written│ │ 11
+│                                       │ ▸ The request and its runs                │ │ 12
 │                                       └───────────────────────────────────────────┘ │
 └──────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -64,7 +65,8 @@ goes to `/p/<slug>/jobs/<id>`, which shows the Job pane with ‹ <Project> back.
    - **Move to front of queue** (unless it's next already) / **Move to back of queue** / **Stop job** (signed in, active), which post `move` and `kill`. The front and back of golem's one queue, across every project; it takes effect at the next step boundary. These are the only job controls (U12, U38).
 9. **Steps**: the Steps list, with Skip / Undo skip on optional steps still to come (a step waiting on the Architect is answered from the Ask card, U43). A job from before workflows shows "The way it went" instead. (`projectpage.steps_part`)
 10. **Activity**: the job's messages. Signed out: "Sign in (Settings) to see what golem and you said about this job." (`projectpage.activity_part`)
-11. **"The request and its runs"** (fold): the full request (plus where in the Widget it was asked from, and what was pointed at), and an Agent runs table (Run · Model · Outcome · Turns · Tokens · Usage · Started).
+11. **Memory** (fold, signed in, once the job's runs have done anything with golem's memory): its summary the tally ("Memory: 12 listed · 2 opened · 1 written · 1 flagged as wrong · 1 about code it merged"). In it, a line for each memory a run did more with than list: what happened to it and in which step, each step linked to its Sheet ("opened in review (golem memory for src/quiz.js), edited in docs"), with how many steps' prompts listed it; then, in one muted line, those only listed. Observed from the runs, never what they said. (`projectpage.memory_part`, `memory.stories`)
+12. **"The request and its runs"** (fold): the full request (plus where in the Widget it was asked from, and what was pointed at), and an Agent runs table (Run · Model · Outcome · Turns · Tokens · Usage · Started).
 
 ## How you get here
 

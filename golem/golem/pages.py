@@ -21,7 +21,7 @@ from datetime import UTC, datetime, timedelta
 from html import escape
 from pathlib import Path
 
-from . import brand, glance, options, plan, pointing, progress, pwa, trials
+from . import brand, glance, memory, options, plan, pointing, progress, pwa, trials
 from .control import SKIPPED
 from .glance import Glance
 from .insights import Eta, Tally, estimate
@@ -115,6 +115,7 @@ class SheetData:
     reportable: bool = False  # stopped or failed: the Architect can ask for a report on it (stepreport.py)
     reporting: bool = False  # a report on it is being written
     reported: int | None = None  # the report on it they asked for, once it's filed
+    memory: list[memory.Story] = field(default_factory=list)  # what its job did with memories (signed in)
 
 
 # --- the page -------------------------------------------------------------------------
@@ -459,6 +460,7 @@ def sheet(d: SheetData, signed_in: bool, now: datetime) -> str:
     if s.kind == "agent":  # its runs at a glance: where the time went, what it's on, what went wrong
         body += glance_html(lane.glances.get(s.id), signed_in)
     body += _links(s.links)
+    body += step_memory(d.memory, s)
     made, shown = options.shown(lane.steps, s)
     if shown:
         pick = signed_in and s.kind == "choose" and s.state == "waiting" and job.state in ACTIVE
@@ -479,6 +481,43 @@ def sheet(d: SheetData, signed_in: bool, now: datetime) -> str:
     elif s.state == "pending":
         body += "<p class=hint>Sign in to change this step.</p>"
     return head + body
+
+
+# --- what a job did with memories (memory.stories) -----------------------------------------
+
+DEEDS = {"opened": "opened", "wrote": "written", "edited": "edited", "deleted": "deleted", "flagged": "flagged as wrong",
+         "touched": "about code it merged"}  # fmt: skip
+
+
+def memory_name(story: memory.Story) -> str:
+    return f"<b>{escape(story.name)}</b>" + (" <span class=muted>(golem's)</span>" if story.tier == "golem" else "")
+
+
+def memory_deed(what: str, how: str, step: Step | None = None, job: Job | None = None) -> str:
+    """One thing a job did with a memory, in words; `step` (and its `job`): where, linked to its Sheet."""
+    out = DEEDS.get(what, what)
+    if step is not None and job is not None:
+        out += f" in <a href='{escape(step_href(job, step))}' data-sheet>{escape(plan.label(step))}</a>"
+    if what == "flagged" and how:
+        return out + f": “{escape(_short(how, 300))}”"
+    return out + (f" <span class=muted>({escape(how)})</span>" if how else "")
+
+
+def memory_tally(told: list[memory.Story]) -> str:
+    """How many memories were listed, opened, written…: "12 listed · 2 opened · 1 flagged as wrong"."""
+    counts = [("listed", sum(1 for t in told if t.shown))]
+    counts += [(word, sum(1 for t in told if any(d[0] == what for d in t.did))) for what, word in DEEDS.items()]
+    return " · ".join(f"{n} {word}" for word, n in counts if n)
+
+
+def step_memory(told: list[memory.Story], s: Step) -> str:
+    """What one step did with memories, on its Sheet."""
+    did = [(t, [d for d in t.did if d[2] == s.id]) for t in told]
+    rows = [f"<li>{memory_name(t)}: {', '.join(memory_deed(what, how) for what, how, _ in deeds)}</li>" for t, deeds in did if deeds]
+    listed = [t.name for t in told if s.id in t.shown]
+    if listed:
+        rows.append(f"<li class=muted>Its prompt listed {len(listed)}: {escape(', '.join(listed))}</li>")
+    return f"<h3>Memory</h3><ul class=memory-story>{''.join(rows)}</ul>" if rows else ""
 
 
 def sheet_controls(d: SheetData) -> str:
@@ -1195,6 +1234,7 @@ main:has(> .panes) { max-width:min(100%, 96rem); }
 .rl.done .what > a i { color:var(--fin-fg); } .rl.failed .what > a i, .rl.stopped .what > a i, .rl.stopped .meta { color:var(--bad-fg); }
 .rl.now .what > a b, .rl.waiting .what > a b { color:var(--accent); }
 .rl.todo .what > a b { font-weight:500; color:var(--muted); } .rl.skipped .what > a b { text-decoration:line-through; color:var(--muted); }
+.memory-story { margin:.3rem 0; padding-left:1.1rem; font-size:.9em; } .memory-story li { margin:.2rem 0; }
 .job-details { margin:0 0 1rem; } .job-details > summary { cursor:pointer; color:var(--muted); font-size:.9rem; padding:.3rem 0; }
 .job-pane .talk { margin-top:.2rem; }
 /* The New project page (newproject.py) */

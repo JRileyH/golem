@@ -17,11 +17,11 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from html import escape
 
-from . import jobhistory, modes, plan, route, trials
+from . import jobhistory, memory, modes, plan, route, trials
 from .conversation import thread
 from .jobhistory import Search
 from .ledger import Row
-from .pages import (LaneData, _count, _hidden, _money, action_form, ask_card, badge, headline, region, request_card, route_list,
+from .pages import (LaneData, _count, _hidden, _money, action_form, ask_card, badge, headline, memory_deed, memory_name, memory_tally, region, request_card, route_list,
                     route_strip, trail, working)  # fmt: skip
 from .store import ACTIVE, INTERNAL, LOOKS, Job, Project, Proposal, Said, Step
 from .watch import span
@@ -75,6 +75,7 @@ def layout(project: Project, parts: dict[str, str], lane: LaneData | None, signe
             + region("head", parts["head"])
             + region("steps", parts["steps"])
             + region("activity", parts.get("activity", ""))
+            + region("memory", parts.get("memory", ""))
             + details
             + "</section>"
         )
@@ -241,6 +242,25 @@ def activity_part(said: list[Said], signed_in: bool) -> str:
     if not signed_in:
         return "<p class=hint>Sign in (Settings) to see what golem and you said about this job.</p>"
     return "<h2 class=section-title>Activity</h2>" + thread(said, "Nothing said about this job yet.")
+
+
+def memory_part(job: Job, steps: list[Step], told: list[memory.Story]) -> str:
+    """What the job did with memories, step by step (memory.stories): folded, its summary the tally."""
+    if not told:
+        return ""
+    at = {s.id: s for s in steps}
+    rows = []
+    for t in told:
+        if t.did:
+            listed = f" <span class=muted>· listed in {len(t.shown)} step{'s' if len(t.shown) != 1 else ''}</span>" if t.shown else ""
+            rows.append(f"<li>{memory_name(t)}: {', '.join(memory_deed(what, how, at.get(step), job) for what, how, step in t.did)}{listed}</li>")
+    if only := [t.name for t in told if not t.did]:
+        rows.append(f"<li class=muted>Only listed, their summaries in its prompts: {escape(', '.join(only))}</li>")
+    return (
+        f"<details class=job-details data-key=memory-{job.id}><summary>Memory: {memory_tally(told)}</summary>"
+        f"<ul class=memory-story>{''.join(rows)}</ul>"
+        "<p class=hint>What golem saw its runs do with golem's memory (skills/memory.md), not what they said.</p></details>"
+    )
 
 
 def details(job: Job, runs: list[dict]) -> str:

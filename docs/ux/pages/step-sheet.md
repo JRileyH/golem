@@ -24,6 +24,7 @@ Code: `web.show_step` → `sheet_html` → `pages.sheet`, `pages.sheet_controls`
 │ Runs on Claude Code (model from …, effort from …)     │
 │ Usage $0.40                                           │
 │ MVP: pick the tree from four photos.                  │ 5  summary, glance, ⚠, links
+│ Memory: quiz-scoring: opened (golem memory show)      │    and Memory (signed in)
 │ (The options / The directions, with [Pick X])         │ 6
 │ Your context for it: …                                │ 7
 │ ▸ Live                              (while running)   │ 8
@@ -43,7 +44,7 @@ Code: `web.show_step` → `sheet_html` → `pages.sheet`, `pages.sheet_controls`
 2. **What it does**: golem's sentence for its own steps (`pages.DOES`), or the block's instructions.
 3. **The problem it was given** (fold; fix and resolve steps, signed in).
 4. **Facts**: Starts, Usually takes, Started, Took or So far, Runs on, Usage.
-5. **Summary**, "Last try: …", Glance lines and ⚠ warnings, ↗ links.
+5. **Summary**, "Last try: …", Glance lines and ⚠ warnings, ↗ links. Then **Memory** (signed in, if it did anything with golem's memory): a line for each memory this step's runs opened (and how), wrote, edited, deleted or flagged as wrong (and why), or, for a merge, whose code it merged; then "Its prompt listed N: …". The whole job's is the Job pane's Memory fold. (`pages.step_memory`)
 6. **Options**, with Pick X while a pick is awaited.
 7. **Your context for it**: notes the Architect added.
 8. **Live** (fold) while it runs.

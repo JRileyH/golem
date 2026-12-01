@@ -27,6 +27,7 @@ Place names are from the [vocabulary](README.md#vocabulary).
 | F10 | **Run glance** (where a run's time went, warnings) | Steps list; Sheet |
 | F11 | **Cost of a job** | Job pane head "Cost so far"; Trial page arm Facts; Sheet → Usage; Insights (in total) |
 | F12 | **Live refresh** | every page (`/events`) |
+| F41 | **What a job did with memories** (listed, opened, written, flagged as wrong…) | Job pane → Memory (fold); Sheet → Memory |
 
 ## Answering golem
 

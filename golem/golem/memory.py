@@ -19,7 +19,9 @@ and are reached there: a `memory: <name>` comment at the code, or `golem memory 
 there is a commit: each memory shown in a prompt, opened by a run (`golem memory show`, or its
 file read), touched (a change merged that changed what it's about) or flagged as wrong. golem
 observes these; it never asks a worker what helped (a counterfactual it can't know, so it would
-make one up). Upkeep reads them to keep the memory true and small.
+make one up). Upkeep reads them to keep the memory true and small. Each job's are kept a row
+each too, with how a run opened a memory and the files it wrote, edited or deleted (snapshot), for
+the job's page (stories): where workers lean on memory, and where it fails them.
 
 What a run knows is its prompt, its repo and golem's memory, never something an earlier run left
 where golem can't see it: Claude Code's own memory is off for every run golem starts

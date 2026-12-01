@@ -39,7 +39,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Host, Route, Router
 
-from . import brand, config, gallery, home, insights, intake, ledger, options, pages, plan, pwa, turns
+from . import brand, config, gallery, home, insights, intake, ledger, memory, options, pages, plan, pwa, turns
 from . import now as now_page
 from . import insightspage, jobhistory, modes, newproject, pointing, projectpage, projectsettings, proposalspage, reports, reportspage, staged, stagedpage, stepreport, trials, trialspage, triage, widget
 from .cards import fallback
@@ -230,6 +230,7 @@ def create_app(
                 reportable=reportable,
                 reporting=reportable and stepreport.under_way(store, step.id) is not None,
                 reported=filed.id if reportable and (filed := stepreport.filed(store, step.id)) else None,
+                memory=memory.stories(store.memory_events(job.id), store.job_memory_flags(job.id)) if signed and step.id else [],
             ),
             signed,
             now,
@@ -625,6 +626,8 @@ def create_app(
             parts["head"] = projectpage.head_part(open_, flows_, signed, now, ledger.row(job, store.steps(job.id), store.runs(job.id)))
             parts["steps"] = projectpage.steps_part(open_, signed, now, store.steps(job.id))
             parts["activity"] = projectpage.activity_part(store.job_messages(job.id) if signed else [], signed)
+            told = memory.stories(store.memory_events(job.id), store.job_memory_flags(job.id)) if signed else []
+            parts["memory"] = projectpage.memory_part(job, store.steps(job.id), told)
             details = projectpage.details(job, store.runs(job.id))
             live.forget({r["id"] for r in store.runs(job.id)[-1:]} if job.state in ACTIVE else set())
         links = {"Site": settings.project_url(project.slug), "Repo": settings.repo_url(project.slug)}
