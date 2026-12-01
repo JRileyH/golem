@@ -26,7 +26,7 @@ The checks that prove the MVP: the main flow end to end, and the tests that cove
 
 Guidelines:
 
-- Decide, don't list options. Record non-obvious choices in `docs/decisions.md`.
+- Decide, don't list options. Record a non-obvious choice as a decision memory (skills/memory.md).
 - Prefer behavior that works without accounts, payments or email: these are
   personal tools.
 - If the idea needs content (questions, images, data), say where it comes from:

@@ -1,7 +1,7 @@
 ## base
 
-Decide anything the request leaves open yourself, record it in
-`docs/decisions.md`, and carry on.
+Decide anything the request leaves open yourself and carry on: a choice a later
+worker would otherwise undo is a decision memory (skills/memory.md).
 
 ## writes.spec
 
@@ -11,15 +11,17 @@ Turn the request into a spec. The repo is new: it has only a README.
    one-paragraph summary, who it's for).
 2. Write `docs/specs/mvp.md` with skills/spec-writing.md: the MVP, what comes
    after it, what's out of scope, and the bar for "good" (see the quality bar).
-3. Choose the stack and record it in `docs/decisions.md` (skills/new-repo.md).
+3. Choose the stack (skills/new-repo.md), and record why as a decision memory
+   (skills/memory.md).
 
 Message: the MVP in one sentence. Use `blocked` only if the request could mean
 two very different products.
 
 ## writes.mini-spec
 
-Read `AGENTS.md`, `README.md` and `docs/` first: they say how this project is
-built and tested. Work out what the Architect wants. If it's a bug, reproduce it first.
+Read `AGENTS.md`, `README.md` and the docs the change touches (`docs/brief.md`,
+a spec) first: they say how this project is built and tested, and `golem memory
+for <path>` says what's known about the files it touches. Work out what the Architect wants. If it's a bug, reproduce it first.
 Then write a short mini-spec in `docs/specs/`: what changes, what doesn't, and
 how you'll know it works.
 

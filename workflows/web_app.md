@@ -3,10 +3,10 @@ that the Architect tries, a design pass they pick the look in, the rest of the s
 review with fresh eyes, and docs.
 
 The Architect is the product manager, not a reviewer of details. Decide names,
-libraries, layouts and similar yourself and record the choice in
-`docs/decisions.md` (one line each: decision, why). The look is theirs to pick: until
-the design pass after the MVP, keep it simple and tidy; from then on, anything
-visible follows `docs/design.md`.
+libraries, layouts and similar yourself, and record one a later worker would
+otherwise undo as a decision memory (skills/memory.md). The look is theirs to
+pick: until the design pass after the MVP, keep it simple and tidy; from then on,
+anything visible follows `docs/design.md`.
 
 # Quality bar
 

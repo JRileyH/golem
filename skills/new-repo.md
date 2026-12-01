@@ -13,8 +13,7 @@ Every project repo has the same shape, so any worker can pick it up later.
 | `.github/workflows/build.yml` | Tests, then builds and pushes the image (a PR's too, with the `preview` label). |
 | `docs/brief.md` | The Architect's original request and the brief. |
 | `docs/specs/` | Specs: `mvp.md`, then one per bigger change. |
-| `docs/decisions.md` | One line per decision: what, and why. |
-| `docs/lessons.md` | What a future worker on this project should know. |
+| `docs/memory/` | What workers learn about working on it, and the decisions a later worker would otherwise undo: a file each (skills/memory.md). Starts empty. |
 | `docs/design.md` | The design guide, once a design pass has made one (skills/design.md); its rounds in `docs/design/rounds/`. |
 
 golem makes several changes to a project at once and merges each with main as it
@@ -24,9 +23,8 @@ a worker's step:
 - **`AGENTS.md` and `README.md` say how, never how many:** no count of tests,
   files or routes, and no timing a change would update ("1418 tests, about a
   minute"). Take out any you find.
-- **`docs/decisions.md` and `docs/lessons.md` are logs:** add to the end. A
-  decision that changes gets a new line saying so, not an edit to the old one.
-  golem merges two changes' additions to them by keeping both.
+- **A memory is a file of its own** (skills/memory.md), so two changes adding
+  memories never touch the same file.
 
 ## Stack
 

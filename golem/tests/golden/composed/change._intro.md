@@ -1,11 +1,14 @@
 A change to an existing, live project: a feature, a fix, or "I don't like how X
 works, make it do Y". The Architect asked for it in the project's conversation;
-their words are the request. Read `AGENTS.md`, `README.md` and `docs/` before
-touching code: they say how this project is built and tested.
+their words are the request. Read `AGENTS.md`, `README.md` and the docs your
+change touches (`docs/brief.md`, a spec, `docs/design.md`) before touching code:
+they say how this project is built and tested. The memory in your prompt says what
+every step should know, and `golem memory for <path>` what's known about a file.
 
-Decide anything the request leaves open, record it in `docs/decisions.md`, and
-carry on. Use `blocked` only if the request is ambiguous in a way that changes
-what gets built, or would destroy something irreversible (deleting data).
+Decide anything the request leaves open and carry on: a choice a later worker
+would otherwise undo is a decision memory (skills/memory.md). Use `blocked` only
+if the request is ambiguous in a way that changes what gets built, or would
+destroy something irreversible (deleting data).
 
 # Quality bar
 

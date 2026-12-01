@@ -12,7 +12,8 @@ where its files are is under "Done so far"; what they said about it is under
    touches, not just what the screenshots showed. For anything bigger than a
    small change, write a short mini-spec in `docs/specs/` first. Check the
    result next to the option's screenshots.
-3. Record the choice in `docs/decisions.md` (which option, and the Architect's words).
+3. Record the choice as a decision memory (skills/memory.md): which option, and
+   the Architect's words, with `by: architect`.
    Leave `docs/options/` as it is: it's the record of what they were shown.
 
 Add or update tests for the paths you touch, and keep all the project's tests

@@ -2,8 +2,9 @@ Propose the one improvement to the project most worth the Architect's time, thro
 run's lens. Golem asks for one a turn (hourly, daily or weekly) so that they get
 a steady trickle to decide on, not a pile: of everything you find, pick the best.
 
-1. Get to know it as it is now: `README.md`, `AGENTS.md`, `docs/` (the brief,
-   specs, decisions, lessons), `git log`, the code, and the live site (`curl`,
+1. Get to know it as it is now: `README.md`, `AGENTS.md`, `docs/` (the brief and
+   specs), what golem remembers of it (`docs/memory/`, or a project's older
+   `docs/lessons.md` and `docs/decisions.md`), `git log`, the code, and the live site (`curl`,
    or the browser with skills/browser.md for how it looks and behaves).
 2. Look hard through the lens. Find specific things in this project (a file, a
    screen, a flow, a measurement), not advice that would fit any project ("add

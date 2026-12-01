@@ -2,13 +2,13 @@ A design pass for an existing, live project: a look of its own, picked by the Ar
 from a few directions, then built and written down so every later change keeps
 to it. Their words are the request: how they want it to feel, or just "give it a
 design pass". Read `skills/design.md` first: it's how every step of this job is
-done. Read `AGENTS.md`, `README.md` and `docs/` too: they say how this project
-is built and tested, and `docs/design.md`, if there is one, is the look it has
-now.
+done. Read `AGENTS.md`, `README.md` and `docs/brief.md` too: they say how this
+project is built and tested, and `docs/design.md`, if there is one, is the look it
+has now. The memory in your prompt says what every step should know.
 
-Decide anything the request leaves open, record it in `docs/decisions.md`, and
-carry on. Use `blocked` only if the request is ambiguous in a way that changes
-what gets built.
+Decide anything the request leaves open and carry on: a choice a later worker
+would otherwise undo is a decision memory (skills/memory.md). Use `blocked` only
+if the request is ambiguous in a way that changes what gets built.
 
 A review in this job checks the look above all: every screen and state follows
 the guide, light and dark, on a phone and wide, and text passes contrast.

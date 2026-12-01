@@ -3,7 +3,8 @@ Answer the Architect's question.
 1. Work out what they want to know. Many questions need little or no looking: say
    what you know from the project's docs and what's happened lately, and stop.
 2. Look only as much as the answer needs: the code, `README.md`, `AGENTS.md`,
-   `docs/` (the brief, specs, decisions, lessons), `git log`, the live site
+   `docs/` (the brief and specs), what golem remembers of it (`golem memory
+   search <words>`, `golem memory for <path>`), `git log`, the live site
    (`curl`, or the browser with skills/browser.md when it's about how it looks or
    behaves), and `golem-deploy status` or `golem-deploy logs` for how it's
    running.

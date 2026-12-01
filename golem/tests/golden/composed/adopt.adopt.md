@@ -11,7 +11,7 @@ make it deploy through golem (skills/deploy.md), fixing each gap golem's checks 
      `environment:` as plain values; anything that needs its public address gets the
      live URL.
    - **Files golem's way replaces** (compose files for running it by hand, a proxy's
-     config): remove them, and say so in `docs/decisions.md`.
+     config): remove them, and say so in a decision memory (skills/memory.md).
    - **`AGENTS.md`:** write it from what you learned (stack, run, test, deploy,
      gotchas), with the template in skills/new-repo.md. Keep anything still true from
      the docs it had, but no counts, like how many tests: every change would edit them.
@@ -19,8 +19,11 @@ make it deploy through golem (skills/deploy.md), fixing each gap golem's checks 
      corrected where it's now wrong (how to run it, where it lives).
    - **`docs/specs/`:** with no spec there, write `current.md`: what the project does
      today, as skills/spec-writing.md would put it, for later changes to build on.
-   - **`docs/decisions.md`:** a line for each choice you made bringing it in, and why.
-     **`docs/lessons.md`:** anything a future worker on it should know.
+   - **`docs/memory/`** (skills/memory.md): a decision memory for each choice you made
+     bringing it in that a later worker would otherwise undo, and a memory for what you
+     learnt that would have changed how you worked, had you known it. Most of what its
+     old docs said belongs in `AGENTS.md` or the README; leave any `docs/lessons.md` or
+     `docs/decisions.md` it has as they are.
 3. Run its tests here, and look at it in the browser (skills/browser.md) as far as you
    can without Docker.
 

@@ -98,8 +98,7 @@ def files(path: Path, org: str, slug: str, platform: str, url: str) -> list[Chec
         missing.append("an executable bin/test that runs its tests")
     specs = path / "docs" / "specs"
     if not (specs.is_dir() and any(p.is_file() for p in specs.iterdir())):
-        missing.append("docs/specs/")
-    missing += [name for name in ("docs/decisions.md", "docs/lessons.md") if not (path / name).is_file()]
+        missing.append("docs/specs/")  # memories (docs/memory/) start empty: nothing is missing without them
     found.append(Check("repo shape", FIXABLE, f"Missing {_and(missing)}.") if missing else Check("repo shape", PASS))
     if (path / BRIEF).is_file():
         found.append(Check(BRIEF, PASS))

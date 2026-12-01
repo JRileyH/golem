@@ -58,8 +58,8 @@ who use it, that golem can't give:
 How it's deployed today isn't a need: its own proxy, published ports, compose
 files for running it by hand, a domain setting. A worker changes those when
 golem takes it on. Nor is anything the Architect has said they give it
-themselves, in what they said above or in the repo's docs (`docs/decisions.md`,
-`AGENTS.md`): "The Architect makes the API key on the box" is their choice, made
+themselves, in what they said above or in the repo's docs (`AGENTS.md`, its
+memories in `docs/memory/` or an older `docs/decisions.md`): "The Architect makes the API key on the box" is their choice, made
 already. For each real need, say where you saw it and what would remove it.
 
 # Change nothing

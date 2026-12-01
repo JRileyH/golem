@@ -5,7 +5,8 @@ Answer the Architect's question.
 1. Work out what they want to know. Many questions need little or no looking: say
    what you know from the project's docs and what's happened lately, and stop.
 2. Look only as much as the answer needs: the code, `README.md`, `AGENTS.md`,
-   `docs/` (the brief, specs, decisions, lessons), `git log`, the live site
+   `docs/` (the brief and specs), what golem remembers of it (`golem memory
+   search <words>`, `golem memory for <path>`), `git log`, the live site
    (`curl`, or the browser with skills/browser.md when it's about how it looks or
    behaves), and `golem-deploy status` or `golem-deploy logs` for how it's
    running.
@@ -26,8 +27,9 @@ Propose the one improvement to the project most worth the Architect's time, thro
 run's lens. Golem asks for one a turn (hourly, daily or weekly) so that they get
 a steady trickle to decide on, not a pile: of everything you find, pick the best.
 
-1. Get to know it as it is now: `README.md`, `AGENTS.md`, `docs/` (the brief,
-   specs, decisions, lessons), `git log`, the code, and the live site (`curl`,
+1. Get to know it as it is now: `README.md`, `AGENTS.md`, `docs/` (the brief and
+   specs), what golem remembers of it (`docs/memory/`, or a project's older
+   `docs/lessons.md` and `docs/decisions.md`), `git log`, the code, and the live site (`curl`,
    or the browser with skills/browser.md for how it looks and behaves).
 2. Look hard through the lens. Find specific things in this project (a file, a
    screen, a flow, a measurement), not advice that would fit any project ("add

@@ -35,8 +35,6 @@ def golem_shaped(path: Path) -> Path:
         "README.md": f"# mimic\n\nLive at {URL}\n\nTabletop data in, cards out.\n",
         "docs/brief.md": "# mimic\n",
         "docs/specs/current.md": "# What it does\n",
-        "docs/decisions.md": "- Adopted.\n",
-        "docs/lessons.md": "",
         "tests/test_app.py": "def test_ok(): pass\n",
         "bin/test": "#!/bin/sh\nset -e\nuv run pytest\n",
     }
@@ -101,8 +99,8 @@ def test_an_empty_repo_is_all_fixable(tmp_path):
     assert found["build workflow"].said == "There's no GitHub Actions workflow to test it, then build and push its image."
     assert found["repo shape"].said == (
         "Missing AGENTS.md, a CLAUDE.md pointing to AGENTS.md, a README that starts with the live URL "
-        f"({URL}), an executable bin/test that runs its tests, docs/specs/, docs/decisions.md and docs/lessons.md."
-    )
+        f"({URL}), an executable bin/test that runs its tests and docs/specs/."
+    )  # memories start empty: none is missing
     assert found["docs/brief.md"].said == "I'll write it from what you said and the README."
 
 
