@@ -6,13 +6,19 @@ database and its run logs, changing nothing: `just memory-baseline <slug> [--bef
 Workers read files with the shell more often than with their Read tool (`cat AGENTS.md`), so a
 command naming a file counts too: as a read, with what it printed (shared out among the files it
 names), unless it only wrote to the file (`cat >> docs/lessons.md`), searched it (`grep`) or
-was git's (`git add`), which are counted apart.
+was git's (`git add`), which are counted apart. `golem memory show` and `for` are reads too.
+
+And what a run does in all, beside it: its turns, tool calls (those about memory among them) and
+tokens. Each tool call is another turn, a request that reads the whole conversation again (most of
+it from the prompt cache), so reaching memories by calls costs something too: these say whether
+runs as a whole got cheaper, not only their reading.
 """
 
 from __future__ import annotations
 
 import argparse
 import re
+import statistics
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -45,7 +51,10 @@ NAMED = {
     "docs/memory/": re.compile(r"docs/memory\b|GOLEM_MEMORY_"),
     "AGENTS.md": re.compile(r"\bAGENTS\.md"),
     "the rest of docs/": re.compile(r"\bdocs/(?!lessons\.md|decisions\.md|memory\b)\S*"),
+    "golem memory": re.compile(r"\bgolem\s+memory\b"),  # the command: show, for, search, flag
 }
+COMMAND = re.compile(r"\bgolem\s+memory\s+(\w+)")
+MEMORY = ("docs/lessons.md", "docs/decisions.md", "docs/memory/", "golem memory")  # where a project's memory is, old and new
 SEARCHES = re.compile(r"\b(grep|rg|ag|ack)\b")
 READS = re.compile(r"\b(cat|sed|head|tail|less|more|nl|bat|awk)\b")
 
@@ -58,6 +67,20 @@ class Place:
     by_shell: int = 0  # of `reads`, with a command
     wrote: int = 0  # runs that only wrote to it with a command (cat >>), for writes aren't reads
     searched: int = 0  # runs that searched it (grep), what it printed not counted
+    flagged: int = 0  # runs that flagged a memory as wrong (golem memory flag)
+
+
+@dataclass
+class Run:
+    """What one run did in all."""
+
+    turns: int
+    tools: int  # tool calls, a subagent's too
+    memory: int  # of them, about the project's memory (MEMORY): reading, writing, searching or flagging it
+    tokens_in: int  # every token it read: fresh, written to the prompt cache and read from it
+    tokens_out: int
+    cached: int | None  # of tokens_in, read from the prompt cache, where its log says
+    cost: float  # at API prices
 
 
 @dataclass
@@ -67,7 +90,8 @@ class Baseline:
     runs: int = 0
     first: str = ""
     last: str = ""
-    places: dict[str, Place] = field(default_factory=lambda: {name: Place() for name, _ in PLACES})
+    places: dict[str, Place] = field(default_factory=lambda: {name: Place() for name in NAMED})
+    each: list[Run] = field(default_factory=list)
     prompted: int = 0  # runs whose prompt carried golem's lessons file
     lessons_chars: int = 0  # its size today
 
@@ -78,7 +102,10 @@ def place(path: str) -> str | None:
 
 
 def kind(command: str, name: str) -> str:
-    """What a command did with a file it names: write, search, git, or read."""
+    """What a command did with a file it names (or golem's memory): write, search, git, read or flag."""
+    if name == "golem memory":
+        said = COMMAND.search(command)
+        return {"search": "search", "flag": "flag"}.get(said.group(1) if said else "", "read")
     if re.search(r"(>>?|\btee\b(\s+-a)?)\s*[\"']?\S*(?:" + NAMED[name].pattern + ")", command):
         return "write"
     if command.lstrip().startswith("git ") and not READS.search(command):
@@ -111,12 +138,13 @@ def measure(store: Store, settings: Settings, slug: str, after: str = "", before
             found.last = max(found.last, started)
             if job_id not in looks and not str(run.get("phase", "")).endswith("-wrapup"):
                 found.prompted += 1
-            read, wrote, searched = set(), set(), set()
+            read, wrote, searched, flagged, about = set(), set(), set(), set(), 0
             for r in reads(events):
                 if name := place(r.path):
                     found.places[name].reads += 1
                     found.places[name].chars += r.chars
                     read.add(name)
+                    about += name in MEMORY
             for s in shell(events):
                 named = [name for name, pattern in NAMED.items() if pattern.search(s.command)]
                 kinds = {name: kind(s.command, name) for name in named}
@@ -128,14 +156,58 @@ def measure(store: Store, settings: Settings, slug: str, after: str = "", before
                 read |= set(reading)
                 wrote |= {n for n in named if kinds[n] == "write"}
                 searched |= {n for n in named if kinds[n] == "search"}
+                flagged |= {n for n in named if kinds[n] == "flag"}
+                about += any(n in MEMORY for n in named)
             for name in read:
                 found.places[name].runs += 1
             for name in wrote - read:
                 found.places[name].wrote += 1
             for name in searched - read:
                 found.places[name].searched += 1
+            for name in flagged:
+                found.places[name].flagged += 1
+            found.each.append(_run(run, events, about))
     found.jobs = len(counted)
     return found
+
+
+def _run(run: dict, events: list[dict], about: int) -> Run:
+    """A run in all: its turns and tokens as golem kept them, its tool calls from its log, and what
+    of its input came from the prompt cache from its log's result (none for a run stopped first)."""
+    tools = sum(
+        1
+        for e in events
+        if e.get("type") == "assistant" and isinstance(e.get("message"), dict)
+        for block in (e["message"].get("content") if isinstance(e["message"].get("content"), list) else [])
+        if isinstance(block, dict) and block.get("type") == "tool_use"
+    )  # fmt: skip
+    results = [e.get("usage") or {} for e in events if e.get("type") == "result" and isinstance(e.get("usage"), dict)]
+    cached = sum(int(u.get("cache_read_input_tokens") or 0) for u in results) if results else None
+    return Run(int(run.get("num_turns") or 0), tools, about, int(run.get("input_tokens") or 0), int(run.get("output_tokens") or 0),
+               cached, float(run.get("cost_usd") or 0))  # fmt: skip
+
+
+def per_run(each: list[Run]) -> list[str]:
+    """Typical and average of what a run did in all, a line each."""
+
+    def line(label: str, values: list[float], money: bool = False, note: str = "") -> str:
+        if not values:
+            return ""
+        fmt = (lambda v: f"${v:,.2f}") if money else (lambda v: f"{v:,.0f}" if v >= 100 else f"{v:,.1f}".removesuffix(".0"))
+        return f"  {label:24}{fmt(statistics.median(values)):>12}{fmt(statistics.fmean(values)):>12}" + (f"   {note}" if note else "")
+
+    logged = [r for r in each if r.cached is not None]
+    share = sum(r.cached for r in logged) / max(1, sum(r.tokens_in for r in logged))
+    rows = [
+        f"  {'':24}{'typical':>12}{'average':>12}",
+        line("turns", [r.turns for r in each]),
+        line("tool calls", [r.tools for r in each]),
+        line("  about memory", [r.memory for r in each], note="reading, writing, searching or flagging lessons, decisions, docs/memory/ or golem memory"),
+        line("tokens in", [r.tokens_in for r in each], note=f"≈ {100 * share:.0f}% read from the prompt cache" if logged else ""),
+        line("tokens out", [r.tokens_out for r in each]),
+        line("cost at API prices", [r.cost for r in each], money=True),
+    ]
+    return [x for x in rows if x]
 
 
 def report(b: Baseline) -> str:
@@ -151,13 +223,18 @@ def report(b: Baseline) -> str:
         share = f"{p.runs} ({100 * p.runs // b.runs}%)"
         per = f"≈ {p.chars // CHARS_PER_TOKEN // p.runs:,}" if p.runs else "-"
         lines.append(f"  {name:22}{share:>12}{p.reads:>8}{p.by_shell:>10}{p.chars // CHARS_PER_TOKEN:>12,}{per:>24}")
-    apart = [f"{name}: written to in {p.wrote}, searched in {p.searched}" for name, p in b.places.items() if p.wrote or p.searched]
-    lines += ["", "Runs that only wrote to or searched a file, not counted as reads:", *(f"  {x}" for x in apart or ["none"])]
+    apart = [f"{name}: written to in {p.wrote}, searched in {p.searched}" + (f", flagged a memory in {p.flagged}" if p.flagged else "")
+             for name, p in b.places.items() if p.wrote or p.searched or p.flagged]  # fmt: skip
+    lines += ["", "Runs that only wrote to or searched a file (or flagged a memory), not counted as reads:", *(f"  {x}" for x in apart or ["none"])]
     tokens = b.lessons_chars // CHARS_PER_TOKEN
     lines += [
         "",
         f"golem's lessons file today: ≈ {tokens:,} tokens, in the prompt of about {b.prompted} of these runs "
         f"(≈ {tokens * b.prompted:,} tokens at today's size; it was smaller before).",
+        "",
+        "A run in all (typical is the median):",
+        *per_run(b.each),
+        "Runs differ by step and job: compare windows with a like mix of work.",
     ]
     return "\n".join(lines) + "\n"
 

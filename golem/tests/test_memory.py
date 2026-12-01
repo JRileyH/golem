@@ -508,3 +508,31 @@ def test_the_baseline_says_what_a_projects_runs_spent_reading_its_memory(golem: 
     later = memorybaseline.measure(store, settings, "trees", after="2026-12-01T12:00")  # the docs runs on, and the question's
     assert later.runs == 3 and later.places["docs/decisions.md"].runs == 1
     assert memorybaseline.measure(store, settings, "trees", before="2026-12-01T12:00").runs == 2
+
+
+def test_the_baseline_counts_golem_memory_calls_and_what_runs_do_in_all(golem: Golem):
+    store, settings = golem.store, golem.settings
+    store.add_project("trees", "Trees", "Tree flashcards.")
+    job = store.add_job("trees", "change", "add a quiz", "feature")
+    logs = settings.job_logs(job.id)
+    usage = {"input_tokens": 100, "cache_creation_input_tokens": 900, "cache_read_input_tokens": 9000, "output_tokens": 500}
+    runs = [
+        ("build", [*bash_call(1, "golem memory for src/quiz.js src/score.js", "m" * 800), *bash_call(2, "golem memory search quiz order"),
+                   *bash_call(3, "golem memory flag ci-cache 'no uv here'"), *bash_call(4, "npm test"),
+                   {"type": "result", "usage": usage}], (12, 10000, 500, 0.8)),
+        ("review", [*read_call(5, f"{TREE}/src/quiz.js", "q"), *bash_call(6, "cat docs/memory/quiz-order.md", "o" * 400)], (4, 2000, 100, 0.2)),
+    ]  # fmt: skip
+    for n, (phase, events, (turns, tokens_in, tokens_out, cost)) in enumerate(runs):
+        run = store.start_run(job.id, phase, "opus", write_log(logs / f"{n:03d}-{phase}.jsonl.gz", events))
+        store.finish_run(run, "verdict", num_turns=turns, input_tokens=tokens_in, output_tokens=tokens_out, cost_usd=cost)
+    b = memorybaseline.measure(store, settings, "trees")
+    command = b.places["golem memory"]
+    assert (command.runs, command.reads, command.chars, command.searched, command.flagged) == (1, 1, 800, 0, 1)  # searched where it read
+    assert b.places["docs/memory/"].runs == 1
+    assert [(r.turns, r.tools, r.memory, r.tokens_in, r.cached, r.cost) for r in b.each] == [(12, 4, 3, 10000, 9000, 0.8), (4, 2, 1, 2000, None, 0.2)]
+    text = memorybaseline.report(b)
+    assert "  golem memory: written to in 0, searched in 0, flagged a memory in 1" in text
+    assert "  turns                              8           8\n" in text  # typical (the median) and average of 12 and 4
+    assert "  tool calls                         3           3\n" in text and "    about memory                     2           2   reading" in text
+    assert "  tokens in                      6,000       6,000   ≈ 90% read from the prompt cache\n" in text  # of the runs whose log says
+    assert "  cost at API prices             $0.50       $0.50\n" in text

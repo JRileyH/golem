@@ -69,7 +69,7 @@ compare a b:
     docker compose run --rm --no-deps -T golem python -m golem.compare --columns > compare/columns.txt
     echo "Wrote $out, and compare/columns.txt saying what each column means: give the model both."
 
-# How much of a project's runs went on reading its memory (lessons, decisions, docs/memory/) and golem's lessons; --before/--after a UTC time to compare (changes nothing)
+# How much of a project's runs went on its memory (lessons, decisions, docs/memory/, golem memory) and golem's lessons, and what a run does in all (turns, tool calls, tokens); --before/--after a UTC time to compare (changes nothing)
 memory-baseline slug *args:
     docker compose run --rm --no-deps -T golem python -m golem.memorybaseline "{{slug}}" {{args}}
 
