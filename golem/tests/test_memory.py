@@ -159,6 +159,39 @@ def test_the_memories_a_run_opened_are_read_from_its_log():
     assert memory.opened(events, folders) == {("project", "wizard-draft-ownership"), ("golem", "ci-cache"), ("project", "card-wording")}
 
 
+# --- what golem has seen of them (store) ----------------------------------------------------
+
+
+def test_what_golem_sees_of_memories_is_counted_by_whose_they_are(golem: Golem):
+    store = golem.store
+    store.add_project("trees", "Trees", "Tree flashcards.")
+    store.memory_seen("trees", "project", ["drafts", "wording", "drafts"], "shown")  # once each, however often named
+    store.memory_seen("trees", "project", ["drafts"], "shown")
+    store.memory_seen("trees", "project", ["drafts"], "opened")
+    store.memory_seen("golem", "golem", ["ci-cache"], "touched")
+    flag = store.flag_memory("trees", "project", "wording", "it says Riggy approves all text, but layout changes don't need it", job_id=3)
+    s = store.memory_signals("trees", "project")
+    assert (s["drafts"]["shown"], s["drafts"]["opened"], s["drafts"]["flagged"]) == (2, 1, 0)
+    assert (s["wording"]["shown"], s["wording"]["flagged"]) == (1, 1) and s["wording"]["last_flagged"]
+    assert store.memory_signals("golem", "golem")["ci-cache"]["touched"] == 1 and "ci-cache" not in s
+    [f] = store.memory_flags("trees")
+    assert (f["id"], f["name"], f["job_id"], f["state"]) == (flag, "wording", 3, "new") and store.memory_flags("trees", "golem") == []
+    store.retire_memory("trees", "project", "old-port", "The app listens on 8080.", "It listens on GOLEM_PORT now.")
+    assert store.memory_tombstones("trees", "project")["old-port"]["why"] == "It listens on GOLEM_PORT now."
+    try:
+        store.memory_seen("trees", "project", ["x"], "liked")
+        raise AssertionError("counted something that isn't seen")
+    except ValueError:
+        pass
+
+    store.move_project("trees", "tree-cards")  # its memory goes with it
+    assert store.memory_signals("tree-cards", "project")["drafts"]["shown"] == 2 and store.memory_flags("tree-cards")
+    assert store.memory_tombstones("tree-cards", "project") and not store.memory_signals("trees", "project")
+    store.delete_project("tree-cards")
+    assert not store.memory_signals("tree-cards", "project") and not store.memory_flags("tree-cards", state=None)
+    assert store.memory_signals("golem", "golem")  # golem's own stays
+
+
 # --- nothing outside golem's memory reaches a run -------------------------------------------
 
 

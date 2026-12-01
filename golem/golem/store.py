@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import sqlite3
 import json
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field, fields
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -213,6 +214,49 @@ CREATE TABLE IF NOT EXISTS digests (
     upto TEXT NOT NULL,              -- the decided_at of the latest decision it folds in
     updated_at TEXT NOT NULL
 );
+-- What golem has seen of each memory (memory.py), kept here so nothing a run does is a commit.
+-- Whose: slug and tier, a project's own (tier project) or golem's for every project (tier golem,
+-- slug golem; a project in a vacuum's golem tier is its own slug's).
+CREATE TABLE IF NOT EXISTS memory_signals (
+    slug TEXT NOT NULL,
+    tier TEXT NOT NULL,              -- project | golem
+    name TEXT NOT NULL,
+    shown INTEGER NOT NULL DEFAULT 0,    -- steps whose prompt listed it (the index)
+    opened INTEGER NOT NULL DEFAULT 0,   -- runs that read it: golem memory show or for, or its file
+    touched INTEGER NOT NULL DEFAULT 0,  -- changes merged that changed what it's about (its paths)
+    flagged INTEGER NOT NULL DEFAULT 0,  -- times a worker said it was wrong or misled it
+    first_seen TEXT NOT NULL,
+    last_shown TEXT,
+    last_opened TEXT,
+    last_touched TEXT,
+    last_flagged TEXT,
+    PRIMARY KEY (slug, tier, name)
+);
+-- A worker's word that a memory was wrong or misled it (golem memory flag), for upkeep to weigh.
+CREATE TABLE IF NOT EXISTS memory_flags (
+    id INTEGER PRIMARY KEY,
+    slug TEXT NOT NULL,
+    tier TEXT NOT NULL,
+    name TEXT NOT NULL,
+    why TEXT NOT NULL,
+    job_id INTEGER,
+    step_id INTEGER,
+    run_id INTEGER,
+    state TEXT NOT NULL DEFAULT 'new',   -- new | seen (upkeep has weighed it)
+    created_at TEXT NOT NULL
+);
+-- Memories retired, with why: golem memory show says so for one asked after, and search lists
+-- them so a lesson retired isn't written again. Putting one back takes its file from git's history.
+CREATE TABLE IF NOT EXISTS memory_tombstones (
+    slug TEXT NOT NULL,
+    tier TEXT NOT NULL,
+    name TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    why TEXT NOT NULL,
+    job_id INTEGER,                  -- the upkeep (or change) that retired it
+    retired_at TEXT NOT NULL,
+    PRIMARY KEY (slug, tier, name)
+);
 -- Changes on one project that ship together (shipments.py): one job's ship steps carry them all.
 CREATE TABLE IF NOT EXISTS shipments (
     id INTEGER PRIMARY KEY,
@@ -361,6 +405,8 @@ EVERY = ("off", "hourly", "daily", "weekly")  # how often a project gets proposa
 # golem's own project, hidden from every list of projects (its slug is reserved: intake.RESERVED):
 # where its jobs about itself belong, its triage of reports about golem (triage.py).
 INTERNAL = "golem"
+MEMORY_TABLES = ("memory_signals", "memory_flags", "memory_tombstones")  # all keyed by slug and tier (memory.py)
+MEMORY_SEEN = ("shown", "opened", "touched")  # what golem counts of a memory, besides flags
 MODELS = ("fable", "opus", "sonnet", "haiku")
 MAX_WORKERS = 8  # steps that can run at once, across projects (the workers setting, kv `workers`)
 # A job that isn't a trial's arm, or is the arm the Architect picked: one whose work goes to main (trials.py).
@@ -757,6 +803,8 @@ class Store:
             self.db.execute("UPDATE jobs SET slug = ? WHERE slug = ?", (new, old))
             self.db.execute("UPDATE proposals SET slug = ? WHERE slug = ?", (new, old))
             self.db.execute("UPDATE digests SET slug = ? WHERE slug = ?", (new, old))
+            for table in MEMORY_TABLES:
+                self.db.execute(f"UPDATE {table} SET slug = ? WHERE slug = ?", (new, old))
             self.db.execute("UPDATE shipments SET slug = ? WHERE slug = ?", (new, old))
             self.db.execute("UPDATE trials SET slug = ? WHERE slug = ?", (new, old))
             self.db.execute("UPDATE cards SET slug = ? WHERE slug = ?", (new, old))
@@ -776,6 +824,8 @@ class Store:
             self.db.execute(f"DELETE FROM job_states WHERE job_id IN ({jobs})", (slug,))
             self.db.execute("DELETE FROM proposals WHERE slug = ?", (slug,))
             self.db.execute("DELETE FROM digests WHERE slug = ?", (slug,))
+            for table in MEMORY_TABLES:
+                self.db.execute(f"DELETE FROM {table} WHERE slug = ?", (slug,))
             self.db.execute("DELETE FROM shipments WHERE slug = ?", (slug,))
             self.db.execute("DELETE FROM trials WHERE slug = ?", (slug,))
             self.db.execute("DELETE FROM jobs WHERE slug = ?", (slug,))
@@ -1292,6 +1342,63 @@ class Store:
             " ON CONFLICT (slug) DO UPDATE SET brief = excluded.brief, upto = excluded.upto, updated_at = excluded.updated_at",
             (slug, brief, upto, now()),
         )
+
+    # --- memory (memory.py) ---------------------------------------------------
+
+    def memory_seen(self, slug: str, tier: str, names: Iterable[str], what: str) -> None:
+        """Count what golem saw of these memories, once each: `what` is shown (in a prompt's index),
+        opened (by a run) or touched (by a change merged)."""
+        if what not in MEMORY_SEEN:
+            raise ValueError(f"not something seen of a memory: {what}")
+        at = now()
+        for name in sorted(set(names)):
+            self.db.execute(
+                f"INSERT INTO memory_signals (slug, tier, name, {what}, last_{what}, first_seen) VALUES (?, ?, ?, 1, ?, ?)"
+                f" ON CONFLICT (slug, tier, name) DO UPDATE SET {what} = {what} + 1, last_{what} = excluded.last_{what}",
+                (slug, tier, name, at, at),
+            )
+
+    def memory_signals(self, slug: str, tier: str) -> dict[str, dict]:
+        """What golem has seen of each of a tier's memories, by name."""
+        rows = self.db.execute("SELECT * FROM memory_signals WHERE slug = ? AND tier = ?", (slug, tier))
+        return {r["name"]: dict(r) for r in rows}
+
+    def flag_memory(self, slug: str, tier: str, name: str, why: str, job_id: int | None = None, step_id: int | None = None,
+                    run_id: int | None = None) -> int:  # fmt: skip
+        """A worker's word that a memory was wrong or misled it."""
+        at = now()
+        cur = self.db.execute(
+            "INSERT INTO memory_flags (slug, tier, name, why, job_id, step_id, run_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (slug, tier, name, why, job_id, step_id, run_id, at),
+        )
+        self.db.execute(
+            "INSERT INTO memory_signals (slug, tier, name, flagged, last_flagged, first_seen) VALUES (?, ?, ?, 1, ?, ?)"
+            " ON CONFLICT (slug, tier, name) DO UPDATE SET flagged = flagged + 1, last_flagged = excluded.last_flagged",
+            (slug, tier, name, at, at),
+        )
+        return cur.lastrowid
+
+    def memory_flags(self, slug: str, tier: str | None = None, state: str | None = "new") -> list[dict]:
+        """A project's (or golem's) flags on its memories, oldest first: those not yet weighed, by default."""
+        sql, args = "SELECT * FROM memory_flags WHERE slug = ?", [slug]
+        if tier:
+            sql, args = sql + " AND tier = ?", [*args, tier]
+        if state:
+            sql, args = sql + " AND state = ?", [*args, state]
+        return [dict(r) for r in self.db.execute(sql + " ORDER BY id", args)]
+
+    def retire_memory(self, slug: str, tier: str, name: str, summary: str, why: str, job_id: int | None = None) -> None:
+        self.db.execute(
+            "INSERT INTO memory_tombstones (slug, tier, name, summary, why, job_id, retired_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT (slug, tier, name) DO UPDATE SET summary = excluded.summary, why = excluded.why,"
+            " job_id = excluded.job_id, retired_at = excluded.retired_at",
+            (slug, tier, name, summary, why, job_id, now()),
+        )
+
+    def memory_tombstones(self, slug: str, tier: str) -> dict[str, dict]:
+        """A tier's retired memories, by name: what each said and why it went."""
+        rows = self.db.execute("SELECT * FROM memory_tombstones WHERE slug = ? AND tier = ?", (slug, tier))
+        return {r["name"]: dict(r) for r in rows}
 
     def proposal(self, proposal_id: int) -> Proposal | None:
         row = self.db.execute("SELECT * FROM proposals WHERE id = ?", (proposal_id,)).fetchone()
