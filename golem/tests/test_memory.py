@@ -273,6 +273,7 @@ def test_a_job_sees_golems_memory_and_what_its_runs_do_with_it_is_counted(golem:
 
         def change(call):
             write(call.cwd / "docs" / "memory", {"quiz-scoring.md": QUIZ})  # as its docs step would
+            write(call.cwd / "src", {"quiz.js": "let score = 0\n"})  # what it's about: golem's lint checks it's there
             return verdict("done")
 
         def review(call):

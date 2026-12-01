@@ -61,7 +61,8 @@ LISTS = ("paths", "enforced_by")
 @dataclass(frozen=True)
 class Entry:
     """A memory as written. `problems` says what's wrong with how it's written: it's still read,
-    as well as it can be, and upkeep puts it right."""
+    as well as it can be. golem's lint holds back a push of a project's with one (lint.py), and
+    upkeep puts golem's own right."""
 
     name: str
     tier: str

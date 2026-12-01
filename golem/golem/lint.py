@@ -23,14 +23,16 @@ Pure, but for reading the checkout.
 
 from __future__ import annotations
 
+import fnmatch
 import os
 import re
 import subprocess
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import memory
 from .store import INTERNAL, Project
 
 MAX_BYTES = 512 * 1024  # bigger files are data or bundles, not what anyone edits
@@ -50,6 +52,7 @@ class Checkout:
     root: Path
     files: list[str]  # relative paths, /-separated
     golem: str  # golem's address (https://golem.<domain>)
+    memories: frozenset[str] = frozenset()  # golem's own memories' names: a comment may point at one
 
     def text(self, name: str) -> str | None:
         """A file's text; None for one too big to be code, or not text."""
@@ -221,7 +224,80 @@ WIDGET = Rule(
     check=check_widget,
 )
 
-RULES = (WIDGET,)
+# --- memories golem can read ----------------------------------------------------------------
+
+# A comment pointing at a memory (skills/memory.md): `# memory: wizard-draft-ownership (before …)`,
+# in any comment syntax. Only a hyphenated name counts, unless it's a memory's: a config comment
+# like `# memory: 512m` isn't one.
+ANCHOR_RE = re.compile(r"(?:#|//|/\*|<!--|--|;|\*|\{#|%)[ \t]*memory:[ \t]*([a-z0-9]+(?:-[a-z0-9]+)*)\b")
+PROSE = {".md", ".markdown", ".txt", ".rst"}  # never code: a memory's comment is never in one, but an example of one may be
+
+
+def check_memory(c: Checkout) -> Found:
+    """Each of the project's memories reads right (memory.parse), names files that are there, and
+    every comment pointing at a memory names one. Nothing to check, with no memories and no comments."""
+    folder = memory.FOLDER + "/"
+    entries, problems = [], []
+    for name in c.files:
+        if not name.startswith(folder) or not name.endswith(".md"):
+            continue
+        if "/" in name[len(folder) :]:
+            problems.append(f"{name}: a memory goes straight in {memory.FOLDER}/, not a folder in it, or golem never reads it")
+            continue
+        if Path(name).stem.lower() == "readme":
+            continue
+        text = c.text(name)
+        entry = memory.parse(text or "", Path(name).stem, "project")
+        entries.append(entry)
+        problems += [f"{name}: {p}" for p in entry.problems]
+        problems += [f"{name}: its path `{p}` is nothing in the repo" for p in entry.paths if not _there(p, c.files)]
+        problems += [f"{name}: `{t}` in its enforced_by is nothing in the repo" for t in entry.enforced_by if not _there(t.split("::")[0], c.files)]
+    known = {e.name for e in entries} | set(c.memories)
+    anchors = 0
+    for name in c.files:
+        if name.startswith("docs/") or Path(name).suffix.lower() in PROSE or (text := c.text(name)) is None or "memory:" not in text:
+            continue
+        for m in ANCHOR_RE.finditer(text):
+            if m.group(1) in known:
+                anchors += 1
+            elif "-" in m.group(1):
+                problems.append(f"{name} (line {text.count(chr(10), 0, m.start()) + 1}): `memory: {m.group(1)}` names no memory")
+    if problems:
+        return Found(problems)
+    if not entries and not anchors:
+        return Found()
+    said = f"{len(entries)} memor{'y' if len(entries) == 1 else 'ies'} in order"
+    return Found(checked=said + (f", {anchors} comment{'s' if anchors != 1 else ''} pointing at them" if anchors else ""))
+
+
+def _there(path: str, files: list[str]) -> bool:
+    """Whether a memory's path is in the repo: a file, a folder holding one, or a glob matching one."""
+    path = path.strip().removeprefix("./").rstrip("/")
+    return bool(path) and any(f == path or f.startswith(path + "/") or fnmatch.fnmatch(f, path) for f in files)
+
+
+def memory_why(c: Checkout) -> str:
+    return (
+        "golem reads a project's memories itself: every step's prompt lists the summaries of those with `scope: always`, "
+        "and `golem memory for <path>` finds the rest by their `paths` (skills/memory.md has the format). A memory golem "
+        "can't read right is misread or never found; a path that's gone leads nowhere, and means what it says may be out "
+        "of date; a `memory:` comment naming no memory sends a worker to nothing. Put each right where it's listed: the "
+        "fields as skills/memory.md says them; where this work moved or renamed what a memory names, its `paths` and "
+        "`enforced_by` to where it is now; where it deleted what a memory is about, the memory too (and the comments naming "
+        "it), unless it still holds for what replaced it; a comment's mistyped name, the memory's right one."
+    )
+
+
+MEMORY = Rule(
+    key="memory",
+    name="memories golem can read",
+    failed=lambda n: "1 problem with the project's memories" if n == 1 else f"{n} problems with the project's memories",
+    why=memory_why,
+    applies=lambda project: True,
+    check=check_memory,
+)
+
+RULES = (WIDGET, MEMORY)
 
 
 # --- running them ---------------------------------------------------------------------
@@ -249,13 +325,15 @@ def applying(project: Project) -> list[Rule]:
     return [rule for rule in RULES if rule.applies(project)]
 
 
-def run(root: Path, project: Project, golem: str) -> list[Result]:
-    """Each rule that applies to the project, checked on the checkout at `root`."""
+def run(root: Path, project: Project, golem: str, memories: Iterable[str] = ()) -> list[Result]:
+    """Each rule that applies to the project, checked on the checkout at `root` (`memories`:
+    golem's own memories' names). A rule that found nothing to check here isn't in the list."""
     rules = applying(project)
     if not rules:
         return []
-    checkout = Checkout(root, files(root), golem)
-    return [Result(rule, rule.check(checkout)) for rule in rules]
+    checkout = Checkout(root, files(root), golem, frozenset(memories))
+    results = [Result(rule, rule.check(checkout)) for rule in rules]
+    return [r for r in results if r.found.problems or r.found.checked or r.found.blind]
 
 
 def summary(results: list[Result]) -> str:

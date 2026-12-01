@@ -199,7 +199,10 @@ phone.
   framework that writes the page itself), it passes and files a report on the
   Reports page, so you can teach it that stack or turn the widget off. A
   project's settings turn its widget, and so that rule, off, for an API with no
-  pages. The rules live in
+  pages. The second, for every project: its memories (`docs/memory/`) are
+  written so golem can read them, the files they're about are still there,
+  and every `memory:` comment in the code names one, so a change that renames
+  or deletes code puts its memories right before it ships. The rules live in
   golem (`golem/golem/lint.py`), not in the app's repo, so no worker can change
   them.
 - **Adopting a repo golem didn't make:** on the New project page, "Adopt a repo

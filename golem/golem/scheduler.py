@@ -1344,10 +1344,11 @@ class Scheduler:
     async def do_lint(self, job: Job, project: Project, step: Step) -> Outcome:
         """golem's rules, checked by code on the job's checkout before its push (lint.py). A rule
         broken fails it, and what's wrong, file by file, goes to the fix step after it."""
-        if not lint.applying(project):
-            return Outcome("skipped", "No rules to check: golem's widget is off for this project.", port="pass")
         root, golem = self.checkout(project, job), self.settings.url("golem")
-        results = await asyncio.to_thread(lint.run, root, project, golem)
+        theirs = [e.name for e in memory.load(self.memory_folders(project, job)["golem"], "golem")]
+        results = await asyncio.to_thread(lint.run, root, project, golem, theirs)
+        if not results:
+            return Outcome("skipped", "Nothing to check: golem's widget is off for this project, and it has no memories.", port="pass")
         for r in results:  # a rule that couldn't see what it's for here: golem's report, so its blind spots come to light
             if r.found.blind:
                 self.incident(job, step, ("lint", r.rule.key, project.slug), "bug", "minor", f"{r.found.blind} in {project.name}", r.found.blind_detail)

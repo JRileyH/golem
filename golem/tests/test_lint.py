@@ -130,6 +130,72 @@ def test_the_fix_step_is_told_the_rule_why_and_every_file_that_breaks_it(tmp_pat
     assert told.endswith("- …and 3 more")
 
 
+# --- memories golem can read -----------------------------------------------------------------
+
+
+def note(name: str, paths: str = "[src/app.py]", summary: str = "Drafts are the browser's.", extra: str = "") -> str:
+    return f"---\nname: {name}\nkind: rule\nscope: local\npaths: {paths}\n{extra}summary: {summary}\nsince: 2026-12-01 job 3\n---\nWhy it is so.\n"
+
+
+def test_memories_that_read_right_and_name_whats_there_keep_to_the_rule(tmp_path):
+    write(tmp_path, {
+        "docs/memory/draft-owner.md": note("draft-owner", extra="enforced_by: [tests/test_app.py::test_drafts]\n"),
+        "docs/memory/static-files.md": note("static-files", paths="[src/static, src/*.css]"),
+        "docs/memory/README.md": "What these are.",
+        "src/app.py": "# memory: draft-owner (before changing how drafts are kept)\nx = 1\n",
+        "src/static/app.js": "// memory: theme-before-paint\n", "src/site.css": "/* memory: static-files */\n",
+        "tests/test_app.py": "def test_drafts(): pass\n",
+        "deploy/compose.yml": "# memory: 512m is the cap\n", "AGENTS.md": "Comments like `# memory: some-name (when)` point at one.\n",
+    })  # fmt: skip
+    [result] = lint.run(tmp_path, project(widget=False), GOLEM, ["theme-before-paint"])  # golem's own memory, pointed at
+    assert result.ok and result.found.checked == "2 memories in order, 3 comments pointing at them"
+    assert lint.summary([result]) == "Kept to golem's rules: 2 memories in order, 3 comments pointing at them."
+
+
+def test_a_memory_misread_naming_whats_gone_or_a_comment_naming_none_breaks_the_rule(tmp_path):
+    write(tmp_path, {
+        "docs/memory/draft-owner.md": note("draft-ownr", summary="x" * 130, extra="enforced_by: [tests/test_gone.py]\n"),
+        "docs/memory/old-path.md": note("old-path", paths="[src/app.py, src/renamed.py]"),
+        "docs/memory/area/nested.md": note("nested"),
+        "src/app.py": "# memory: draft-owner\n\nx = 1  # memory: no-such-memory (before x)\n",
+        "src/page.html": "<!-- memory: also-missing -->\n",
+    })  # fmt: skip
+    [result] = lint.run(tmp_path, project(widget=False), GOLEM)
+    assert result.found.problems == [
+        "docs/memory/area/nested.md: a memory goes straight in docs/memory/, not a folder in it, or golem never reads it",
+        "docs/memory/draft-owner.md: its name says 'draft-ownr' but its file is draft-owner.md",
+        "docs/memory/draft-owner.md: its summary is 130 characters, past 120",
+        "docs/memory/draft-owner.md: `tests/test_gone.py` in its enforced_by is nothing in the repo",
+        "docs/memory/old-path.md: its path `src/renamed.py` is nothing in the repo",
+        "src/app.py (line 3): `memory: no-such-memory` names no memory",
+        "src/page.html (line 1): `memory: also-missing` names no memory",
+    ]
+    told = lint.problem([result], tmp_path, GOLEM)
+    assert lint.summary([result]) == "7 problems with the project's memories"
+    assert "## memories golem can read" in told and "unless it still holds for what replaced it" in told
+
+
+def test_a_memory_whose_code_is_deleted_is_put_right_before_it_is_pushed(golem: Golem):
+    async def go():
+        golem.store.add_project("trees", "Trees", "Tree flashcards.")
+        golem.store.update_project("trees", widget=0)
+        job = golem.store.add_job("trees", "change", "rename the quiz", "feature")
+        golem.harness.script = by_label({
+            "change": [writes({"docs/memory/quiz-order.md": note("quiz-order", paths="[src/quiz.py]"), "src/cards.py": "x = 1\n"})],
+            "fix": [writes({"docs/memory/quiz-order.md": note("quiz-order", paths="[src/cards.py]")})],
+        })  # fmt: skip
+        await golem.finish()
+        assert golem.store.job(job.id).state == "done"
+        steps = [s for s in golem.store.steps(job.id) if s.kind == "lint"]
+        assert [(s.state, s.summary) for s in steps] == [
+            ("failed", "1 problem with the project's memories"), ("done", "Kept to golem's rules: 1 memory in order."),
+        ]  # fmt: skip
+        fix = next(c for c in golem.harness.calls if c.label == "fix")
+        assert "- docs/memory/quiz-order.md: its path `src/quiz.py` is nothing in the repo" in fix.prompt
+
+    run(go())
+
+
 # --- the lint block, in front of every push -------------------------------------------------
 
 
@@ -191,7 +257,7 @@ def test_with_the_widget_off_the_lint_has_nothing_to_check(golem: Golem):
         golem.harness.script = by_label({"change": [writes({"api.html": page(tag="")})]})
         await golem.finish()
         lint_step = next(s for s in golem.store.steps(job.id) if s.kind == "lint")
-        assert (lint_step.state, lint_step.summary) == ("skipped", "No rules to check: golem's widget is off for this project.")
+        assert (lint_step.state, lint_step.summary) == ("skipped", "Nothing to check: golem's widget is off for this project, and it has no memories.")
         assert plan.label(lint_step) == "lint" and golem.store.job(job.id).state == "done"
 
     run(go())
