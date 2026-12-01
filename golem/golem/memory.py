@@ -19,7 +19,7 @@ and are reached there: a `memory: <name>` comment at the code, or `golem memory 
 there is a commit: each memory shown in a prompt, opened by a run (`golem memory show`, or its
 file read), touched (a change merged that changed what it's about) or flagged as wrong. golem
 observes these; it never asks a worker what helped (a counterfactual it can't know, so it would
-make one up). Upkeep reads them to keep the memory true and small. Each job's are kept a row
+make one up). Upkeep (upkeep.py) reads them nightly to keep a project's memories true and small. Each job's are kept a row
 each too, with how a run opened a memory and the files it wrote, edited or deleted (snapshot), for
 the job's page (stories): where workers lean on memory, and where it fails them.
 
@@ -65,7 +65,7 @@ LISTS = ("paths", "enforced_by")
 class Entry:
     """A memory as written. `problems` says what's wrong with how it's written: it's still read,
     as well as it can be. golem's lint holds back a push of a project's with one (lint.py), and
-    upkeep puts golem's own right."""
+    upkeep finds any that got through (upkeep.py)."""
 
     name: str
     tier: str

@@ -108,7 +108,7 @@ phone.
   each run's time went, the size of each project's main), and `columns.txt`
   saying what each column means. Golem records no judgement of quality; you
   look at the sites. A project can run in a vacuum, as on a fresh golem
-  (lessons of its own starting empty, and each job a Claude Code of its own
+  (memories of its own starting empty, and each job a Claude Code of its own
   with nothing in it); nothing on the forms sets it yet.
 - **Modes:** how golem works, by name: who does the agent steps (Claude Code or
   OpenCode), on which models (and effort, where the harness has one), with which
@@ -189,6 +189,17 @@ phone.
   device. The panel is golem's own page, framed: your sign-in stays with golem,
   the app's code can't read it or press its buttons, and only golem's apps may
   frame it (no other golem page can be framed at all).
+- **Memory:** what workers learn about working on a project, a file each in
+  its `docs/memory/` (Emet: `golem/golem/memory.py`, `skills/memory.md`). Every
+  step's prompt lists the few every step should know; the rest are reached at
+  the code they're about. Each night (08:00 UTC by default), once nothing is
+  under way on a project, golem's upkeep checks its memories with code and, only
+  if something's off (a worker flagged one as wrong, it names files that are
+  gone, nobody has used it in a month), has a small agent weigh it: keep,
+  rewrite, merge, retire… Its changes go straight to main, memories alone, with
+  CI and no deploy. The project's **Memory** tab shows every memory and what
+  workers did with it, the flags, what upkeep did and why, and puts a retired
+  one back; Off, Manual or Nightly is set there too.
 - **golem's lint:** some decisions hold for every golem app, so golem checks
   them itself, in code, instead of trusting every worker and review to
   remember. Right before every push, the lint step checks the job's files

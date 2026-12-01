@@ -78,8 +78,10 @@ question need none.
 
 You have the code in front of you, so you're the best judge of a memory about it. One that's
 wrong: fix it in place if you're sure how, and say so in your message. One you're unsure of,
-or that misled you: `golem memory flag <name> "why"`, for golem's upkeep to weigh. Delete a
-memory only with what it's about: deleting the code deletes its memory, and its comments.
+or that misled you: `golem memory flag <name> "why"`: golem's upkeep weighs flags each night,
+against the code. Delete a memory only with what it's about: deleting the code deletes its
+memory, and its comments. A `memory:` comment naming a retired one (`golem memory show` says
+why it went): drop it, or point it at what replaced it, when you change that file.
 
 golem's lint checks every memory before a push: that it reads right, that the files in its
 `paths` and `enforced_by` are there, and that each `memory:` comment names one. Renaming or
