@@ -193,12 +193,17 @@ class Index:
     over: dict[str, int] = field(default_factory=dict)  # by tier: always-memories past the budget, left out
 
 
+LEGACY = ("docs/lessons.md", "docs/decisions.md")  # where a project kept its memory before, until it's moved
+
+
 def index(
-    tiers: dict[str, list[Entry]], budget: int = BUDGET, strength: Callable[[Entry], float] = lambda e: 0.0, legacy: str = ""
-) -> Index:
+    tiers: dict[str, list[Entry]], budget: int = BUDGET, strength: Callable[[Entry], float] = lambda e: 0.0, legacy: str = "",
+    older: Iterable[str] = (),
+) -> Index:  # fmt: skip
     """The memories every step should know, a line each, tier by tier (TIERS): past `budget` in a
-    tier, the strongest (`strength`, from what golem has seen of them). `legacy`: golem's lessons
-    file from before memories, whole, until it's moved into them."""
+    tier, the strongest (`strength`, from what golem has seen of them). Until they're moved into
+    memories: `legacy`, golem's lessons file from before, whole; `older`, the project's files
+    from before that are still there (LEGACY), for a worker to read as it did."""
     parts, shown, over = [], {}, {}
     heads = {"project": "This project's (`docs/memory/`)", "golem": "golem's, from every project (`$GOLEM_MEMORY_GOLEM`)"}
     for tier in TIERS:
@@ -213,6 +218,9 @@ def index(
         if local:
             lines.append(f"And {local} about one part of the code each: a `memory: <name>` comment there points at one, "
                          "and `golem memory for <path>` lists those about a file.")  # fmt: skip
+        if tier == "project" and (older := [f"`{name}`" for name in older]):
+            lines.append(f"Its older lessons and decisions are still in {' and '.join(older)}, until golem moves them into memories: "
+                         "read them before you change what they're about, as before.")  # fmt: skip
         parts.append(f"## {heads[tier]}\n\n" + "\n".join(lines))
         shown[tier] = [e.name for e in listed]
     if legacy.strip():
@@ -234,6 +242,12 @@ def about(entry: Entry, path: str) -> bool:
         if path == p or path.startswith(p + "/") or p.startswith(path + "/") or fnmatch.fnmatch(path, p):
             return True
     return False
+
+
+def touched(entries: Iterable[Entry], changed: Iterable[str]) -> list[str]:
+    """The memories about any of the files a change changed: what's about them may have changed with them."""
+    changed = list(changed)
+    return [e.name for e in entries if any(about(e, path) for path in changed)]
 
 
 def search(entries: Iterable[Entry], words: str) -> list[Entry]:

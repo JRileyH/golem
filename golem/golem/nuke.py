@@ -31,10 +31,11 @@ NOTHING = "Nothing to delete: golem has no projects, sites or files left."
 
 
 def leftovers(settings: Settings) -> list[Path]:
-    """What golem keeps besides its database: checkouts, run and triage logs, lessons, proposals."""
+    """What golem keeps besides its database: checkouts, run and triage logs, memories and lessons, proposals."""
     paths = sorted(settings.workspace_dir.iterdir()) if settings.workspace_dir.is_dir() else []
     state = settings.state_dir
-    return paths + [p for p in (state / "jobs", state / "triage", state / "proposals", state / "lessons.md", state / "lessons") if p.exists()]
+    kept = (state / "jobs", state / "triage", state / "proposals", state / "memory", state / "lessons.md", state / "lessons")
+    return paths + [p for p in kept if p.exists()]
 
 
 async def plan(settings: Settings, store: Store, deployer: Deployer) -> str:
@@ -50,7 +51,7 @@ async def plan(settings: Settings, store: Store, deployer: Deployer) -> str:
     if others:
         lines.append(f"- {len(others)} more site(s) the deployer has, with their data: {', '.join(others)}")
     if files:
-        lines.append(f"- everything in {settings.workspace_dir}, golem's run logs, triage log, lessons.md and proposals")
+        lines.append(f"- everything in {settings.workspace_dir}, golem's run logs, triage log, memories, lessons.md and proposals")
     lines += [
         "Kept: the stack, golem's news, and .env.",
         f"Not touched: the GitHub repos. Delete them at https://github.com/orgs/{settings.org}/repositories",

@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 from conftest import Golem
-from test_flow import TREES, by_label, idle_project, run
+from test_flow import TREES, by_label, idle_project, run, verdict
 
 from golem import memory, memorybaseline
 from golem.harness import model_env
@@ -236,6 +236,81 @@ def test_golem_memory_flag_says_one_was_wrong_for_upkeep(tmp_path, capsys):
     assert cli.main(["memory", "flag", "ci-cache", "x"], outside) == 1  # only in a step
     assert cli.main(["memory", "show", "ci-cache"], outside) == 0  # reading works anywhere, logged nowhere
     capsys.readouterr()
+
+
+# --- in a job (scheduler.py) ----------------------------------------------------------------
+
+QUIZ = """---
+name: quiz-scoring
+kind: rule
+scope: always
+paths: [src/quiz.js]
+summary: A wrong answer costs a point only after the first try.
+---
+The Architect asked for it so a first guess is free.
+"""
+CI_CACHE = "---\nname: ci-cache\nkind: gotcha\nscope: always\nsummary: Cache uv in CI.\n---\nIt halves CI.\n"
+
+
+def test_a_job_sees_golems_memory_and_what_its_runs_do_with_it_is_counted(golem: Golem, capsys):
+    from golem import cli
+
+    async def go():
+        room = await idle_project(golem)
+        slug = "tree-cards"
+        golem.settings.lessons().write_text("- deploys take a minute\n")  # golem's lessons from before memories
+        write(golem.settings.memory(), {"ci-cache.md": CI_CACHE})
+        write(golem.workspace.path(slug) / "docs", {"lessons.md": "- old lesson\n"})  # the project's, not moved yet
+        golem.store.retire_memory(slug, "project", "old-port", "The app listens on 8080.", "It listens on GOLEM_PORT now.")
+        golem.workspace.changed_files = ["src/quiz.js", "docs/memory/quiz-scoring.md"]
+
+        def change(call):
+            write(call.cwd / "docs" / "memory", {"quiz-scoring.md": QUIZ})  # as its docs step would
+            return verdict("done")
+
+        def review(call):
+            assert "- quiz-scoring (rule): A wrong answer costs a point only after the first try." in call.prompt  # its branch's own
+            assert "- ci-cache (gotcha): Cache uv in CI." in call.prompt and "- deploys take a minute" in call.prompt
+            assert "Its older lessons and decisions are still in `docs/lessons.md`, until golem moves them" in call.prompt
+            assert call.env["GOLEM_MEMORY_PROJECT"] == str(call.cwd / "docs" / "memory")
+            assert cli.main(["memory", "show", "quiz-scoring"], call.env) == 0
+            assert cli.main(["memory", "show", "old-port"], call.env) == 0 and "was retired on" in capsys.readouterr().out
+            assert cli.main(["memory", "flag", "ci-cache", "this project has no uv"], call.env) == 0  # flagged, never opened
+            return verdict("done")
+
+        golem.harness.script = by_label({"change": [change], "review": [review]})
+        job = await golem.ask(room, "add a quiz", workflow="change")
+        await golem.finish()
+        assert golem.store.job(job.id).state == "done"
+        mine = golem.store.memory_signals(slug, "project")
+        assert mine["quiz-scoring"]["shown"] >= 2 and mine["quiz-scoring"]["opened"] == 1  # review and docs listed it
+        assert mine["quiz-scoring"]["touched"] == 1  # the change merged changed what it's about
+        golems = golem.store.memory_signals("golem", "golem")
+        assert golems["ci-cache"]["flagged"] == 1 and golems["ci-cache"]["shown"] >= 3 and golems["ci-cache"]["opened"] == 0
+        [flag] = golem.store.memory_flags("golem", "golem")
+        assert (flag["why"], flag["job_id"]) == ("this project has no uv", job.id)
+        assert not golem.store.memory_flags(slug)
+
+    run(go())
+
+
+def test_a_runs_reads_of_memory_files_count_as_opened(golem: Golem):
+    async def go():
+        room = await idle_project(golem)
+        write(golem.settings.memory(), {"ci-cache.md": CI_CACHE})
+
+        def change(call):  # what Claude Code's log would say of a Read of golem's memory file
+            path = Path(call.env["GOLEM_MEMORY_GOLEM"]) / "ci-cache.md"
+            log = golem.store.runs(int(call.env["GOLEM_JOB"]))[-1]["log_path"]
+            write_log(Path(log), read_call(1, str(path), path.read_text()))
+            return verdict("done")
+
+        golem.harness.script = by_label({"change": [change]})
+        await golem.ask(room, "add a quiz", workflow="change")
+        await golem.until("review")
+        assert golem.store.memory_signals("golem", "golem")["ci-cache"]["opened"] == 1
+
+    run(go())
 
 
 # --- what golem has seen of them (store) ----------------------------------------------------

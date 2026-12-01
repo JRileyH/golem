@@ -132,6 +132,7 @@ class Workspace(Protocol):
     async def main_sha(self, slug: str) -> str: ...
     async def head(self, slug: str, *, job: int | None = None) -> str: ...
     async def lines(self, slug: str, since: str, *, job: int | None = None) -> int | None: ...
+    async def changed(self, slug: str, *, job: int | None = None) -> list[str]: ...
     async def ci(self, slug: str, sha: str) -> CI: ...
 
 
@@ -588,6 +589,12 @@ class GitHubWorkspace:
         code, out = await run("git", "diff", "--numstat", "--no-renames", since, "HEAD", cwd=self.where(slug, job))
         return changed_lines(out) if code == 0 else None
 
+    async def changed(self, slug: str, *, job: int | None = None) -> list[str]:
+        """The files the job's branch changed since it left main (a file renamed: both names), as
+        main is now: what merging it changes. Empty if git can't tell."""
+        code, out = await run("git", "diff", "--name-only", "--no-renames", "origin/main...HEAD", cwd=self.where(slug, job))
+        return [line for line in out.splitlines() if line.strip()] if code == 0 else []
+
     async def ci(self, slug: str, sha: str) -> CI:
         """The workflow runs on a commit, judged the way the deployer judges them."""
         repo = f"{self.org}/{slug}"
@@ -644,6 +651,7 @@ class LocalWorkspace:
         self.trees: set[int] = set()  # jobs with a tree
         self.commits = 0
         self.lines_per_commit = 10  # what `lines` says each commit changed
+        self.changed_files: list[str] = []  # what `changed` says a job's branch changed
         self.main: dict[str, str] = {}
         self.pushed: dict[tuple[str, str], str] = {}
         self.prs: dict[tuple[str, str], PullRequest] = {}
@@ -757,6 +765,9 @@ class LocalWorkspace:
             return self.lines_per_commit * max(self.commits - int(since, 16), 0)
         except ValueError:
             return None
+
+    async def changed(self, slug: str, *, job: int | None = None) -> list[str]:
+        return list(self.changed_files)
 
     async def clean(self, slug: str, *, job: int | None = None) -> bool:
         return True

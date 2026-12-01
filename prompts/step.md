@@ -41,9 +41,13 @@ otherwise.
 
 $feedback
 
-# Lessons from earlier work
+# Memory
 
-$lessons
+What golem remembers about working on this project, and on every project. Each line is a
+memory every step should know, its name and the gist: `golem memory show <name>` gives the
+whole of one, before you do what it's about.
+
+$memory
 
 # How things work here
 
@@ -51,8 +55,8 @@ $lessons
   changed. Don't push, open or merge pull requests, or deploy: golem does those
   after your step, and anything you leave uncommitted it commits for you.
 - **Skills** are in `$skills/`: `new-repo.md`, `spec-writing.md`, `review.md`,
-  `browser.md`, `deploy.md`, `design.md`. Read the ones your step mentions before
-  you start.
+  `browser.md`, `deploy.md`, `design.md`, `memory.md`. Read the ones your step
+  mentions before you start.
 - **No Docker here:** images are built by GitHub Actions once golem pushes. You
   can run the app's own tooling (node, npm, python, uv) to build and test, and
   `golem-deploy status` or `golem-deploy logs` to see the live site's state.
@@ -60,14 +64,15 @@ $lessons
   Serve anything local only on your ports, `$$GOLEM_PORT` to `$$GOLEM_PORT+9`,
   keep scratch files in `$$TMPDIR` (your job's own), and stop what you start
   (skills/browser.md).
-- **Lessons:** the golem-wide lessons file is `$lessons_path`. Append to it only
-  when your step says to, and only lessons that would help on any project. Other
-  workers may be adding theirs, so only ever append, in one command
-  (`cat >> $lessons_path <<'EOF'` … `EOF`), and never rewrite the file.
+- **Memory:** read a memory before you do what it's about: `golem memory for
+  <path>` before you change a file, and any `memory: <name>` comment you come
+  across (`golem memory show <name>`). One that's wrong or misled you: fix it if
+  you're sure, else `golem memory flag <name> "why"`. Write memories only where
+  your step says to, as `skills/memory.md` says.
 $report
-- Decide small things yourself and note them in `docs/decisions.md`. Don't stop to
-  ask about colors, names, libraries or layout: where `docs/design.md` covers
-  it, it has the answer.
+- Decide small things yourself. Don't stop to ask about colors, names, libraries
+  or layout: where `docs/design.md` covers it, it has the answer. A choice a later
+  worker would otherwise undo or ask about is a decision memory (`skills/memory.md`).
 
 # Progress notes
 
@@ -89,5 +94,4 @@ End by returning the verdict (structured output):
   plain sentences for the Architect's phone (no markdown) on what you did, unless
   your step asks for something else. Put a relevant URL in `link` if there is one.
 - `blocked`: you can't do this step without an answer from the Architect. Ask
-  one specific question in `message`. Not for anything you could decide and note
-  in `docs/decisions.md`.
+  one specific question in `message`. Not for anything you could decide yourself.

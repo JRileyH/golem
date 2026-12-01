@@ -39,13 +39,13 @@ class Prompts:
         steps: list[Step],
         branch: str,
         feedback: list[str],
-        lessons: str,
+        memory: str,
         outputs: list[dict] = (),
         after: str = "",
-        lessons_path: Path | None = None,
     ) -> str:
         """An agent step: its block's instructions (with what the blocks before found, Scheduler.instructions)
-        in golem's frame. A block with several outputs ends with the one it takes instead of done."""
+        in golem's frame, with the memory every step should know (memory.index). A block with several
+        outputs ends with the one it takes instead of done."""
         s = self.settings
         if outputs:
             ways = "\n".join(f"- `{o['name']}`: {o.get('about') or ''}".rstrip(": ") for o in outputs)
@@ -78,8 +78,7 @@ class Prompts:
             instructions=instructions,
             earlier=earlier,
             feedback=format_feedback(feedback),
-            lessons=lessons.strip() or "(none yet)",
-            lessons_path=lessons_path or s.lessons(),
+            memory=memory.strip() or "(none yet)",
             report=self.snippet("report"),
             skills=s.process_dir / "skills",
         )

@@ -34,3 +34,4 @@ async def forget_project(project: Project, settings: Settings, store: Store, wor
     if card and card.image:  # its screenshot on the projects page
         (settings.state_dir / "cards" / card.image).unlink(missing_ok=True)
     settings.lessons(project.slug).unlink(missing_ok=True)  # a project in a vacuum's own lessons
+    await asyncio.to_thread(shutil.rmtree, settings.memory(project.slug), ignore_errors=True)  # and memories

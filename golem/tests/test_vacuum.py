@@ -22,7 +22,8 @@ def test_a_project_in_a_vacuum_runs_as_on_a_fresh_golem(golem):
         await golem.step()
         spec = golem.harness.calls[-1]
         assert "golem's lesson from before" not in spec.prompt
-        assert str(golem.settings.lessons("trees")) in spec.prompt  # where its own go
+        assert spec.env["GOLEM_MEMORY_GOLEM"] == str(golem.settings.memory("trees"))  # where its own go
+        assert golem.settings.memory("trees").is_dir() and not any(golem.settings.memory("trees").iterdir())  # from nothing
         config = golem.settings.job_claude(job.id)
         assert spec.env["CLAUDE_CONFIG_DIR"] == str(config) and config.is_dir()  # a Claude Code of its own, as freshly installed
         assert spec.env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] == "1"
@@ -45,5 +46,6 @@ def test_a_usual_project_shares_golems_lessons_and_claude_code(golem):
         await golem.step()
         call = golem.harness.calls[-1]
         assert "golem's lesson" in call.prompt and call.env.get("CLAUDE_CONFIG_DIR") == os.environ.get("CLAUDE_CONFIG_DIR")  # golem's own
+        assert call.env["GOLEM_MEMORY_GOLEM"] == str(golem.settings.memory())
 
     run(go())

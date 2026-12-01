@@ -80,9 +80,14 @@ class Settings:
         return f"https://github.com/{self.org}/{slug}"
 
     def lessons(self, slug: str = "") -> Path:
-        """The lessons file workers read and add to: golem's, or a project's own (one that runs in a
-        vacuum has one, starting empty, as on a fresh golem)."""
+        """golem's lessons file from before memories (memory.py), or a project in a vacuum's own:
+        what's in it goes into every step's prompt until it's moved into memories."""
         return self.state_dir / "lessons" / f"{slug}.md" if slug else self.state_dir / "lessons.md"
+
+    def memory(self, slug: str = "") -> Path:
+        """golem's own memories, a file each, for every project (memory.py); a project in a vacuum
+        has its own, starting empty, as on a fresh golem."""
+        return self.state_dir / "memory" / (f"vacuum-{slug}" if slug else "golem")
 
     def job_logs(self, job_id: int) -> Path:
         """Where a job's runs are logged, one compressed event stream per run."""

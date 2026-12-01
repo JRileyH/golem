@@ -78,11 +78,12 @@ class Bot:
             project = self.store.add_project(slug, name.strip()[:60], about.summary, mode="")
             if tag and (found := self.store.tag(tag)):
                 project = self.store.update_project(slug, tag=found.name)
-            if vacuum:  # lessons of its own, from nothing (Settings.lessons)
+            if vacuum:  # golem's memory of its own, from nothing (Settings.memory; Settings.lessons from before)
                 project = self.store.update_project(slug, vacuum=1)
                 own = self.settings.lessons(slug)
                 own.parent.mkdir(parents=True, exist_ok=True)
                 own.write_text("")
+                self.settings.memory(slug).mkdir(parents=True, exist_ok=True)
             title = about.title or project.name  # without a model: what the Architect called it, not their first line cut short
             job = self.start_job(project, wf, plan.mode_for(project, mode or ""), idea.strip(), title, kind="new")
             await self.chat.heard(slug, idea.strip(), job=job.id)
@@ -226,6 +227,8 @@ class Bot:
         project = self.store.move_project(old, new)
         if (lessons := self.settings.lessons(old)).exists():  # a project in a vacuum's own lessons go with it
             lessons.rename(self.settings.lessons(new))
+        if (own := self.settings.memory(old)).exists():  # and its own memories
+            own.rename(self.settings.memory(new))
         url, repo = self.settings.project_url(new), self.settings.repo_url(new)
 
         request = (

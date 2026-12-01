@@ -740,11 +740,9 @@ class Scheduler:
         elif job.start == DIGEST:
             prompt, resume = self.digest_prompt(job, project), None
         else:
-            lessons_path = self.lessons_path(project)
-            lessons = lessons_path.read_text() if lessons_path.exists() else ""
             steps = plan.shown(self.store.steps(job.id))
-            prompt, resume = self.prompts.step(project, job, intro, instructions, step, steps, branch, feedback, lessons, outputs,
-                                               self.after(job, step, outputs), lessons_path), None  # fmt: skip
+            prompt, resume = self.prompts.step(project, job, intro, instructions, step, steps, branch, feedback,
+                                               self.memory_index(project, job), outputs, self.after(job, step, outputs)), None  # fmt: skip
 
         contract = block.get("contract") or ""
         schema = {"options": options.SCHEMA, "design": options.DESIGN_SCHEMA, "propose": proposals.SCHEMA}.get(contract)
@@ -976,6 +974,9 @@ class Scheduler:
         seen = notes.stat().st_size if notes.exists() else 0  # notes from earlier steps were passed on then
         filed = self.reports_path(job)
         filed_before = filed.stat().st_size if filed.exists() else 0  # earlier runs' reports were read then
+        asked = self.memory_log(job)
+        asked_before = asked.stat().st_size if asked.exists() else 0  # and what they asked of golem's memory
+        self.write_retired(project, job)
         run = asyncio.create_task(
             harness.run(
                 cwd=self.checkout(project, job),
@@ -998,6 +999,7 @@ class Scheduler:
             await asyncio.wait({run})
             self.store.finish_run(run_id, "killed", glance=_glance(log_path))
             self.take_reports(job, project, current, run_id, str(chosen), filed_before)
+            self.take_memory(job, project, current, run_id, asked_before, log_path)
             raise
         finally:
             monitor.cancel()
@@ -1007,6 +1009,7 @@ class Scheduler:
             result = run.result()
         self.store.finish_run(run_id, result.outcome, session_id=result.session_id, glance=_glance(log_path), **result.usage)
         self.take_reports(job, project, current, run_id, str(chosen), filed_before)
+        self.take_memory(job, project, current, run_id, asked_before, log_path)
         return result
 
     def clear_claude_config(self, job: Job, step: Step) -> None:
@@ -1427,8 +1430,20 @@ class Scheduler:
             await self.workspace.after_merge(project.slug, self.branch(job), job=self.tree(job))
             url = f"{self.settings.repo_url(project.slug)}/pull/{number}"
             return Outcome("done", f"PR #{number} was merged already, as {sha[:7]}.", {"pr": url, "commit": self.commit_url(project, sha)})
+        try:  # what it changes, read before the merge takes the branch away
+            changed = await self.workspace.changed(project.slug, job=self.tree(job))
+        except WorkspaceError:
+            changed = []
         sha = await self.workspace.merge(project.slug, pr, self.branch(job), job=self.tree(job))
+        self.memory_touched(project, job, changed)
         return Outcome("done", f"Merged PR #{pr.number} as {sha[:7]}.", {"pr": pr.url, "commit": self.commit_url(project, sha)})
+
+    def memory_touched(self, project: Project, job: Job, changed: list[str]) -> None:
+        """The project's memories about what a change merged changed, counted as touched: what
+        they say may have changed with it, and one never touched may be about nothing now."""
+        if changed:
+            entries = memory.load(self.memory_folders(project, job)["project"], "project")
+            self.store.memory_seen(project.slug, "project", memory.touched(entries, changed), "touched")
 
     async def do_deploy(self, job: Job, project: Project, step: Step) -> Outcome:
         """Deploy main once its CI passes; done only when the deployer has the site answering.
@@ -1977,9 +1992,76 @@ class Scheduler:
         return f"{self.settings.repo_url(project.slug)}/commit/{sha}"
 
     def lessons_path(self, project: Project) -> Path:
-        """The lessons file the project's workers read and add to: its own, from nothing, for a
-        project in a vacuum, else golem's."""
+        """golem's lessons file from before memories (a project in a vacuum's own): whole in every
+        step's prompt, after the memory index, until it's moved into memories."""
         return self.settings.lessons(project.slug if project.vacuum else "")
+
+    # --- memory (memory.py) ---------------------------------------------------
+
+    def memory_folders(self, project: Project, job: Job) -> dict[str, Path]:
+        """Where a job's memories are, by tier: the project's in the job's checkout (a branch sees
+        what it wrote), and golem's for every project (a project in a vacuum's own)."""
+        return {"project": self.checkout(project, job) / memory.FOLDER, "golem": self.settings.memory(project.slug if project.vacuum else "")}
+
+    def memory_owner(self, project: Project, tier: str) -> str:
+        """Whose a tier's memories are, as golem keeps what it sees of them: the project's own, or
+        golem's (a project in a vacuum's golem tier is its own)."""
+        return project.slug if tier == "project" or project.vacuum else INTERNAL
+
+    def memory_index(self, project: Project, job: Job) -> str:
+        """What a step's prompt says of golem's memory (memory.index), each memory it lists
+        counted as shown."""
+        folders, checkout = self.memory_folders(project, job), self.checkout(project, job)
+        tiers = {tier: memory.load(folder, tier) for tier, folder in folders.items()}
+        seen = {tier: memory.strength(self.store.memory_signals(self.memory_owner(project, tier), tier)) for tier in tiers}
+        legacy = self.lessons_path(project)
+        idx = memory.index(
+            tiers, strength=lambda e: seen[e.tier](e), legacy=legacy.read_text(errors="replace") if legacy.is_file() else "",
+            older=[name for name in memory.LEGACY if (checkout / name).is_file()],
+        )  # fmt: skip
+        for tier, names in idx.shown.items():
+            self.store.memory_seen(self.memory_owner(project, tier), tier, names, "shown")
+        return idx.text
+
+    def memory_log(self, job: Job) -> Path:
+        """Where a worker's `golem memory` notes what it opened and flagged, a JSON line each (cli.py)."""
+        return self.settings.job_logs(job.id) / "memory.jsonl"
+
+    def memory_retired(self, job: Job) -> Path:
+        """The memories retired, for `golem memory` to say so of one asked after: written as each run starts."""
+        return self.settings.job_logs(job.id) / "memory-retired.json"
+
+    def write_retired(self, project: Project, job: Job) -> None:
+        retired = {tier: self.store.memory_tombstones(self.memory_owner(project, tier), tier) for tier in memory.TIERS}
+        path = self.memory_retired(job)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(retired))
+
+    def take_memory(self, job: Job, project: Project, step: Step, run_id: int, offset: int, log_path: Path) -> None:
+        """What a run did with golem's memory, counted: the memories it opened (`golem memory show`
+        or `for`, or their files read) and flagged (`golem memory flag`, its words with no secrets:
+        upkeep's prompt and golem's pages show them)."""
+        if project.slug == INTERNAL:
+            return
+        lines, _ = _new_lines(self.memory_log(job), offset)
+        opened: set[tuple[str, str]] = set()
+        for line in lines:
+            try:
+                said = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(said, dict) or str(said.get("run")) != str(run_id) or said.get("tier") not in memory.TIERS or not said.get("name"):
+                continue
+            tier, name = said["tier"], str(said["name"])
+            if said.get("do") in ("show", "for"):
+                opened.add((tier, name))
+            elif said.get("do") == "flag" and str(said.get("why") or "").strip():
+                why = reports.redact(str(said["why"])[:2000], os.environ)
+                self.store.flag_memory(self.memory_owner(project, tier), tier, name, why, job.id, step.id, run_id)
+        opened |= memory.opened(Tail(log_path).events(), self.memory_folders(project, job))
+        for tier in memory.TIERS:
+            if names := [n for t, n in opened if t == tier]:
+                self.store.memory_seen(self.memory_owner(project, tier), tier, names, "opened")
 
     def error_log(self, job: Job, step: Step) -> Path:
         """Where all that a step's failed commands printed is kept, each try after the last."""
@@ -2001,12 +2083,20 @@ class Scheduler:
         env = model_env(WORKER_ENV_DENY)  # Claude Code's own memory off: what it knows is its repo and golem's memory
         slot = self.running[job.id].slot if job.id in self.running else 0
         tmp = str(self.settings.job_tmp(job.id))
+        folders = self.memory_folders(project, job)
+        folders["golem"].mkdir(parents=True, exist_ok=True)  # where a worker writes golem's memories (skills/memory.md)
         env.update(
             GOLEM_SLUG=project.slug,
             GOLEM_JOB=str(job.id),
             GOLEM_PROGRESS=str(self.progress_path(job)),
             # golem's own jobs (its triage) file no reports about golem: they'd be about themselves.
             GOLEM_REPORTS="" if project.slug == INTERNAL else str(self.reports_path(job)),
+            # golem's memory (memory.py, cli.py): where each tier's memories are, and where `golem
+            # memory` notes what the run opened and flagged (nowhere for golem's own jobs).
+            GOLEM_MEMORY_PROJECT=str(folders["project"]),
+            GOLEM_MEMORY_GOLEM=str(folders["golem"]),
+            GOLEM_MEMORY_LOG="" if project.slug == INTERNAL else str(self.memory_log(job)),
+            GOLEM_MEMORY_RETIRED=str(self.memory_retired(job)),
             GOLEM_URL=self.settings.project_url(project.slug),
             GOLEM_WIDGET=f"{self.settings.url('golem')}/widget.js",  # every page of the app loads it (skills/new-repo.md)
             GITHUB_ORG=self.settings.org,

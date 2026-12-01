@@ -215,11 +215,11 @@ def test_step_prompts_are_fully_filled_in(golem):
         prompt = golem.harness.calls[-1].prompt
         assert '>> "$GOLEM_PROGRESS"' in prompt  # an environment variable, not a placeholder
         rest = prompt.replace("$(", "")
-        for name in ("$GOLEM_PROGRESS", "$GOLEM_PORT", "$TMPDIR"):  # environment variables too
+        for name in ("$GOLEM_PROGRESS", "$GOLEM_PORT", "$TMPDIR", "$GOLEM_MEMORY_GOLEM"):  # environment variables too
             rest = rest.replace(name, "")
         assert "$" not in rest
         assert "only on your ports, `$GOLEM_PORT` to `$GOLEM_PORT+9`" in prompt
-        assert "never rewrite the file.\n- **Reports about golem:**" in prompt  # the standing order, in its place
+        assert "as `skills/memory.md` says.\n- **Reports about golem:**" in prompt  # the standing order, in its place
         assert "# Your step: spec" in prompt
         assert "on the branch `golem/job-1`" in prompt
         assert "Don't push, open or merge pull requests, or deploy" in prompt
@@ -1734,7 +1734,7 @@ def test_nuke_says_what_will_go_then_deletes_it_all(golem):
             "- 1 project(s), each with its site and data, checkout, jobs, run logs and conversation:\n"
             "    tree-cards (Tree Cards)\n"
             "- 2 more site(s) the deployer has, with their data: hello, zz-old\n"
-            f"- everything in {golem.settings.workspace_dir}, golem's run logs, triage log, lessons.md and proposals\n"
+            f"- everything in {golem.settings.workspace_dir}, golem's run logs, triage log, memories, lessons.md and proposals\n"
             "Kept: the stack, golem's news, and .env.\n"
             "Not touched: the GitHub repos. Delete them at https://github.com/orgs/unlaunched/repositories"
         )
