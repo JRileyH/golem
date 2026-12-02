@@ -64,9 +64,9 @@ Place names are from the [vocabulary](README.md#vocabulary).
 | # | Feature | Where it shows up |
 | --- | --- | --- |
 | F27 | **Project proposals** | the Proposals tab (open ones, What you decided, How golem proposes); Jobs pane → "golem proposes N ›" (a link to it); Now → Needs you, folded per project |
-| F28 | **Reports about golem** | Reports; Sheet → Create a report; Insights → Fix next → Report to triage |
-| F29 | **golem's fixes to itself** | Reports → golem proposes fixes to itself; Now → Needs you (folded, while some wait); Fix page; Reports → What you decided |
-| F30 | **Triage** (reports → fixes) | Reports → Triage |
+| F28 | **Reports about golem** | Reports; Sheet → Create a report; Insights → Fix next → Report to triage (Report it, off a golem dev's box); Reports → Send to maintainers (off a golem dev's box) |
+| F29 | **golem's fixes to itself** (a golem dev's box only) | Reports → golem proposes fixes to itself; Now → Needs you (folded, while some wait); Fix page; Reports → What you decided |
+| F30 | **Triage** (reports → fixes; a golem dev's box only) | Reports → Triage |
 
 ## Understanding golem
 

@@ -3,7 +3,8 @@ much each step varies, then the usage. Trials: which mode won follows it (trials
 
 Built for one question, "what should golem get better at next?", so it opens with time to live and
 the Fix next list, each suggestion with what it would save a change, its lever, the jobs that show
-it, and (signed in) a button that files it as a report for golem's triage to turn into a fix. Below
+it, and (signed in) a button that files it as a report: for golem's triage to turn into a fix on a
+golem dev's box, else to send to golem's maintainers from the Reports page. Below
 that, the evidence: an average change's time as one bar, split into its steps, with the slowest
 10%'s under it; then each step's time in every change, as dots on a log scale, so a step taking
 seconds reads as clearly as one taking an hour, and the dots far out of line link to their jobs.
@@ -29,8 +30,9 @@ TICKS = ((60, "1m"), (300, "5m"), (1200, "20m"), (3600, "1h"), (4 * 3600, "4h"),
 BAND_NAMES = {"small": f"Small (up to {SMALL} lines)", "medium": f"Medium (up to {MEDIUM})", "large": "Large", "": "Size not known"}
 
 
-def page(r: Report, days: int | None, signed_in: bool, filed: dict[str, Filed], now: datetime | None = None) -> str:
-    """The page, above Trials. `filed`: the reports already filed from its suggestions, by key."""
+def page(r: Report, days: int | None, signed_in: bool, filed: dict[str, Filed], now: datetime | None = None, dev: bool = True) -> str:
+    """The page, above Trials. `filed`: the reports already filed from its suggestions, by key.
+    `dev`: a golem dev's box, whose reports go to its triage (GOLEM_DEV)."""
     now = now or datetime.now(UTC)
     head = _windows(r, days)
     if not r.changes and not r.unshipped:
@@ -38,7 +40,7 @@ def page(r: Report, days: int | None, signed_in: bool, filed: dict[str, Filed], 
     return (
         f"<section class=insights>{head}"
         + headline(r, days, now)
-        + fix_next(r.findings, len(r.changes), days, signed_in, filed)
+        + fix_next(r.findings, len(r.changes), days, signed_in, filed, dev)
         + anatomy(r.changes)
         + spread(r.changes)
         + usage(r)
@@ -123,21 +125,23 @@ def sparkline(points: list[tuple[datetime, float | None, int]]) -> str:
 # --- fix next --------------------------------------------------------------------------------
 
 
-def fix_next(found: list[Finding], changes: int, days: int | None, signed_in: bool, filed: dict[str, Filed]) -> str:
+def fix_next(found: list[Finding], changes: int, days: int | None, signed_in: bool, filed: dict[str, Filed], dev: bool = True) -> str:
     intro = ("<p class=sub>What cost golem time it needn't have, the most first. Each says about how much time to live fixing it "
              "would save a change, at most, and which lever it takes.</p>")  # fmt: skip
     if not found:
         empty = ("Nothing stands out: no check found time worth winning back." if changes >= 3
                  else f"Only {changes} change{'s' if changes != 1 else ''} so far: the checks need a few more to find a pattern.")  # fmt: skip
         return f"<section class='card fixnext'><h2>Fix next</h2>{intro}<p class=empty>{empty}</p></section>"
-    items = [suggestion(f, days, signed_in, filed.get(f.key)) for f in found]
+    items = [suggestion(f, days, signed_in, filed.get(f.key), dev) for f in found]
     more = ""
     if len(items) > SHOWN:
         more = f"<details><summary>{len(items) - SHOWN} more</summary><ol start={SHOWN + 1}>{''.join(items[SHOWN:])}</ol></details>"
     return f"<section class='card fixnext' id=fix-next><h2>Fix next</h2>{intro}<ol>{''.join(items[:SHOWN])}</ol>{more}</section>"
 
 
-def suggestion(f: Finding, days: int | None, signed_in: bool, filed: Filed | None) -> str:
+def suggestion(f: Finding, days: int | None, signed_in: bool, filed: Filed | None, dev: bool = True) -> str:
+    """One suggestion. Its button files it as a report: for triage on a golem dev's box, else to
+    send to golem's maintainers from the Reports page."""
     lever, where = LEVERS[f.lever]
     examples = " ".join(
         f"<a href='{projectpage.href(c.job)}' title='{escape(c.job.slug)}: {escape(c.job.title or c.job.request[:60])}'>#{c.job.id}</a>"
@@ -145,11 +149,11 @@ def suggestion(f: Finding, days: int | None, signed_in: bool, filed: Filed | Non
     )
     report = ""
     if filed is not None and filed.state in ("new", "triaged"):
-        report = f"<a class=filed href='/reports'>Reported for triage (#{filed.id})</a>"
+        report = f"<a class=filed href='/reports'>{'Reported for triage' if dev else 'Reported'} (#{filed.id})</a>"
     elif signed_in:
         window = str(days) if days else "all"
         report = (f"<form method=post action=/act class=inline>{_hidden(action='report-insight', value=f'{window}:{f.key}', back=_back(days))}"
-                  "<button>Report to triage</button></form>")  # fmt: skip
+                  f"<button>{'Report to triage' if dev else 'Report it'}</button></form>")  # fmt: skip
     return (
         f"<li><div class=fn-head><b>{escape(f.title)}</b><span class=saves>{_saves(f.minutes)}</span></div>"
         + "".join(f"<p>{escape(line)}</p>" for line in f.detail)

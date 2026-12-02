@@ -130,6 +130,8 @@ class Golem:
                 process_dir=REPO,
                 web_password="pw",
                 tmp_dir=tmp / "tmp",
+                dev=True,  # golem's own tests are a golem dev's box: its dev features on (GOLEM_DEV)
+                source="JRileyH/golem",
             ),
             **overrides,
         )

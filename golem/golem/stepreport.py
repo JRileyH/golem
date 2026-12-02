@@ -155,8 +155,11 @@ def collect(raw: object, said: str) -> dict | None:
     return made
 
 
-def announcement(r: Report, label: str, triage_on: bool) -> str:
-    """What golem says in the job's activity once it's filed the report."""
+def announcement(r: Report, label: str, triage_on: bool, dev: bool = True) -> str:
+    """What golem says in the job's activity once it's filed the report. On a box that isn't a
+    golem dev's there's no triage: the Architect sends it to golem's maintainers, if they like."""
+    if not dev:
+        return f"Filed report #{r.id} about {label}: {r.summary} Send it to golem's maintainers from the Reports page, if you like."
     after = (
         "Triage reads it first, the next time golem's idle, an hour from now at the soonest."
         if triage_on

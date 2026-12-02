@@ -469,7 +469,10 @@ class Control:
         return f"golem's triage runs in {found[value].name + ' mode' if value else 'golem’s default mode'}."
 
     def set_triage(self, on: bool) -> str:
-        """Whether golem triages the reports about itself when it's idle (triage.py)."""
+        """Whether golem triages the reports about itself when it's idle (triage.py). A golem dev's
+        box only: its fixes are to golem's repo."""
+        if not self.scheduler.settings.dev:
+            raise ControlError("Triage is for golem's maintainers' boxes (GOLEM_DEV): send reports to them from the Reports page.")
         self.store.put("triage", triage.ON if on else "off")
         if on:
             return "golem triages the reports about itself when it has nothing else to do."
@@ -489,6 +492,8 @@ class Control:
             raise ControlError("A report on that step is being written already.")
         stepreport.start(self.store, step, said)
         self.scheduler.wake()
+        if not self.scheduler.settings.dev:
+            return "An agent's reading the step's logs to write a report. It's filed on the Reports page, to send to golem's maintainers."
         return "An agent's reading the step's logs to write a report. It's filed on the Reports page, for golem's triage."
 
     def report_insight(self, value: str) -> str:
@@ -507,6 +512,8 @@ class Control:
         summary, detail = insights.as_report(found, r, days)
         filed = self.store.add_report(found.kind, "costly", summary, detail, source="architect", fingerprint=fingerprint)
         self.scheduler.wake()
+        if not self.scheduler.settings.dev:
+            return f"Reported: report #{filed.id}, on the Reports page, to send to golem's maintainers."
         return f"Reported for golem's triage: report #{filed.id}, on the Reports page."
 
     def auto_upgrade(self, on: bool) -> str:

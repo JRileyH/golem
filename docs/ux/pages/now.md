@@ -46,7 +46,7 @@ What it's for: work across every project, what needs the Architect first, and go
 3. **Needs you**:
    - a **Job card** with its **Ask card** for each job waiting on the Architect;
    - **Proposal cards**, folded per project: "<project> golem proposes N: titles…" with a Thumbs badge; the project's name goes to its Proposals tab;
-   - golem's fixes to itself, folded: "golem proposes N fix(es) to itself", linking to Reports.
+   - golem's fixes to itself, folded: "golem proposes N fix(es) to itself", linking to Reports. A golem dev's box only.
 
    (`now._card`, `now._proposals`)
 4. **Running**: Job cards with "▸ latest worker note", no Ask card.

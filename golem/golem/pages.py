@@ -116,6 +116,7 @@ class SheetData:
     reporting: bool = False  # a report on it is being written
     reported: int | None = None  # the report on it they asked for, once it's filed
     memory: list[memory.Story] = field(default_factory=list)  # what its job did with memories (signed in)
+    dev: bool = True  # a golem dev's box: reports go to its triage, not to golem's maintainers (GOLEM_DEV)
 
 
 # --- the page -------------------------------------------------------------------------
@@ -565,7 +566,9 @@ def report_part(d: SheetData, back: str) -> str:
         f"<form method=post action=/act class='reply report-ask'>{_hidden(action='report-step', job=d.lane.job.id, step=d.step.id, back=back)}"
         "<textarea name=value rows=2 maxlength=2000 placeholder='What did you see? (optional) It hung for an hour on…' "
         "aria-label='What you saw (optional)'></textarea><button>Create a report</button></form>"
-        "<p class=hint>For trouble with golem itself: an agent reads this step's logs and files a report for golem's triage.</p>"
+        + ("<p class=hint>For trouble with golem itself: an agent reads this step's logs and files a report for golem's triage.</p>" if d.dev else
+           "<p class=hint>For trouble with golem itself: an agent reads this step's logs and files a report, which you can send "
+           "to golem's maintainers from the Reports page.</p>")  # fmt: skip
     )
 
 

@@ -340,8 +340,9 @@ class Scheduler:
 
     def triage_reports(self) -> Job | None:
         """With nothing else to do (a worker spare), golem's triage of the reports about itself, if
-        it's on and they're due one (triage.py)."""
-        if not triage.due(self.store, datetime.now(UTC), spare=self.counted() < self.workers):
+        it's on and they're due one (triage.py). Only on a golem dev's box: anyone else's sends
+        reports to golem's maintainers instead, since its fixes are to golem's repo."""
+        if not self.settings.dev or not triage.due(self.store, datetime.now(UTC), spare=self.counted() < self.workers):
             return None
         job = triage.start(self.store)
         log.info("job %s: %s", job.id, job.request)
@@ -1000,7 +1001,8 @@ class Scheduler:
         where = self.store.project(of.slug)
         if where is not None:
             on = self.store.get("triage") == triage.ON
-            await self.say(where, stepreport.announcement(filed, plan.label(about), on), notice=True, job=of.id, step=about.id)
+            said = stepreport.announcement(filed, plan.label(about), on, self.settings.dev)
+            await self.say(where, said, notice=True, job=of.id, step=about.id)
         return Outcome("done", message or f"Filed report #{filed.id}.")
 
     def after(self, job: Job, step: Step, outputs: list[dict]) -> str:

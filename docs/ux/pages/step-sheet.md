@@ -53,7 +53,7 @@ Code: `web.show_step` → `sheet_html` → `pages.sheet`, `pages.sheet_controls`
     - This step only: model and effort (`step-setting`);
     - Context for this step only… → Add (`note`);
     - Skip / Undo skip (`skip`/`restore`), on an optional step still to come: a step waiting on the Architect is answered from its Ask card instead;
-    - on a stopped or failed step, **Create a report** (`report-step`). After that it shows "An agent's writing a report…" or "You reported this step: report #N" → Reports.
+    - on a stopped or failed step, **Create a report** (`report-step`). After that it shows "An agent's writing a report…" or "You reported this step: report #N" → Reports. Its hint says the report is for golem's triage, or, off a golem dev's box, for the Architect to send to golem's maintainers from Reports.
 
 ## How you get here
 

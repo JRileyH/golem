@@ -33,6 +33,13 @@ class Settings:
     # kept clear of what runs leave there (memory.quarantine). Only ever the one golem is told
     # of: None leaves every configuration alone, a developer's own included.
     claude_config: Path | None = None
+    # GOLEM_DEV: this box is a golem dev's, whoever maintains golem's repo, so it has the features
+    # for changing golem: triage of the reports about it into fixes (triage.py), Golem-Fix trailers.
+    # Anyone else's box sends reports to golem's maintainers instead (reportspage.send_url).
+    dev: bool = False
+    # golem's source on GitHub, owner/repo (GOLEM_SOURCE, which bootstrap reads from the
+    # checkout's origin): where reports sent to its maintainers become issues. "" if unknown.
+    source: str = ""
 
     @classmethod
     def from_env(cls, env: dict[str, str] = os.environ) -> Settings:
@@ -62,6 +69,8 @@ class Settings:
             web_password=web_password,
             platform=env.get("GOLEM_PLATFORM") or _platform(),
             claude_config=Path(env["CLAUDE_CONFIG_DIR"]) if env.get("CLAUDE_CONFIG_DIR") else None,
+            dev=env.get("GOLEM_DEV", "false").lower() == "true",
+            source=env.get("GOLEM_SOURCE", "") if "/" in env.get("GOLEM_SOURCE", "") else "",
             **defaults,
         )
 

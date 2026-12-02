@@ -58,6 +58,39 @@ Architect decided on them.
 3. **What you decided** (when any): 👍/👎, the fix's name and title (taken ones → Fix page, "· fixed" once golem runs it), and the reason. Fixes still being made are under Fixes you took instead.
 4. **Triage**, setting rows: **Triage** On/Off, **Mode**; then "Lately:" (recent triage jobs, job #N → its Step page, with state, age and cost); the fold **What golem has learned from your decisions** on its fixes, once there's a brief (as on the Proposals tab; R2); "How it works" folded, which ends by pointing at `just reset-reports`. Starting reports and triage over is on the box only, over ssh (`resetreports.py`): no page offers it.
 
+## On a box that isn't a golem dev's
+
+`GOLEM_DEV=false` (anyone running golem who doesn't maintain its repo): golem's maintainers
+fix golem, so this page has no fixes, no Fixes you took, no What you decided and no Triage
+card, and Now and the Count never show golem's fixes (the Fix page is a 404).
+`reportspage.maintainers_page`:
+
+```
+┌─ Top bar:                         Reports ───────────────┐
+│ Reports                                                  │
+│ hint: what reports are; Send to maintainers opens a new  │
+│ issue on <owner>/golem, to read over and submit          │
+│ [New] All                                                │
+│ [All] Workers'  Golem's  Yours                           │
+│ ┌──────────────────────────────────────────────────────┐ │
+│ │ ▾ [blocked] Worker on job 90: couldn't test in a… 1d │ │
+│ │   #12 · environment · trees · build · golem abc1234  │ │
+│ │   detail…                                            │ │
+│ │   [Send to maintainers ↗]                            │ │
+│ └──────────────────────────────────────────────────────┘ │
+└──────────────────────────────────────────────────────────┘
+```
+
+- The **state filter** is New / All (with no triage, reports stay New).
+- **Send to maintainers ↗**, in an opened report, after its detail: a new tab with a new
+  GitHub issue on golem's repo (`GOLEM_SOURCE`, from the checkout's origin) filled in by
+  `reportspage.send_url`: the title "[kind] Worker: what happened", and a body with the impact,
+  the golem commit and channel it ran, the step and model, how often, and the detail (its start
+  and end, if it's too long for a link). It leaves out the project and the job's number. The
+  Architect reads it over and submits it from their own GitHub account, or doesn't: golem never
+  sends anything itself.
+- Without `GOLEM_SOURCE`, the hint says to run `bin/bootstrap.sh` and there's no button.
+
 ## Fix page
 
 `/reports/proposals/<id>` · Back link ‹ Reports · `reportspage.fix_page`. One card: the fix's

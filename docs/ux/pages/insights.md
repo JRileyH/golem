@@ -92,7 +92,9 @@ always the biggest and saying so changes nothing.
      (`control.report_insight`, source architect, fingerprint `insights:<key>`), worked out again
      from the window so what's filed is what golem found. Triage reads it first, like any report
      the Architect asked for, and can turn it into a fix to golem. While the report is new or being
-     triaged, the button reads **Reported for triage (#12)** → Reports.
+     triaged, the button reads **Reported for triage (#12)** → Reports. On a box that isn't a
+     golem dev's, there's no triage: the button is **Report it**, then **Reported (#12)**, and the
+     report waits on Reports for the Architect to Send to maintainers.
    - **Empty:** "Nothing stands out…", or with fewer than three changes, "the checks need a few more".
 4. **Where a change's time goes**:
    - **Two bars on one scale:** the average change, split into its parts in the order a change meets

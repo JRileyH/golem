@@ -231,6 +231,7 @@ def create_app(
                 reporting=reportable and stepreport.under_way(store, step.id) is not None,
                 reported=filed.id if reportable and (filed := stepreport.filed(store, step.id)) else None,
                 memory=memory.stories(store.memory_events(job.id), store.job_memory_flags(job.id)) if signed and step.id else [],
+                dev=settings.dev,
             ),
             signed,
             now,
@@ -260,7 +261,7 @@ def create_app(
             return HTMLResponse(body, headers={"Cache-Control": "no-store"})
         flash = request.query_params.get("msg", "")[:300]
         behind = signed and scheduler.upgrades.behind() > 0
-        fixes = min(len(store.proposals(INTERNAL, ("open",))), triage.SHOWN_FIXES) if signed else 0  # golem's fixes to itself shown on Reports
+        fixes = min(len(store.proposals(INTERNAL, ("open",))), triage.SHOWN_FIXES) if signed and settings.dev else 0  # golem's fixes to itself shown on Reports
         html = pages.page(title, body, signed, scheduler.paused, flash, here=here, up=up, subnav=subnav,
                           nav=nav(), behind=behind, version=events.version(), fixes=fixes, name=name)  # fmt: skip
         return HTMLResponse(html, headers={"Cache-Control": "no-store"})
@@ -324,7 +325,7 @@ def create_app(
             for p in store.projects():
                 if open_ := store.proposals(p.slug, ("open",)):
                     waiting[p.slug] = (p, open_)
-            if open_ := golems_fixes():  # golem's fixes to itself (triage.py)
+            if settings.dev and (open_ := golems_fixes()):  # golem's fixes to itself (triage.py), a golem dev's to make
                 waiting[INTERNAL] = (store.project(INTERNAL), open_)
         body = now_page.page(active, finished, waiting, news(), flow_names(), signed, now)
         return respond(request, "golem", body, signed, here="now")
@@ -420,7 +421,7 @@ def create_app(
         report = insights.report(store, since, days)
         filed = {f.key: found for f in report.findings if (found := store.report_by_fingerprint(insights.REPORTED + f.key))}
         tried = [r for r in trial_rows(trials.listed(store)) if r[0].created_at >= since and visible_project(r[0].slug)]
-        body = insightspage.page(report, days, signed, filed) + trialspage.across(tried)
+        body = insightspage.page(report, days, signed, filed, dev=settings.dev) + trialspage.across(tried)
         return respond(request, "Insights", body, signed, here="insights")
 
     async def reports_page(request: Request) -> Response:
@@ -428,6 +429,14 @@ def create_app(
         signed = signed_in(request)
         if not signed:
             body = pages.signin_card("/reports")
+        elif not settings.dev:  # anyone else's box: no triage or fixes, Send to maintainers instead
+            state = request.query_params.get("state", "new")
+            state = state if state in dict(reportspage.SENT_STATES) else ""
+            source = request.query_params.get("source", "")
+            source = source if source in reports.SOURCES else ""
+            rows = store.reports((state,) if state else None, source, limit=reportspage.SHOWN)
+            channel = (scheduler.upgrades.version() or {}).get("branch", "")
+            body = reportspage.maintainers_page(rows, state, source, datetime.now(UTC), settings.source, channel)
         else:
             state = request.query_params.get("state", "new")
             state = state if state in reports.STATES else ""
@@ -545,7 +554,7 @@ def create_app(
     async def fix_page(request: Request) -> Response:
         """A fix to golem the Architect took from its triage: the prompt for a Claude Code session in golem's repo."""
         p = store.proposal(request.path_params["proposal_id"])
-        if p is None or p.slug != INTERNAL:
+        if p is None or p.slug != INTERNAL or not settings.dev:  # golem's fixes are its maintainers' to make
             return HTMLResponse("No such proposal.", 404)
         if not signed_in(request):
             body = pages.signin_card(f"/reports/proposals/{p.id}")
