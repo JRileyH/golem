@@ -292,5 +292,12 @@ GitHub and deploys are pretended.
 
 ## On a server
 
-See `docs/runbook.md`. golem takes ports 80 and 443 by default; on a box that
-already runs a reverse proxy, see `docs/behind-a-proxy.md`.
+With a domain pointed at the box, a GitHub org and its tokens ready (`docs/runbook.md`,
+step 0), on a fresh Ubuntu or Debian box:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/JRileyH/golem/stable/install.sh | sudo bash
+```
+
+`docs/runbook.md` has the rest, and the same steps by hand. golem takes ports 80 and 443
+by default; on a box that already runs a reverse proxy, see `docs/behind-a-proxy.md`.

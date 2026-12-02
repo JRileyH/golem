@@ -75,6 +75,27 @@ has the contents of `examples/hello` on `main`, with `your-org` replaced by your
 org in `deploy/compose.yml`; its `build` workflow is green, and the package
 `ghcr.io/<org>/hello` exists. Note the commit sha.
 
+**A Claude Code token:** `claude setup-token` on any machine where you're signed in to
+Claude Code (a one-year token for your subscription). Goes in `CLAUDE_CODE_OAUTH_TOKEN`.
+
+## The quick way: install.sh
+
+With step 0 done, on a fresh Ubuntu or Debian box:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/JRileyH/golem/stable/install.sh | sudo bash
+```
+
+It does steps 1 to 4 below: installs git and Docker if they're missing, clones golem's stable
+channel into `~/golem` (yours, not root's), asks for the domain, the org and the tokens (or
+takes them from the environment: the top of `install.sh` says how), checks the tokens with
+GitHub, runs bootstrap, starts golem, waits for it to be healthy, and checks Claude Code runs
+on your token. It makes a web password if you don't give one, and shows it once. Then go on
+to step 6. Run it again any time: it keeps what's in `.env` and asks only for what's missing.
+`GOLEM_CHANNEL=edge` before `bash` follows edge instead.
+
+The steps it takes, by hand:
+
 ## 1. Get the code
 
 ```sh

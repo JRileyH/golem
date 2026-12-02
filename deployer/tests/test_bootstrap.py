@@ -110,6 +110,19 @@ def test_golems_source_and_images_come_from_where_the_checkout_came_from(checkou
     assert (env(checkout)["GOLEM_SOURCE"], env(checkout)["GOLEM_IMAGES"]) == (source, f"ghcr.io/{source.split('/')[0].lower()}")
 
 
+def test_the_installer_parses():
+    """install.sh runs only on a fresh box as root: here, at least, it's valid bash."""
+    done = subprocess.run(["bash", "-n", str(ROOT / "install.sh")], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+
+@pytest.mark.parametrize("password, ok", [("Tr33s-and.Cards_42", True), ("has space", False), ("cost$5", False), ("a#b", False), ("it's", False), ('say"', False), ("back\\slash", False)])
+def test_the_installer_turns_away_a_password_env_would_misread(password, ok):
+    line = next(line for line in (ROOT / "install.sh").read_text().splitlines() if line.startswith("unsafe="))
+    script = f"{line.split('  #')[0]}\n[[ $1 =~ $unsafe ]] && exit 1 || exit 0"
+    assert (subprocess.run(["bash", "-c", script, "-", password]).returncode == 0) == ok
+
+
 def test_a_checkout_not_from_github_has_no_images(checkout):
     git(checkout, "switch", "--quiet", "-c", "stable")
     git(checkout, "remote", "set-url", "origin", "/srv/git/golem.git")
