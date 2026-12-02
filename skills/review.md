@@ -19,8 +19,9 @@ Check, in this order:
    a phone-sized screen, data lost on restart (state must live in a named volume
    or the browser).
 3. **Will it deploy?** `deploy/compose.yml` follows skills/deploy.md, the app
-   listens on `0.0.0.0` at `golem.port`, the workflow tests, builds and pushes
-   the image, and the tests pass locally.
+   listens on `0.0.0.0` at `golem.port`, and the workflow tests, builds and
+   pushes the image. Don't run the whole test suite to check it passes: the
+   build ran it, and shipping runs it again.
 4. **Does it follow the design guide?** If there's a `docs/design.md`, anything
    new or changed that can be seen keeps to it: its colors (no new ones it
    doesn't name), type, shapes, components, and dark mode. Look at the screens
