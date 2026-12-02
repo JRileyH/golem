@@ -1,19 +1,27 @@
-"""Upgrading golem itself: its own checkout on the box, brought up to date with `main` on
-GitHub and rebuilt, from the web app instead of a shell.
+"""Upgrading golem itself: its own checkout on the box, brought up to date with its channel on
+GitHub and restarted on it, from the web app instead of a shell.
+
+A box follows the channel its checkout is on (CHANNELS): `stable` or `edge`, whose images
+GitHub Actions built (.github/workflows/images.yml moves `edge` once a commit's images are up;
+promote.yml moves `stable` to a commit edge had), or, on a golem dev's box (GOLEM_DEV), `main`,
+built on the box from the checkout (compose.dev.yml). bin/bootstrap.sh writes the commit's
+images into .env (GOLEM_IMAGE_TAG), so a checkout and the images it runs always match.
 
 The checkout is mounted into the deployer at the same path it has on the host
 (GOLEM_HOST_DIR), so the paths compose hands the Docker daemon are the host's. `version`
-fetches `main` and says how far behind the checkout is. `upgrade` (admin secret only: golem
-holds it, workers never do) does what docs/runbook.md says to do by hand: a fast-forward
-of `main`, `bin/bootstrap.sh`, then `docker compose up -d --build`. That last part runs
-in a helper container (`finish`, from this same image), because rebuilding the stack
-replaces the deployer doing it. The helper waits for golem and the deployer to come up
-healthy, and puts the previous commit back if they don't. What happened is kept in
-`upgrade.json` for golem to read and tell the Architect.
+fetches the channel and says how far behind the checkout is. `upgrade` (admin secret only:
+golem holds it, workers never do) does what docs/runbook.md says to do by hand: a
+fast-forward, `bin/bootstrap.sh`, then `docker compose up -d --build` (which pulls the new
+images, or builds them on a dev's box). That last part runs in a helper container
+(`finish`, from this same image), because restarting the stack replaces the deployer doing
+it. The helper waits for golem and the deployer to come up healthy, and puts the previous
+commit back if they don't. What happened is kept in `upgrade.json` for golem to read and
+tell the Architect.
 
-Only `main` as it is on GitHub is ever deployed, and only by fast-forward: a checkout on
-another branch, with local changes, or with commits GitHub doesn't have is refused.
-Git runs as the checkout's owner, so the files it writes stay theirs.
+Only the channel as it is on GitHub is ever deployed, and only by fast-forward: a checkout
+on another branch, with local changes, or with commits GitHub doesn't have is refused. golem's
+repo is public, so none of it takes a token. Git runs as the checkout's owner, so the files it
+writes stay theirs.
 """
 
 from __future__ import annotations
@@ -32,8 +40,10 @@ from pathlib import Path
 
 from .validate import Rejected
 
-BRANCH = "main"
-TRACKING = f"refs/remotes/origin/{BRANCH}"
+# The branches a box can follow. main: golem devs', built on the box. edge and stable: commits
+# GitHub Actions built images for, every push to main and what's been promoted from edge.
+CHANNELS = ("main", "edge", "stable")
+DEV_ONLY = "main"  # its images may not exist yet: only a box that builds golem follows it
 HEALTH_TIMEOUT = 300  # seconds for golem and the deployer to come up healthy after a rebuild
 HEALTH_POLL = 5
 SERVICES = ("golem", "deployer")
@@ -41,6 +51,7 @@ HELPER = "golem-upgrade"  # the helper container's name: one upgrade at a time
 SHOWN = 30  # commits listed as what's new
 FIX_TRAILER = "Golem-Fix"  # a commit's trailer naming the fix to golem it makes, "Golem-Fix: F12" (golem's triage.py)
 FIXES_SCANNED = 300  # of main's latest commits, for the fixes they name
+IMAGES = "label=golem.part"  # golem's own images (the Dockerfiles' label), for pruning the old ones
 GITHUB_SSH = re.compile(r"^(?:ssh://)?git@github\.com[:/](.+?)(?:\.git)?/?$")
 
 # Runs a command and returns (exit code, output). Docker commands go through one, so
@@ -64,9 +75,13 @@ def run(*args: str, cwd: Path | None = None, env: dict[str, str] | None = None, 
 
 
 def https_url(remote: str) -> str:
-    """A GitHub remote as HTTPS, which a token works with; anything else as it is."""
+    """A GitHub remote as HTTPS, which needs no key in here; anything else as it is."""
     match = GITHUB_SSH.match(remote.strip())
     return f"https://github.com/{match.group(1)}.git" if match else remote.strip()
+
+
+def tracking(branch: str) -> str:
+    return f"refs/remotes/origin/{branch}"
 
 
 @dataclass
@@ -74,6 +89,7 @@ class Upgrader:
     checkout: Path | None  # the host path, mounted at the same path; None: upgrades are off
     data_dir: Path  # where upgrade.json is kept
     mode: str  # bootstrap.sh's: server or local
+    dev: bool = False  # GOLEM_DEV: this box builds golem from its checkout, and may follow main
     docker: Run = run
     running: str = ""  # the commit the stack was built from: HEAD when the deployer started
 
@@ -111,21 +127,34 @@ class Upgrader:
         code, out = self.git("rev-parse", "--verify", "--quiet", ref)
         return out if code == 0 else ""
 
-    def fetch(self) -> str:
-        """Bring the checkout's idea of GitHub's `main` up to date. Returns what went wrong, or ""."""
+    def branch(self) -> str:
+        code, out = self.git("rev-parse", "--abbrev-ref", "HEAD")
+        return out if code == 0 else ""
+
+    def channel_problem(self, branch: str) -> str:
+        """Why the checkout's branch isn't a channel this box can follow; "" if it is."""
+        if branch not in CHANNELS:
+            return f"the checkout is on {branch or 'no branch'}, not {', '.join(CHANNELS[:-1])} or {CHANNELS[-1]}"
+        if branch == DEV_ONLY and not self.dev:
+            return f"the checkout is on {DEV_ONLY}, which only golem devs follow (GOLEM_DEV): switch it to stable or edge"
+        return ""
+
+    def fetch(self, branch: str) -> str:
+        """Bring the checkout's idea of the channel on GitHub up to date. Returns what went wrong, or ""."""
         code, remote = self.git("remote", "get-url", "origin")
         if code != 0:
             return "the checkout has no origin remote"
-        code, out = self.git("fetch", "--quiet", "--no-tags", https_url(remote), f"+refs/heads/{BRANCH}:{TRACKING}")
-        return "" if code == 0 else f"couldn't fetch {BRANCH}: {out[-300:]}"
+        code, out = self.git("fetch", "--quiet", "--no-tags", https_url(remote), f"+refs/heads/{branch}:{tracking(branch)}")
+        return "" if code == 0 else f"couldn't fetch {branch}: {out[-300:]}"
 
     def version(self, fetch: bool = False) -> dict:
-        """What's running, what GitHub has, and the last upgrade's outcome."""
+        """What's running, what GitHub has on the channel, and the last upgrade's outcome."""
         if not self.enabled:
             return {"enabled": False, "reason": "GOLEM_HOST_DIR isn't set to golem's checkout (bin/bootstrap.sh sets it)"}
-        problem = self.fetch() if fetch else ""
-        head, latest = self.head(), self.head(TRACKING)
-        _, branch = self.git("rev-parse", "--abbrev-ref", "HEAD")
+        branch = self.branch()
+        channel_problem = self.channel_problem(branch)
+        problem = self.fetch(branch) if fetch and not channel_problem else ""
+        head, latest = self.head(), self.head(tracking(branch)) if not channel_problem else ""
         _, changed = self.git("status", "--porcelain", "--untracked-files=no")
         commits, behind, ahead = [], "0", "0"
         if head and latest:
@@ -135,7 +164,8 @@ class Upgrader:
             _, ahead = self.git("rev-list", "--count", f"{latest}..{head}")
         return {
             "enabled": True,
-            "fixes": self.fixes(latest),
+            "dev": self.dev,
+            "fixes": self.fixes(latest) if self.dev else {},
             "running": self.running,
             "checkout": head,
             "latest": latest,
@@ -143,6 +173,7 @@ class Upgrader:
             "ahead": int(ahead) if ahead.isdigit() else 0,
             "commits": commits,
             "branch": branch,
+            "channel_problem": channel_problem,
             "clean": not changed,
             "fetch_error": problem,
             "upgrade": self.status(),
@@ -150,7 +181,8 @@ class Upgrader:
 
     def fixes(self, latest: str) -> dict[str, dict]:
         """The fixes to golem that main's latest commits name in a `Golem-Fix:` trailer (golem's
-        triage.py), by name (F12): the newest commit naming each, and whether what's running has it."""
+        triage.py), by name (F12): the newest commit naming each, and whether what's running has it.
+        A golem dev's only: on any other box, nobody makes golem's fixes."""
         if not latest:
             return {}
         code, log = self.git("log", f"-{FIXES_SCANNED}", f"--format=%H%x09%(trailers:key={FIX_TRAILER},valueonly,separator=%x2C)", latest)
@@ -180,39 +212,47 @@ class Upgrader:
     # --- upgrading --------------------------------------------------------------
 
     def upgrade(self) -> dict:
-        """Fast-forward to GitHub's `main`, run bootstrap.sh, and leave the rebuild to the helper."""
+        """Fast-forward to the channel on GitHub, run bootstrap.sh, and leave the restart to the helper."""
         if not self.enabled:
             raise Rejected(["upgrades are off: GOLEM_HOST_DIR isn't set to golem's checkout"])
         if (self.status() or {}).get("state") == "running" or self.helper_running():
             raise Rejected(["an upgrade is already under way"])
-        problem = self.fetch()
-        v = self.version()
-        reasons = [problem] if problem else []
-        if v["branch"] != BRANCH:
-            reasons.append(f"the checkout is on {v['branch']}, not {BRANCH}")
+        v = self.version(fetch=True)
+        branch = v["branch"]
+        reasons = [p for p in (v["channel_problem"], v["fetch_error"]) if p]
         if not v["clean"]:
             reasons.append("the checkout has local changes")
         if v["ahead"]:
-            reasons.append(f"the checkout has {v['ahead']} commit(s) GitHub's {BRANCH} doesn't")
+            reasons.append(f"the checkout has {v['ahead']} commit(s) GitHub's {branch} doesn't")
         if not reasons and not v["behind"]:
-            reasons.append(f"already up to date with {BRANCH}")
+            reasons.append(f"already up to date with {branch}")
         if reasons:
             raise Rejected(reasons)
         old, new = v["checkout"], v["latest"]
-        code, out = self.git("merge", "--ff-only", "--quiet", TRACKING)
+        code, out = self.git("merge", "--ff-only", "--quiet", tracking(branch))
         if code != 0:
             raise Rejected([f"couldn't fast-forward to {new[:7]}: {out[-300:]}"])
-        code, out = run("bin/bootstrap.sh", self.mode, cwd=self.checkout, env=self.bootstrap_env(), owner=self.owner())
+        code, out = self.bootstrap()
         if code != 0 or "still to fill in" in out:
-            self.git("reset", "--keep", old)
+            self.put_back(old)
             raise Rejected([f"bin/bootstrap.sh needs a hand on the box, so nothing changed: {out[-500:]}"])
         self.write_status(state="running", started=_now(), ended="", detail="", **{"from": old, "to": new})
         code, out = self.start_helper(old, new)
         if code != 0:
-            self.git("reset", "--keep", old)
+            self.put_back(old)
             self.write_status(state="failed", ended=_now(), detail=f"couldn't start the upgrade: {out[-300:]}")
             raise Rejected([f"couldn't start the upgrade: {out[-300:]}"])
         return {"from": old, "to": new}
+
+    def bootstrap(self) -> tuple[int, str]:
+        """bin/bootstrap.sh, as the checkout's owner: it also writes the checkout's commit into .env
+        as the images to run (GOLEM_IMAGE_TAG)."""
+        return run("bin/bootstrap.sh", self.mode, cwd=self.checkout, env=self.bootstrap_env(), owner=self.owner())
+
+    def put_back(self, old: str) -> None:
+        """The checkout back on `old`, and .env back on its images."""
+        self.git("reset", "--keep", old)
+        self.bootstrap()
 
     def bootstrap_env(self) -> dict[str, str]:
         return {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": "/tmp"}
@@ -230,32 +270,39 @@ class Upgrader:
             return code, image
         return self.docker(
             "docker", "run", "--detach", "--rm", "--name", HELPER, "--volumes-from", me, "--env", f"DEPLOYER_DATA_DIR={self.data_dir}",
-            image.strip(), "python", "-m", "deployer.upgrade", str(self.checkout), old, new,
+            image.strip(), "python", "-m", "deployer.upgrade", str(self.checkout), self.mode, old, new,
         )  # fmt: skip
 
     # --- in the helper ----------------------------------------------------------
 
     def compose(self, *args: str, timeout: int = 3600) -> tuple[int, str]:
-        """Compose from inside the checkout: COMPOSE_FILE in its .env (compose.yml:compose.http.yml
-        when EDGE_PORT is set) is resolved against the working directory, not --project-directory."""
+        """Compose from inside the checkout: COMPOSE_FILE in its .env (compose.http.yml, compose.dev.yml)
+        is resolved against the working directory, not --project-directory."""
         return self.docker("docker", "compose", "--project-directory", str(self.checkout), *args, cwd=self.checkout,
                            timeout=timeout)  # fmt: skip
 
     def finish(self, old: str, new: str, sleep: Callable[[float], None] = time.sleep) -> None:
-        """Rebuild and restart the stack on `new`; back to `old` if it won't build or come up healthy."""
+        """Pull (or, on a dev's box, build) and restart the stack on `new`; back to `old` if it won't
+        come up healthy. Once it has, golem's images from before go."""
         code, out = self.compose("up", "--detach", "--build")
-        if code != 0:  # images are built before anything is replaced: the old stack is still up
-            self.git("reset", "--keep", old)
-            self.write_status(state="failed", ended=_now(), detail=f"the build failed, so nothing changed: {out[-800:]}")
+        if code != 0:  # images are pulled or built before anything is replaced: the old stack is still up
+            self.put_back(old)
+            self.write_status(state="failed", ended=_now(), detail=f"the new images didn't pull or build, so nothing changed: {out[-800:]}")
             return
         sick = self.wait_healthy(sleep)
         if not sick:
             self.write_status(state="done", ended=_now(), detail="")
+            self.prune()
             return
-        self.git("reset", "--keep", old)
+        self.put_back(old)
         code, out = self.compose("up", "--detach", "--build")
         back = f"and {old[:7]} is running again" if code == 0 else f"and putting {old[:7]} back failed too: {out[-400:]}"
         self.write_status(state="rolled back", ended=_now(), detail=f"{sick} on {new[:7]}, {back}")
+
+    def prune(self) -> None:
+        """golem's images no container uses any more: every upgrade brings new ones. This helper's
+        own (the deployer's from before) is still in use, so it goes next time."""
+        self.docker("docker", "image", "prune", "--all", "--force", "--filter", IMAGES, timeout=600)
 
     def wait_healthy(self, sleep: Callable[[float], None]) -> str:
         """"" once golem and the deployer are healthy; otherwise what wasn't, after HEALTH_TIMEOUT."""
@@ -286,10 +333,10 @@ def _now() -> str:
 
 
 def main(argv: list[str]) -> None:
-    """The helper: `python -m deployer.upgrade <checkout> <old sha> <new sha>`."""
-    checkout, old, new = argv
+    """The helper: `python -m deployer.upgrade <checkout> <bootstrap mode> <old sha> <new sha>`."""
+    checkout, mode, old, new = argv
     data_dir = Path(os.environ.get("DEPLOYER_DATA_DIR", "/data"))
-    Upgrader(Path(checkout), data_dir, mode="", running=old).finish(old, new)
+    Upgrader(Path(checkout), data_dir, mode=mode, running=old).finish(old, new)
 
 
 if __name__ == "__main__":

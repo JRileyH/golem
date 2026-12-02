@@ -29,7 +29,7 @@ def main() -> None:
         delete=bool(settings.admin_secret),
     )
     mode = "local" if settings.base_domain == "localhost" else "server"
-    upgrader = Upgrader(settings.golem_dir, settings.data_dir, mode)
+    upgrader = Upgrader(settings.golem_dir, settings.data_dir, mode, dev=settings.golem_dev)
     app = create_app(Deployer(settings, source, docker), audit, settings.secret, settings.admin_secret, upgrader)
     uvicorn.run(app, host="0.0.0.0", port=8000, access_log=False)
 

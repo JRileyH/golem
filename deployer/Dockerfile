@@ -2,6 +2,8 @@ FROM docker:29-cli AS docker
 FROM ghcr.io/astral-sh/uv:0.12 AS uv
 
 FROM python:3.13-slim
+# One of golem's own images: an upgrade prunes the ones nothing runs any more (upgrade.py).
+LABEL golem.part=deployer
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git \
     && rm -rf /var/lib/apt/lists/*

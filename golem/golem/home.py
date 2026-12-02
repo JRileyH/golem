@@ -79,8 +79,10 @@ def version_card(upgrades: Upgrades) -> str:
     if not v.get("enabled"):
         return settings_card("golem", setting_row("Version", "", upgrades.blocked(v)), id="golem")
     on, behind = str(v.get("running") or v.get("checkout") or ""), v.get("behind", 0)
+    branch = escape(str(v.get("branch") or "main"))  # the channel the box follows: stable, edge, or a golem dev's main
     when = f" Checked {str(v.get('checked', ''))[:16].replace('T', ' ')} UTC." if v.get("checked") else ""
-    said = f"Running {on[:7]}; GitHub's main has {behind} new commit{'s' if behind != 1 else ''}.{when}" if behind else f"Running {on[:7]}, up to date.{when}"
+    running = f"Running {on[:7]} on {branch}"
+    said = f"{running}; GitHub's {branch} has {behind} new commit{'s' if behind != 1 else ''}.{when}" if behind else f"{running}, up to date.{when}"
     rows = setting_row("Version", check, said)
     notes = []
     if blocked := upgrades.blocked(v):

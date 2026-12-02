@@ -129,6 +129,12 @@ logs svc:
 modes-export:
     docker compose run --rm --no-deps -T golem python -m golem.modes export /var/lib/golem/golem.db
 
+# Upgrade by hand: the checkout's channel from GitHub, .env pointed at its images, then the stack on them
 update:
-    git pull
+    git pull --ff-only
+    bin/bootstrap.sh
     docker compose up -d --build
+
+# Promote to stable what's been tried on edge: edge's latest, or a commit edge has had (.github/workflows/promote.yml)
+promote sha="":
+    gh workflow run promote.yml -f sha={{sha}}

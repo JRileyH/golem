@@ -27,6 +27,8 @@ its first lines (`step.md` for every agent block); keep those in step with this.
 | --- | --- |
 | `compose.yml` | The whole stack for a server: golem, deployer, traefik (owns 80/443 and TLS) |
 | `compose.http.yml` | Override when `EDGE_PORT` is set (behind the box's own proxy, or local mode): plain HTTP on `EDGE_PORT` |
+| `compose.dev.yml` | Override on a golem dev's box (`GOLEM_DEV=true`) and in local mode: golem built from the checkout, not pulled |
+| `.github/workflows/` | `images.yml`: every push to `main` tested, built for amd64 and arm64 and pushed to ghcr.io, then the `edge` branch moved to it. `promote.yml` (`just promote`): an edge commit tagged and branched `stable` |
 | `golem/` | Python service, Dockerfile and tests: bot, SQLite queue, scheduler, web app. Also the worker image, with the `golem` command workers run (`cli.py`: `golem report`, `golem deploy`). |
 | `deployer/` | Python service, Dockerfile and tests. The only container with the Docker socket. |
 | `traefik/` | Traefik static config: `server.yml`, and `http.yml` for `compose.http.yml` |
@@ -49,10 +51,11 @@ its first lines (`step.md` for every agent block); keep those in step with this.
 - Workers run inside the golem container with no Docker access; the deployer
   is their only way to production. Process files (`workflows/`, `skills/`,
   `prompts/`) are what workers follow: change them as carefully as code.
-- Only the Architect can push to the golem repo. The web app's upgrades (and automatic ones)
-  deploy whatever is on its `main` to the box with Docker access, so no token
-  golem or a worker holds may ever write to it. The repo is public: installing
-  and upgrading golem read it with no token at all.
+- Only the Architect can push to the golem repo. Every push to `main` reaches the boxes
+  following `edge` once CI has built its images (and golem devs' boxes following `main`
+  straight away); `just promote` sends it on to `stable`. Upgrades deploy it to boxes with
+  Docker access, so no token golem or a worker holds may ever write to it. The repo is
+  public: installing and upgrading golem read it with no token at all.
 - **Changing the web app**: read `docs/ux/README.md` first, and place anything new by its
   "Where things go" rules. Update the UX book in the same commit: the page's file in
   `docs/ux/pages/`, `map.md` for a route, the vocabulary or `components.md` for a new name.

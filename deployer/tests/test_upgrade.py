@@ -15,6 +15,7 @@ from deployer.audit import Audit
 from test_api import ADMIN, ADMIN_SECRET, AUTH, SECRET
 
 BOOTSTRAP = """#!/bin/sh
+git rev-parse HEAD >> bootstrapped
 if [ -f missing ]; then echo "still to fill in by hand in .env: GOLEM_WEB_PASSWORD" >&2; fi
 echo "ok: bootstrapped $1"
 """
@@ -50,6 +51,8 @@ class FakeDocker:
             return 0, ""
         if args[1] == "run":
             return 0, "helper-id"
+        if args[1:3] == ("image", "prune"):
+            return 0, "Total reclaimed space: 1.2GB"
         if "up" in args:
             return self.builds.pop(0) if self.builds else (0, "built")
         if "ps" in args:
@@ -60,11 +63,13 @@ class FakeDocker:
     def ups(self) -> int:
         return sum(1 for c in self.calls if "up" in c)
 
+    def prunes(self) -> int:
+        return sum(1 for c in self.calls if c[1:3] == ("image", "prune"))
 
-@pytest.fixture
-def box(tmp_path):
-    """GitHub's golem repo (bare), someone pushing to it, and the box's checkout of it."""
-    origin, dev, checkout = tmp_path / "golem.git", tmp_path / "dev", tmp_path / "box" / "golem"
+
+def github(tmp_path: Path) -> Path:
+    """GitHub's golem repo (bare) with a first commit on main, and a dev's clone that pushes to it."""
+    origin, dev = tmp_path / "golem.git", tmp_path / "dev"
     subprocess.run(["git", "init", "--quiet", "--bare", "--initial-branch=main", str(origin)], check=True)
     subprocess.run(["git", "clone", "--quiet", str(origin), str(dev)], check=True)
     git(dev, "checkout", "--quiet", "-b", "main")
@@ -74,10 +79,28 @@ def box(tmp_path):
     git(dev, "add", ".")
     git(dev, "commit", "--quiet", "-m", "golem")
     git(dev, "push", "--quiet", "origin", "main")
-    subprocess.run(["git", "clone", "--quiet", str(origin), str(checkout)], check=True)
+    return dev
+
+
+@pytest.fixture
+def box(tmp_path):
+    """A golem dev's box (GOLEM_DEV): its checkout follows main."""
+    dev, checkout = github(tmp_path), tmp_path / "box" / "golem"
+    subprocess.run(["git", "clone", "--quiet", str(tmp_path / "golem.git"), str(checkout)], check=True)
     docker = FakeDocker()
-    up = Upgrader(checkout, tmp_path / "data", "server", docker=docker)
+    up = Upgrader(checkout, tmp_path / "data", "server", dev=True, docker=docker)
     return up, dev, docker
+
+
+@pytest.fixture
+def stable(tmp_path):
+    """Anyone else's box: its checkout follows stable, which CI's promotion moves (promote.yml)."""
+    dev = github(tmp_path)
+    git(dev, "push", "--quiet", "origin", "main:stable")
+    checkout = tmp_path / "box" / "golem"
+    subprocess.run(["git", "clone", "--quiet", "--branch", "stable", str(tmp_path / "golem.git"), str(checkout)], check=True)
+    docker = FakeDocker()
+    return Upgrader(checkout, tmp_path / "data", "server", docker=docker), dev, docker
 
 
 def push(dev: Path, *names: str) -> str:
@@ -85,6 +108,12 @@ def push(dev: Path, *names: str) -> str:
         sha = commit(dev, name)
     git(dev, "push", "--quiet", "origin", "main")
     return sha
+
+
+def bootstrapped(up: Upgrader) -> list[str]:
+    """The commits bootstrap.sh ran on, in order: each time, it named that commit's images in .env."""
+    path = up.checkout / "bootstrapped"
+    return path.read_text().split() if path.exists() else []
 
 
 def test_github_remotes_are_fetched_over_https():
@@ -105,7 +134,7 @@ def test_version_says_what_is_new_on_github(box):
     up, dev, _ = box
     running = up.running
     v = up.version()
-    assert (v["enabled"], v["behind"], v["branch"], v["clean"], v["upgrade"]) == (True, 0, "main", True, None)
+    assert (v["enabled"], v["behind"], v["branch"], v["channel_problem"], v["clean"], v["upgrade"]) == (True, 0, "main", "", True, None)
     latest = push(dev, "quiz.txt", "dark.txt")
     assert up.version()["behind"] == 0  # not fetched yet
     v = up.version(fetch=True)
@@ -129,6 +158,33 @@ def test_version_says_which_fixes_to_golem_main_names_and_whether_theyre_running
     assert v["fixes"] == {"F12": {"sha": fixed, "running": False}, "F7": {"sha": two, "running": False}, "F9": {"sha": two, "running": False}}
     up.running = two  # once golem has upgraded to it
     assert up.version()["fixes"]["F12"] == {"sha": fixed, "running": True}
+    up.dev = False  # on anyone else's box nobody makes golem's fixes, so none are read
+    assert up.version()["fixes"] == {}
+
+
+def test_a_box_that_isnt_a_devs_follows_stable_not_main(stable):
+    up, dev, docker = stable
+    old = up.running
+    push(dev, "quiz.txt")  # on main: not stable's until it's promoted
+    v = up.version(fetch=True)
+    assert (v["branch"], v["channel_problem"], v["behind"], v["dev"]) == ("stable", "", 0, False)
+    with pytest.raises(Rejected, match="already up to date with stable"):
+        up.upgrade()
+    git(dev, "push", "--quiet", "origin", "main:stable")  # promoted
+    assert up.version(fetch=True)["behind"] == 1
+    new = git(dev, "rev-parse", "HEAD")
+    assert up.upgrade() == {"from": old, "to": new} and up.head() == new
+    assert bootstrapped(up) == [new]  # .env names the new commit's images before the helper pulls them
+
+
+def test_main_is_only_for_a_golem_devs_box(box):
+    up, dev, docker = box
+    up.dev = False
+    push(dev, "quiz.txt")
+    v = up.version(fetch=True)
+    assert "only golem devs follow" in v["channel_problem"] and (v["latest"], v["behind"]) == ("", 0)
+    with pytest.raises(Rejected, match="switch it to stable or edge"):
+        up.upgrade()
 
 
 def test_upgrading_fast_forwards_bootstraps_and_hands_the_rebuild_to_a_helper(box):
@@ -139,7 +195,7 @@ def test_upgrading_fast_forwards_bootstraps_and_hands_the_rebuild_to_a_helper(bo
     assert up.status()["state"] == "running" and (up.status()["from"], up.status()["to"]) == (old, new)
     run = next(c for c in docker.calls if c[1] == "run")
     assert run[run.index("--volumes-from") + 1] and "sha256:deployer-image" in run
-    assert run[-3:] == (str(up.checkout), old, new) and "--rm" in run and upgrade.HELPER in run
+    assert run[-4:] == (str(up.checkout), "server", old, new) and "--rm" in run and upgrade.HELPER in run
     with pytest.raises(Rejected, match="already under way"):
         up.upgrade()
 
@@ -149,7 +205,7 @@ def test_upgrading_fast_forwards_bootstraps_and_hands_the_rebuild_to_a_helper(bo
     [
         (lambda up, dev: None, "already up to date"),
         (lambda up, dev: (push(dev, "a.txt"), (up.checkout / "bin" / "bootstrap.sh").write_text("edited")), "local changes"),
-        (lambda up, dev: (push(dev, "a.txt"), git(up.checkout, "checkout", "--quiet", "-b", "mine")), "on mine, not main"),
+        (lambda up, dev: (push(dev, "a.txt"), git(up.checkout, "checkout", "--quiet", "-b", "mine")), "on mine, not main, edge or stable"),
         (lambda up, dev: (push(dev, "a.txt"), commit(up.checkout, "local.txt")), r"1 commit\(s\) GitHub's main doesn't"),
     ],
 )
@@ -170,6 +226,7 @@ def test_a_bootstrap_that_needs_a_hand_changes_nothing(box):
     with pytest.raises(Rejected, match="(?s)bootstrap.sh needs a hand.*GOLEM_WEB_PASSWORD"):
         up.upgrade()
     assert up.head() == old and up.status() is None and not any(c[1] == "run" for c in docker.calls)
+    assert bootstrapped(up)[-1] == old  # .env is back on the old commit's images
 
 
 def started(box):
@@ -189,6 +246,8 @@ def test_the_helper_rebuilds_and_waits_for_health(box, monkeypatch):
     assert up_call[:4] == ("docker", "compose", "--project-directory", str(up.checkout)) and "--build" in up_call
     # from inside the checkout, where a relative COMPOSE_FILE in its .env resolves (not the image's /app)
     assert all(d == up.checkout for c, d in zip(docker.calls, docker.dirs) if c[1] == "compose")
+    # then golem's images from before go, and only golem's (the Dockerfiles' label)
+    assert docker.prunes() == 1 and docker.calls[-1][-2:] == ("--filter", "label=golem.part")
 
 
 def test_a_failed_build_leaves_the_old_stack_and_commit(box):
@@ -196,8 +255,9 @@ def test_a_failed_build_leaves_the_old_stack_and_commit(box):
     docker.builds = [(1, "failed to solve: npm ci exited 1")]
     up.finish(old, new, sleep=lambda s: None)
     status = up.status()
-    assert (status["state"], up.head(), docker.ups()) == ("failed", old, 1)
-    assert "the build failed, so nothing changed: failed to solve" in status["detail"]
+    assert (status["state"], up.head(), docker.ups(), docker.prunes()) == ("failed", old, 1, 0)
+    assert "didn't pull or build, so nothing changed: failed to solve" in status["detail"]
+    assert bootstrapped(up)[-1] == old  # .env is back on the old commit's images
 
 
 def test_an_unhealthy_upgrade_is_rolled_back(box, monkeypatch):
@@ -206,8 +266,9 @@ def test_an_unhealthy_upgrade_is_rolled_back(box, monkeypatch):
     docker.healths = ["unhealthy"]
     up.finish(old, new, sleep=lambda s: None)
     status = up.status()
-    assert (status["state"], up.head(), docker.ups()) == ("rolled back", old, 2)
+    assert (status["state"], up.head(), docker.ups(), docker.prunes()) == ("rolled back", old, 2, 0)
     assert status["detail"] == f"golem was unhealthy, deployer was unhealthy on {new[:7]}, and {old[:7]} is running again"
+    assert bootstrapped(up)[-1] == old  # restarted on the old commit's images, which are still there
 
 
 def test_the_api_needs_the_admin_secret_to_upgrade(tmp_path, box):

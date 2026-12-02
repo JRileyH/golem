@@ -1,0 +1,53 @@
+# Promote a commit edge has had to stable, once it's been tried enough: its images (already
+# built by images.yml) are tagged stable, and the stable branch fast-forwards to it, which is
+# what boxes following stable upgrade to. No rebuild. Run it from the Actions tab, or
+# `just promote` (`just promote <sha>` for one that isn't edge's latest).
+name: promote
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: The commit to promote (empty for edge's latest)
+        required: false
+        default: ""
+
+concurrency:
+  group: promote
+
+permissions:
+  contents: write  # moves the stable branch
+  packages: write
+
+jobs:
+  promote:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Which commit
+        env:
+          WANTED: ${{ inputs.sha }}
+        run: |
+          sha=$(git rev-parse --verify --quiet "${WANTED:-origin/edge}^{commit}") || { echo "no such commit: ${WANTED:-edge}" >&2; exit 1; }
+          git merge-base --is-ancestor "$sha" origin/edge || { echo "$sha was never on edge: only what edge has had is promoted" >&2; exit 1; }
+          echo "SHA=$sha" >> "$GITHUB_ENV"
+          echo "Promoting $(git log -1 --format='%h %s' "$sha")"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tag its images stable
+        run: |
+          images=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}
+          for image in golem golem-deployer; do
+            docker buildx imagetools inspect "$images/$image:$SHA" > /dev/null \
+              || { echo "$images/$image:$SHA isn't there: its build was cancelled by a newer one, so promote that" >&2; exit 1; }
+            docker buildx imagetools create --tag "$images/$image:stable" "$images/$image:$SHA"
+          done
+      - name: Move stable to it
+        # A fast-forward only: stable never goes back to an older commit.
+        run: git push origin "$SHA:refs/heads/stable"

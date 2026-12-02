@@ -112,10 +112,12 @@ The deployer is the only door from agents to Docker. Assume anything calling it 
 | `GET /variants` | Every variant running: its project, name, commit |
 | `GET /status?slug=` | Running state, deployed commit, route |
 | `GET /logs?slug=&service=&tail=` | Container logs, for agents debugging failed deploys |
-| `GET /version` | golem's own version: the commit running, what GitHub's `main` has (`?fetch=1`), the last upgrade |
-| `POST /upgrade` | Admin secret only. Fast-forward golem's checkout to GitHub's `main`, bootstrap, rebuild and restart the stack from a helper container, roll back if it isn't healthy |
+| `GET /version` | golem's own version: the commit running, what GitHub has on the box's channel (`?fetch=1`), the last upgrade |
+| `POST /upgrade` | Admin secret only. Fast-forward golem's checkout to its channel on GitHub, bootstrap, pull (or on a golem dev's box, build) and restart the stack from a helper container, roll back if it isn't healthy |
 
 Data is deleted only when the Architect asks (deleting a project in the web app, `bin/nuke.sh`): `/delete` needs a second secret that golem holds and workers never get. `/upgrade` needs it too: the Architect presses "Upgrade now" in the web app, or turns on automatic upgrades. The deployer mounts golem's checkout at its host path for it, and reads golem's repo, which is public, with no token.
+
+**Channels and golem devs.** A box follows the branch its checkout is on. `stable` and `edge` run images GitHub Actions built (`.github/workflows/images.yml`): every push to `main` is tested, built for amd64 and arm64, pushed to `ghcr.io/<owner>/golem` and `golem-deployer` tagged with its commit, and only then does the `edge` branch move to it; `promote.yml` (`just promote`) tags a commit edge has had `stable` and moves the `stable` branch, with no rebuild. `bin/bootstrap.sh` names the checkout's commit's images in `.env`, so a checkout and what it runs always match, and an upgrade is a fast-forward and a pull. A golem dev's box (`GOLEM_DEV=true`: whoever maintains the repo it was cloned from, a fork being its own) builds golem from its checkout instead (`compose.dev.yml`), may follow `main`, and has the dev features: triage of the reports about golem into fixes, and `Golem-Fix` trailers. Everyone else contributes to golem the usual way, with issues and pull requests.
 
 **Deploys come from pushed commits only.** The deployer fetches the compose file from GitHub itself with a read-only org token, never from the agent workspace, so nothing uncommitted can reach production. It also requires every check run on that commit to have passed. A project with fewer checks (at minimum, the image build) simply passes sooner, so no mode flag is needed or trusted.
 

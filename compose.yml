@@ -3,22 +3,24 @@
 #   Internet -> traefik (owns 80/443 and TLS) -> golem.<domain>, projects.<domain> -> golem
 #                                             -> <slug>.<domain> -> project stacks
 #
-# With EDGE_PORT set (behind your own reverse proxy, or locally),
-# COMPOSE_FILE=compose.yml:compose.http.yml serves plain HTTP on EDGE_PORT instead.
+# golem's images are the ones GitHub Actions built for this checkout's commit
+# (.github/workflows/images.yml): bin/bootstrap.sh names them in .env (GOLEM_IMAGES,
+# GOLEM_IMAGE_TAG). A golem dev's box (GOLEM_DEV) builds them from the checkout instead
+# (compose.dev.yml). With EDGE_PORT set (behind your own reverse proxy, or locally),
+# compose.http.yml serves plain HTTP on EDGE_PORT. Bootstrap layers both in with COMPOSE_FILE.
 
 name: golem
 
 services:
   golem:
-    build:
-      context: .
-      dockerfile: golem/Dockerfile
-    image: golem-golem
+    image: ${GOLEM_IMAGES:?run bin/bootstrap.sh}/golem:${GOLEM_IMAGE_TAG:?run bin/bootstrap.sh}
     restart: unless-stopped
     mem_limit: ${GOLEM_MEM_LIMIT:-1536m}  # one cap for the service and every worker it runs
     environment:
       BASE_DOMAIN: ${BASE_DOMAIN:?set BASE_DOMAIN in .env}
       EDGE_PORT: ${EDGE_PORT:-}
+      GOLEM_DEV: ${GOLEM_DEV:-false}  # golem dev features: triage of its reports into fixes, Golem-Fix trailers
+      GOLEM_SOURCE: ${GOLEM_SOURCE:-}  # owner/repo of golem's source on GitHub, where Send to maintainers files issues
       HARNESS: ${HARNESS:-claude}
       GOLEM_MODEL: ${GOLEM_MODEL:-opus}
       GOLEM_EFFORT: ${GOLEM_EFFORT:-high}
@@ -38,8 +40,7 @@ services:
     networks: [golem-internal]
 
   deployer:
-    build: ./deployer
-    image: golem-deployer
+    image: ${GOLEM_IMAGES:?run bin/bootstrap.sh}/golem-deployer:${GOLEM_IMAGE_TAG:?run bin/bootstrap.sh}
     restart: unless-stopped
     mem_limit: 256m
     environment:
@@ -56,6 +57,7 @@ services:
       DEPLOYER_SERVICE_MEM_CAP_MB: ${DEPLOYER_SERVICE_MEM_CAP_MB:-512}
       DEPLOYER_PROJECT_MEM_CAP_MB: ${DEPLOYER_PROJECT_MEM_CAP_MB:-1024}
       GOLEM_HOST_DIR: ${GOLEM_HOST_DIR:-}
+      GOLEM_DEV: ${GOLEM_DEV:-false}  # follows main and builds golem, rather than stable or edge's images
     volumes:
       # The only container with the Docker socket.
       - /var/run/docker.sock:/var/run/docker.sock

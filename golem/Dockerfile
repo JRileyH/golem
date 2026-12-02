@@ -5,6 +5,8 @@ FROM node:24-slim AS node
 FROM ghcr.io/astral-sh/uv:0.12 AS uv
 
 FROM python:3.13-slim
+# One of golem's own images: an upgrade prunes the ones nothing runs any more (deployer/upgrade.py).
+LABEL golem.part=golem
 ARG DEBIAN_FRONTEND=noninteractive
 # Claude Code from Anthropic's signed apt repo (stable channel; fingerprint
 # from https://code.claude.com/docs/en/setup), gh from GitHub's. Tools workers reach for that

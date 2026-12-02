@@ -25,7 +25,7 @@ A mode's own page is [mode.md](mode.md). Built 2026-11-29 (U20, U21, U40, U42).
 │ │ ▸ How it works                                       │ │
 │ └──────────────────────────────────────────────────────┘ │
 │ ┌ golem ───────────────────────────────────────────────┐ │ 3
-│ │ Version             abc1234, up to date [Check now]  │ │
+│ │ Version   abc1234 on stable, up to date [Check now]  │ │
 │ │ Upgrade                              [Upgrade now]   │ │  only when behind
 │ │ Upgrade automatically                [Off]           │ │
 │ │ ▾ What's new: the new commits                        │ │  only when behind
@@ -69,7 +69,7 @@ Signed out, the sign-in card replaces all three groups.
 | General | **This device** → Notifications | Turn on, Send a test, Turn off; the row's hint says whether it's on (plus an iPhone tip). Not a region, so a refresh never swaps its buttons | `/push/…` from the page's script (pwa.CLIENT) |
 | General | **Work** → All work | Pause all / Resume all | `pause-all`/`resume-all` |
 | General | **Work** → Parallel workers | 1…MAX; the hint warns when memory is tight; "How it works" has the memory note | `workers` |
-| General | **golem** → Version | Check now; the hint says what's running and how far behind | `check-version` |
+| General | **golem** → Version | Check now; the hint says what's running, on which channel (stable, edge, or a golem dev's main: the checkout's branch), and how far behind | `check-version` |
 | General | **golem** → Upgrade | Upgrade now (asks first; only when behind and allowed), or why not / what's happening | `upgrade` |
 | General | **golem** → Upgrade automatically | On/Off; "What's new" folds the new commits | `auto-upgrade` |
 | Modes | **Modes** → Requests run in | golem's default mode (signed in) | `default-mode` |

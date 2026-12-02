@@ -1,7 +1,8 @@
 """Keeping golem itself up to date, from the web app (the deployer's upgrade.py does the work).
 
-Every CHECK_EVERY golem asks the deployer what's running and what GitHub's `main` has, and
-keeps the answer for the Settings tab (marked while golem is behind). The Architect presses
+Every CHECK_EVERY golem asks the deployer what's running and what GitHub has on the box's
+channel (`stable` or `edge`, or `main` on a golem dev's box), and keeps the answer for the
+Settings tab (marked while golem is behind). The Architect presses
 "Upgrade now", or turns on upgrading automatically (when golem is behind and has no work
 queued or running). Either way the upgrade waits for the running steps to finish, so no
 agent's work is thrown away, and no new step starts meanwhile. The deployer then
@@ -70,7 +71,7 @@ class Upgrades:
             return f"Upgrading from here is off: {v.get('reason', 'unknown')}."
         problems = [
             v.get("fetch_error", ""),
-            f"the checkout on the box is on {v.get('branch')}, not main" if v.get("branch") != "main" else "",
+            v.get("channel_problem", ""),  # not a branch this box can follow (deployer's upgrade.py CHANNELS)
             "the checkout on the box has local changes" if not v.get("clean", True) else "",
             f"the checkout on the box has {v.get('ahead')} commit(s) GitHub doesn't" if v.get("ahead") else "",
         ]

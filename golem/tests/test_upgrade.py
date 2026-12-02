@@ -17,7 +17,7 @@ OLD, NEW = "a" * 40, "b" * 40
 def behind(n: int = 2, **more) -> dict:
     commits = [{"sha": f"{i:040x}", "subject": f"Change {i}"} for i in range(n)]
     return {"enabled": True, "running": OLD, "checkout": OLD, "latest": NEW, "behind": n, "ahead": 0, "commits": commits,
-            "branch": "main", "clean": True, "fetch_error": "", "upgrade": None, **more}  # fmt: skip
+            "branch": "main", "channel_problem": "", "dev": True, "clean": True, "fetch_error": "", "upgrade": None, **more}  # fmt: skip
 
 
 def finished(state: str, detail: str = "") -> dict:
@@ -70,9 +70,10 @@ def test_upgrades_the_deployer_refuses_or_that_fail_say_why(golem):
     ups = golem.scheduler.upgrades
 
     async def go():
-        golem.deployer.versions = [behind(1, clean=False, branch="mine")]
+        problem = "the checkout is on mine, not main, edge or stable"  # the deployer's say (its upgrade.py channel_problem)
+        golem.deployer.versions = [behind(1, clean=False, branch="mine", channel_problem=problem)]
         await ups.check()
-        assert ups.request() == "Can't upgrade: the checkout on the box is on mine, not main; the checkout on the box has local changes."
+        assert ups.request() == f"Can't upgrade: {problem}; the checkout on the box has local changes."
         golem.deployer.versions = [{"enabled": False, "reason": "GOLEM_HOST_DIR isn't set"}]
         await ups.check()
         assert ups.request() == "Upgrading from here is off: GOLEM_HOST_DIR isn't set." and ups.behind() == 0
@@ -139,7 +140,7 @@ def test_the_settings_tab_shows_whats_new_and_upgrades(golem):
     golem.deployer.versions = [behind(2)]
     assert "2%20new%20commits%20on%20GitHub" in act(client, action="check-version")
     html = client.get("/settings").text
-    assert "Running aaaaaaa; GitHub&#x27;s main has 2 new commits." in html and "Change 1" in html
+    assert "Running aaaaaaa on main; GitHub&#x27;s main has 2 new commits." in html and "Change 1" in html
     assert "value='upgrade'" in html and "class=dot" in html  # the Settings tab is marked
     assert "Upgrading%20to%20bbbbbbb" in act(client, action="upgrade")
     html = client.get("/settings").text
@@ -163,7 +164,10 @@ def test_the_settings_tab_drops_a_failed_upgrade_once_golem_has_moved_on(golem):
     golem.deployer.versions = [{**behind(0, latest=NEW), "running": NEW, "checkout": NEW, "upgrade": failed}]
     act(client, action="check-version")  # upgraded by hand on the box since
     html = client.get("/settings").text
-    assert f"Running {NEW[:7]}, up to date." in html and "Last upgrade" not in html
+    assert f"Running {NEW[:7]} on main, up to date." in html and "Last upgrade" not in html
+    golem.deployer.versions = [{**behind(0, latest=NEW), "running": NEW, "checkout": NEW, "branch": "stable", "dev": False}]
+    act(client, action="check-version")  # anyone else's box, on the stable channel
+    assert f"Running {NEW[:7]} on stable, up to date." in client.get("/settings").text
 
 
 def test_a_fix_the_architect_took_is_merged_then_fixed_as_the_version_check_finds_it(golem):

@@ -135,7 +135,7 @@ class DeployerClient:
         return r.json()["projects"]
 
     async def version(self, fetch: bool = False) -> dict:
-        """golem's own version: what's running, what GitHub's main has (fetched first if `fetch`), the last upgrade."""
+        """golem's own version: what's running, what GitHub has on the box's channel (fetched first if `fetch`), the last upgrade."""
         try:
             r = await self.client.get("/version", params={"fetch": "1"} if fetch else None)
         except httpx.HTTPError as e:
@@ -145,7 +145,7 @@ class DeployerClient:
         return {k: v for k, v in r.json().items() if k != "ok"}
 
     async def upgrade(self) -> dict:
-        """Upgrade golem to GitHub's main: {from, to}. The stack rebuilds and restarts after this answers."""
+        """Upgrade golem to the latest on its channel: {from, to}. The stack restarts after this answers."""
         try:
             r = await self.client.post("/upgrade", headers={"X-Deployer-Admin-Secret": self.admin_secret}, timeout=UPGRADE_TIMEOUT)
         except httpx.HTTPError as e:

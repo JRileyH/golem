@@ -78,9 +78,13 @@ org in `deploy/compose.yml`; its `build` workflow is green, and the package
 ## 1. Get the code
 
 ```sh
-git clone <golem repo URL> ~/golem
+git clone --branch stable https://github.com/JRileyH/golem.git ~/golem
 cd ~/golem
 ```
+
+The branch is the channel the box follows: `stable`, or `edge` for every change to golem as
+soon as its images are built (see [Channels](#channels)). A golem dev clones `main` instead
+(see [For golem devs](#for-golem-devs)).
 
 ## 2. Configure
 
@@ -101,7 +105,7 @@ long: signed in, the web app can do everything, deleting projects included.
 ## 3. Build and start
 
 ```sh
-docker compose up -d --build           # builds golem's images on the box, for its architecture
+docker compose up -d --build           # pulls golem's images for this commit (a dev's box builds them)
 docker compose ps                      # golem, deployer and traefik up within a minute
 docker compose logs traefik | grep -iE 'error|acme'
 ```
@@ -146,39 +150,88 @@ which came back up. Then start a small project with + New project: name it and
 say what it's for. Each project gets its own page of jobs. To stop all work
 without stopping golem, use "Pause all work" in Settings.
 
-## Updating
+## Channels
 
-**From the web app:** Settings → golem says what's running and what's new on
-GitHub's `main` (it checks every 15 minutes; "Check now" checks straight away),
-and the Settings tab gets a dot when golem is behind. "Upgrade now" waits for a
-running step to finish, then does what's below on the box: a fast-forward of
-`main`, `bin/bootstrap.sh`, and `docker compose up -d --build`. If the new
-version won't build, nothing changes; if golem or the deployer doesn't come up
-healthy within 5 minutes, the previous commit is put back and rebuilt. golem
-says how it went in its own conversation. "Upgrade automatically" does the same
-whenever golem is behind and has no work queued or running, and never retries a
-commit that failed.
+A box follows the branch its checkout is on:
 
-It needs the checkout on `main` with no local changes or commits of its own, and
-`GOLEM_HOST_DIR` (bootstrap sets it: run bootstrap again after moving the
-checkout). Anyone who can push
-to the golem repo's `main` can then change what runs on the box, with automatic
-upgrades on without anyone pressing a button: keep it to you. To see an upgrade's
-progress, `docker logs -f golem-upgrade` while it runs.
+| Channel | What it gets |
+| --- | --- |
+| `stable` | What golem's maintainers have promoted after trying it on edge. The usual. |
+| `edge` | Every change to golem's `main`, as soon as it has passed golem's tests and its images are built (a few minutes after the push). |
+| `main` | A golem dev's box only (`GOLEM_DEV=true`), building golem itself. |
 
-**By hand,** after pushing new golem commits:
+Each commit on `stable` and `edge` has images on GitHub built for it (amd64 and arm64), and
+`bin/bootstrap.sh` names them in `.env`, so the box runs exactly what its checkout says. To
+switch channel:
 
 ```sh
 cd ~/golem
-git pull
-bin/bootstrap.sh server     # generates any new secret; lists anything left to fill in
-docker compose up -d --build
+git switch edge             # or stable
+bin/bootstrap.sh
+docker compose up -d
+```
+
+Going from edge back to stable can mean going back to an older golem: wait for stable to
+catch up first if edge's changes made anything new (a project's settings, say).
+
+## Updating
+
+**From the web app:** Settings → golem says what's running, on which channel, and what's
+new on GitHub's (it checks every 15 minutes; "Check now" checks straight away), and the
+Settings tab gets a dot when golem is behind. "Upgrade now" waits for a running step to
+finish, then does what's below on the box: a fast-forward of the channel,
+`bin/bootstrap.sh`, and `docker compose up -d --build`, which pulls the new images (a dev's
+box builds them). If they won't pull or build, nothing changes; if golem or the deployer
+doesn't come up healthy within 5 minutes, the previous commit is put back and restarted.
+golem says how it went in its own conversation. "Upgrade automatically" does the same
+whenever golem is behind and has no work queued or running, and never retries a commit that
+failed. After a good upgrade, golem's images from before are deleted.
+
+It needs the checkout on its channel with no local changes or commits of its own, and
+`GOLEM_HOST_DIR` (bootstrap sets it: run bootstrap again after moving the checkout).
+Whoever maintains golem's repo decides what runs on your box, and with automatic upgrades
+on, nobody presses a button first. The repo is public: to read each change before it
+runs, leave automatic upgrades off and look at "What's new" (or the commits on GitHub)
+before pressing "Upgrade now". To see an upgrade's progress, `docker logs -f golem-upgrade`
+while it runs.
+
+**By hand:**
+
+```sh
+cd ~/golem
+just update                 # or: git pull --ff-only; bin/bootstrap.sh; docker compose up -d --build
 docker compose logs --since 2m golem | grep -E 'started|ERROR'   # "started: the web app is at ..."
 ```
 
-The deployer writes the routes for golem's own hosts (golem. and projects.)
-when it starts, so a change to them needs the deployer rebuilt too, which
+The deployer writes the routes for golem's own hosts (golem. and projects.) when it starts,
+so a change to them needs the deployer restarted on its new image too, which
 `docker compose up -d --build` does.
+
+## For golem devs
+
+A golem dev is whoever maintains the golem repo a box was cloned from: golem's own, or a
+fork of it, which is its own golem with its own maintainer, channels and images. Everyone
+else contributes to golem the usual way, with issues and pull requests.
+
+A dev's box clones `main` (`git clone https://github.com/<owner>/golem.git ~/golem`), and
+bootstrap sets `GOLEM_DEV=true` the first time it sees a checkout of `main`. Such a box
+builds golem from its checkout (`compose.dev.yml`) rather than pulling images, may follow
+`main`, and has golem's dev features: triage of the reports about golem into fixes for its
+repo, and `Golem-Fix` trailers marking them made. Upgrading from the web app works the same,
+building instead of pulling.
+
+**Images and promotion.** Every push to `main` runs `.github/workflows/images.yml`: the
+tests, then golem's two images built for amd64 and arm64 on GitHub's runners, pushed to
+`ghcr.io/<owner>/golem` and `golem-deployer` tagged with the commit and `edge`, then the
+`edge` branch moved to the commit. A push made while an earlier one is still building
+cancels it, so only the latest reaches edge. Once a commit has been on edge long enough,
+`just promote` (edge's latest) or `just promote <sha>` (an older commit edge had) runs
+`promote.yml`, which tags its images `stable` and fast-forwards the `stable` branch to it:
+boxes on stable see it at their next check.
+
+The first time the workflow pushes, GitHub makes the two packages private: in each
+package's settings (your profile → Packages), set its visibility to public once, so boxes
+can pull without logging in.
 
 A job carries on from its current step when golem comes back: an agent step
 that was running starts again; golem's own steps pick up where they were.
@@ -365,5 +418,6 @@ docker network rm golem-apps golem-internal golem-edge 2>/dev/null
 To remove it entirely, also `docker compose down --volumes` (**deletes golem's
 state**; installed again on the same org, it starts empty, and adopting brings
 projects back)
-and `rm -rf ~/golem`. To roll back just one change,
-`git checkout <previous commit>` and `docker compose up -d --build`.
+and `rm -rf ~/golem`. To roll back just one upgrade, turn automatic upgrades off, then
+`git reset --keep <previous commit>`, `bin/bootstrap.sh` and `docker compose up -d --build`;
+the next upgrade brings it forward again.

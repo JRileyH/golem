@@ -1,0 +1,12 @@
+# golem built from this checkout, for a golem dev's box (GOLEM_DEV=true) and local mode,
+# layered over compose.yml by COMPOSE_FILE in .env, which bin/bootstrap.sh sets. Anyone
+# else's box runs the images GitHub Actions built for its commit instead.
+services:
+  golem:
+    build:
+      context: .
+      dockerfile: golem/Dockerfile
+    image: golem-golem
+  deployer:
+    build: ./deployer
+    image: golem-deployer

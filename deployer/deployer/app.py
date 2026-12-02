@@ -145,7 +145,7 @@ def create_app(deployer: Deployer, audit: Audit, secret: str, admin_secret: str 
         return await handle(request, "logs", lambda: deployer.logs(slug, service, tail), fields, mutates=False)
 
     async def version(request: Request) -> JSONResponse:
-        """golem's own version: what's running, what GitHub's main has (fetched if ?fetch=1), the last upgrade."""
+        """golem's own version: what's running, what GitHub has on its channel (fetched if ?fetch=1), the last upgrade."""
         fetch = request.query_params.get("fetch") == "1"
         if upgrader is None:
             return await handle(request, "version", lambda: {"enabled": False, "reason": "no upgrader"}, {}, mutates=False)
