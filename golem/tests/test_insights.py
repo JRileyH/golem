@@ -287,16 +287,34 @@ def test_tests_run_over_and_over_and_time_lost_in_runs(golem):
         change(
             store,
             step("agent", "change", t, t + 10, run(t, t + 10, waiting=90, compacted=1), lines=20),
-            step("agent", "review", t + 10, t + 20, run(t + 10, t + 20, tests=300, test_runs=6, timeouts=1, missing=["rg"])),
+            step("agent", "review", t + 10, t + 20, run(t + 10, t + 20, tests=300, test_runs=6, full_test_runs=3, full_tests=240, version=1,
+                                                       timeouts=1, missing=["rg"])),  # fmt: skip
             created=t,
         )
     f = found(store)
     tests = f["tests:reruns:review"]
-    assert (tests.title, tests.lever, round(tests.minutes, 2)) == ("Review runs the tests 6 times a step", "prompt", 4.17)
+    # Two of each step's three whole-suite runs, 80s each, were more than it needed.
+    assert (tests.title, tests.lever, round(tests.minutes, 2)) == ("Review runs the whole suite 3 times a step", "prompt", 2.67)
+    assert "9 whole-suite runs and 9 targeted, over 3 steps" in tests.detail[0]
     assert f["idle:waiting"].title == "Runs spent 1m a change sleeping or polling" and "mostly change" in f["idle:waiting"].detail[0]
     assert f["trouble:timeouts"].title == "3 commands hit their time limit" and round(f["trouble:timeouts"].minutes) == 2
     assert f["trouble:missing"].title == "Workers reached for tools that aren't installed: rg"
     assert f["trouble:compacted"].title == "Contexts filled up and were compacted 3 times"
+
+
+def test_rerunning_the_tests_it_picks_and_glances_from_before_arent_reruns(golem):
+    """F54: a stage rerunning the tests it's working on is doing its job, and glances kept before
+    runs were told apart counted screenshot scripts as runs."""
+    store = golem.store
+    for i in range(3):
+        t = 100 * i
+        change(
+            store,
+            step("agent", "build", t, t + 10, run(t, t + 10, tests=300, test_runs=8, full_test_runs=1, full_tests=60, version=1)),
+            step("agent", "review", t + 10, t + 20, run(t + 10, t + 20, tests=300, test_runs=9)),  # from before
+            created=t,
+        )
+    assert not [k for k in found(store) if k.startswith("tests:")]
 
 
 def test_slow_ci_steps_out_of_line_and_quicker_models(golem):

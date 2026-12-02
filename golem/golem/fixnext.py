@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from statistics import median
 
+from . import glance
 from .timeline import BANDS, QUEUE, RETRIES, SMALL, JobTime, StepTime, run_seconds
 from .watch import span
 
@@ -40,6 +41,8 @@ WAITED = 300  # seconds in the queue worth counting a change as having waited
 OUTLIER, OUTLIER_OVER = 3.0, 300  # a step this many times its usual, and this many seconds over it, is out of line
 CHECKED = {"lint": "lint", "checks": "CI", "deploy": "deploy", "test": "test"}  # golem's steps that pass or fail, by kind
 TIMEOUT_COST, MISSING_COST, COMPACT_COST = 120, 60, 60  # seconds each is reckoned to cost: the logs don't say
+RERUNS = 2.5  # whole-suite runs a step, on average, worth telling a stage to run it once
+SLOW_SUITE = 120  # seconds a whole-suite run: slower is worth making quicker
 
 
 @dataclass
@@ -254,34 +257,47 @@ def dead(changes: list[JobTime]) -> list[Finding]:
 
 
 def tests(changes: list[JobTime]) -> list[Finding]:
-    """A stage running the tests over and over, or tests slow to run at all."""
+    """A stage running the whole suite over and over, or a whole suite slow to run at all.
+    Rerunning the tests it picks while it works is what a stage should do, so only whole-suite
+    runs count against it. Steps whose glance is from before runs were told apart (glance.VERSION)
+    are left out: those counted screenshot scripts and heredocs as test runs."""
     by: dict[str, list[tuple[JobTime, StepTime]]] = defaultdict(list)
     for c, s in _agent_steps(changes):
-        if s.glance and s.glance.test_runs:
+        if s.glance and s.glance.test_runs and s.glance.version >= glance.VERSION:
             by[_stage(s)].append((c, s))
     found = []
     for stage, items in by.items():
         took = sum(s.glance.tests for _, s in items)
         runs = sum(s.glance.test_runs for _, s in items)
+        full = sum(s.glance.full_test_runs for _, s in items)
+        full_took = sum(s.glance.full_tests for _, s in items)
         whole = sum(s.seconds for _, s in items)
-        if len(items) < 2 or not whole or took / whole < 0.2:
+        if len(items) < 2 or not whole or took / whole < 0.2 or not full:
             continue
-        each, per_step = took / runs, runs / len(items)
-        examples = _worst([(c, s.glance.tests) for c, s in items])
-        if each >= 120:
+        each, per_step = full_took / full, full / len(items)
+        share = f"Tests are {round(100 * took / whole)}% of {stage}'s time"
+        split = f"{full} whole-suite runs and {runs - full} targeted, over {len(items)} steps"
+        examples = _worst([(c, s.glance.full_tests) for c, s in items])
+        if each >= SLOW_SUITE:
             found.append(Finding(
-                f"tests:slow:{stage}", f"The tests take {_s(each)} a run in {stage}", _per(took - 60 * runs, changes), "environment",
-                [f"Tests are {round(100 * took / whole)}% of {stage}'s time, {per_step:.0f} runs a step."],
+                f"tests:slow:{stage}", f"The whole suite takes {_s(each)} a run in {stage}", _per(full_took - 60 * full, changes), "environment",
+                [f"{share}: {split}."],
                 "Make the projects' tests quicker: run browser tests in parallel, test less end to end, or skip the slow ones while working.",
                 examples,
             ))  # fmt: skip
-        elif per_step >= 3:
+        elif per_step >= RERUNS:
+            extra = sum((g.full_test_runs - 1) * g.full_tests / g.full_test_runs for _, s in items if (g := s.glance).full_test_runs > 1)
             found.append(Finding(
-                f"tests:reruns:{stage}", f"{stage.capitalize()} runs the tests {per_step:.0f} times a step", _per(took * (1 - len(items) / runs), changes),
-                "prompt", [f"Tests are {round(100 * took / whole)}% of {stage}'s time, at {_s(each)} a run."],
+                f"tests:reruns:{stage}", f"{stage.capitalize()} runs the whole suite {_n(per_step)} times a step", _per(extra, changes),
+                "prompt", [f"{share}, at {_s(each)} a whole-suite run: {split}."],
                 f"Tell {stage} to run only the tests for what it touched while it works, and the whole suite once, at the end.", examples,
             ))  # fmt: skip
     return found
+
+
+def _n(x: float) -> str:
+    """2.5, or 3 for 3.0."""
+    return f"{x:.1f}".removesuffix(".0")
 
 
 def idle(changes: list[JobTime]) -> list[Finding]:
@@ -454,7 +470,8 @@ def _why(s: StepTime) -> str:
         if g.compacted:
             said.append(f"its context compacted {g.compacted}×")
         if g.test_runs:
-            said.append(f"tests run {g.test_runs}× ({_s(g.tests)})")
+            split = f"{glance.runs(g)}; " if g.version >= glance.VERSION else ""
+            said.append(f"tests run {g.test_runs}× ({split}{_s(g.tests)})")
         if g.timeouts:
             said.append(f"{g.timeouts} command{'s' if g.timeouts != 1 else ''} timed out")
         if g.waiting >= 60:

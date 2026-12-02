@@ -80,7 +80,8 @@ always the biggest and saying so changes nothing.
      - small changes taking longer to review and document than to make
      - lint, CI, tests or a deploy failing and then needing a fix
      - runs that died: out of turns, an error, or a usage limit
-     - stages re-running the tests, or tests slow to run at all
+     - stages re-running the whole suite (rerunning the tests they pick is fine), or a whole suite
+       slow to run at all; only steps whose runs were told apart count (glance.py, since 2026-12-02)
      - runs sleeping or polling, or going on after their verdict
      - commands hitting their time limit, missing tools, compacted contexts
      - CI or deploys slow even when they pass
