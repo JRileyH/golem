@@ -61,12 +61,10 @@ class Steps:
     def describe(self, event: dict) -> list[str]:
         at = _time(event.get("timestamp"))
         self.last = at or self.last
-        content = (event.get("message") or {}).get("content")
-        blocks = [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
         found = []
         match event.get("type"):
             case "assistant":
-                for block in blocks:
+                for block in blocks(event):
                     if block.get("type") == "text" and str(block.get("text", "")).strip():
                         self.said = _short(block["text"], 300)
                         found.append("says: " + self.said)
@@ -77,7 +75,7 @@ class Steps:
                         self.pending[block.get("id")] = (call, at)
                         found.append("→ " + call)
             case "user":
-                for block in blocks:
+                for block in blocks(event):
                     if block.get("type") == "tool_result" and block.get("tool_use_id") not in self.hidden:
                         self.pending.pop(block.get("tool_use_id"), None)
                         found.append(("✗ " if block.get("is_error") else "← ") + _output(block.get("content")))
@@ -90,8 +88,8 @@ class Steps:
                 elif event.get("subtype") == "compact_boundary":
                     found.append("context compacted")
             case "rate_limit_event":
-                info = event.get("rate_limit_info") or {}
-                if info.get("status") not in (None, "allowed"):
+                info = event.get("rate_limit_info")
+                if isinstance(info, dict) and info.get("status") not in (None, "allowed"):
                     found.append(f"Claude usage: {info['status']} ({info.get('rateLimitType', 'limit')})")
         stamp = _clock(at - self.started) if at else ""
         nested = "┆ " if event.get("parent_tool_use_id") else ""  # a subagent's step
@@ -174,6 +172,14 @@ def day(at: str) -> str:
     """An ISO time's day in words: 29 Nov 2026."""
     d = datetime.fromisoformat(at)
     return f"{d.day} {d:%b %Y}"
+
+
+def blocks(event: dict) -> list[dict]:
+    """An event's content blocks: none for one whose message isn't an object (some events carry a
+    plain string), or whose content isn't a list."""
+    message = event.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    return [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
 
 
 def _parse(line: bytes) -> dict:

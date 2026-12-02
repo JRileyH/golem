@@ -91,6 +91,23 @@ def test_secrets_are_masked_and_tests_told_from_other_commands():
     assert glance.warnings(g) == ["its context filled and was compacted"]
 
 
+def test_events_whose_message_is_a_plain_string_are_passed_over():
+    """Some events carry their message as a string, not an object: `just reglance` stopped at one."""
+    from golem.watch import Steps
+
+    events = [
+        {"type": "system", "subtype": "init", "timestamp": at(0)},
+        {"type": "system", "subtype": "notice", "message": "Something happened", "timestamp": at(1)},
+        {"type": "assistant", "message": "a string", "timestamp": at(2)},
+        {"type": "user", "message": ["not", "blocks"], "timestamp": at(3)},
+        {"type": "rate_limit_event", "rate_limit_info": "rejected", "timestamp": at(4)},
+        call(5, "b", "Bash", command="bin/test"), answer(65, "b"),
+    ]
+    g = glance.of(events)
+    assert (g.test_runs, g.tests, g.limited) == (1, 60, 0)
+    assert [line.rsplit("  ", 1)[1] for line in Steps(T0).lines(events)[1:]] == ["→ Bash bin/test", "← ok"]  # after "started on"
+
+
 # Commands from mimic's logs (F54): naming a test tool isn't running the tests. In job 111's review,
 # 10 of 15 "test runs" were Playwright screenshot scripts.
 @pytest.mark.parametrize(

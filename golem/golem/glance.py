@@ -23,7 +23,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timedelta
 
-from .watch import _short, _time, span
+from .watch import _short, _time, blocks, span
 
 VERSION = 1  # how a glance tells test runs (test_run); 0 for one kept from before, which counted any command naming a test tool
 VERDICT_TOOL = "StructuredOutput"
@@ -112,12 +112,11 @@ class Reading:
         if at:
             self.started = self.started or at
             self.last = at
-        content = (event.get("message") or {}).get("content")
-        blocks = [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
+        content = blocks(event)
         nested = bool(event.get("parent_tool_use_id"))  # a subagent's: its time is in its parent's call
         match event.get("type"):
             case "assistant":
-                for b in blocks:
+                for b in content:
                     if b.get("type") != "tool_use":
                         continue
                     name, data = str(b.get("name") or ""), b.get("input") if isinstance(b.get("input"), dict) else {}
@@ -130,7 +129,7 @@ class Reading:
                         full, public = self.mask(_call(name, data, FULL_KEYS)), self.mask(_call(name, data, PUBLIC_KEYS))
                         self.open[str(b.get("id"))] = (bucket, full, public, at)
             case "user":
-                for b in blocks:
+                for b in content:
                     if b.get("type") != "tool_result":
                         continue
                     key, text = str(b.get("tool_use_id")), _text(b.get("content"))
@@ -144,7 +143,7 @@ class Reading:
                             self._span(since, at, bucket, full, public)
             case "system" if event.get("subtype") == "compact_boundary":
                 self.g.compacted += 1
-            case "rate_limit_event" if ((event.get("rate_limit_info") or {}).get("status") not in (None, "allowed")):
+            case "rate_limit_event" if isinstance(info := event.get("rate_limit_info"), dict) and info.get("status") not in (None, "allowed"):
                 self.g.limited += 1
             case "result":
                 self.ended = True

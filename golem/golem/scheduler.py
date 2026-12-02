@@ -2292,8 +2292,8 @@ def _glance(log_path: Path) -> str:
     it's shown on golem's pages. Only a record: "" if the log can't be read."""
     try:
         return glance.of(Tail(log_path).events(), lambda text: reports.redact(text, os.environ)).to_json()
-    except (OSError, EOFError, ValueError) as e:
-        log.warning("glance of %s: %s", log_path, e)
+    except Exception as e:  # a log it can't make sense of must never stop the run ending
+        log.warning("glance of %s: %r", log_path, e)
         return ""
 
 

@@ -15,7 +15,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .glance import Glance, Reading
-from .watch import Tail, _clock, _output, _short, _time
+from .watch import Tail, _clock, _output, _short, _time, blocks
 
 KEEP = 40  # events kept per run, for the tail
 # Inputs that say what a tool call is about without showing commands or what came back.
@@ -81,10 +81,8 @@ class LiveRuns:
         at = _time(event.get("timestamp"))
         stamp = _clock(at - started) if at and started else ""
         nested = bool(event.get("parent_tool_use_id"))
-        content = (event.get("message") or {}).get("content")
-        blocks = [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
         found = []
-        for block in blocks:
+        for block in blocks(event):
             match event.get("type"), block.get("type"):
                 case "assistant", "text" if str(block.get("text", "")).strip():
                     found.append(Line(stamp, "says", self.mask(_short(block["text"], 400)), True, nested))
