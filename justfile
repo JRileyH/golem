@@ -128,3 +128,7 @@ logs svc:
 # Print what Settings held before modes (each kind of step's model, changed stage texts) as mode files to save in modes/
 modes-export:
     docker compose run --rm --no-deps -T golem python -m golem.modes export /var/lib/golem/golem.db
+
+update:
+    git pull
+    docker compose up -d --build
