@@ -6,6 +6,11 @@ it's on now, and a short list of things that shouldn't happen (a tool that isn't
 command that hit its time limit, a run that went on after its verdict). Worked out once a run
 ends and kept with it (store: runs.glance); a running step's, as its log grows (live.py).
 
+A test run is a Bash command that starts a test runner (`test_run`), not one that merely names
+one: a screenshot script importing Playwright, a heredoc writing a test file or `tail` of a test
+log aren't. Each is the whole suite or only the tests it picks (a file, `-k`, `::`…), so Insights
+can tell a worker running everything over and over from one rerunning what it's working on.
+
 Pure: events in (Claude Code's stream-json, as watch.py reads them), a Glance out.
 """
 
@@ -13,17 +18,17 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timedelta
 
 from .watch import _short, _time, span
 
+VERSION = 1  # how a glance tells test runs (test_run); 0 for one kept from before, which counted any command naming a test tool
 VERDICT_TOOL = "StructuredOutput"
 WAITING_TOOLS = {"Monitor", "TaskOutput", "BashOutput", "TaskStop", "KillShell", "KillBash"}
-TESTS = re.compile(
-    r"\bbin/test\b|\bplaywright\b|\bvitest\b|\bjest\b|\bpytest\b|\b(?:npm|pnpm|yarn|bun) (?:run )?test\b|\bnpm t\b|\bgo test\b|\bcargo test\b|\bnode --test\b"
-)
+SUITE, SOME = "suite", "some"  # a test run of the whole suite, or of the tests it picks: a call's bucket, like "work"
 SLEEP = re.compile(r"^\s*sleep\s+[\d.]+\s*$")
 MISSING = re.compile(r"([\w.+-]+): command not found|\bsh: \d+: ([\w.+-]+): not found")  # bash's words, and dash's
 TIMED_OUT = re.compile(r"^Command timed out after|did not complete within its \S+ timeout", re.M)  # Claude Code's words, not a test's
@@ -40,6 +45,9 @@ class Glance:
     after: float = 0.0  # going on after Claude Code took its verdict
     work: float = 0.0  # everything else: reading, writing, building, thinking
     test_runs: int = 0
+    full_test_runs: int = 0  # of them, runs of the whole suite; the rest picked some tests
+    full_tests: float = 0.0  # seconds of `tests` running the whole suite
+    version: int = 0  # VERSION once read, so one kept from before (0) is known by its counts
     slowest: str = ""  # its longest call, in full (signed in)
     slowest_public: str = ""
     slowest_seconds: float = 0.0
@@ -72,9 +80,9 @@ def merged(glances: list[Glance]) -> Glance | None:
     """A step's runs as one (a run that ran out of turns and its wrapup, say)."""
     if not glances:
         return None
-    out = Glance()
+    out = Glance(version=min(g.version for g in glances))
     for g in glances:
-        for name in ("tests", "waiting", "after", "work", "test_runs", "timeouts", "compacted", "limited", "out_of_turns"):
+        for name in ("tests", "waiting", "after", "work", "test_runs", "full_test_runs", "full_tests", "timeouts", "compacted", "limited", "out_of_turns"):
             setattr(out, name, getattr(out, name) + getattr(g, name))
         out.missing = sorted(set(out.missing) | set(g.missing))
         if g.slowest_seconds > out.slowest_seconds:
@@ -97,7 +105,7 @@ class Reading:
         self.spans: list[tuple[float, float, str]] = []  # finished calls: (start, end, bucket), seconds into the run
         self.verdicts: set[str] = set()
         self.slowest: tuple[float, str, str] = (0.0, "", "")
-        self.g = Glance()
+        self.g = Glance(version=VERSION)
 
     def read(self, event: dict) -> None:
         at = _time(event.get("timestamp"))
@@ -117,7 +125,8 @@ class Reading:
                         self.verdicts.add(str(b.get("id")))
                     elif not nested:
                         bucket = _bucket(name, data)
-                        self.g.test_runs += bucket == "tests"
+                        self.g.test_runs += bucket in (SUITE, SOME)
+                        self.g.full_test_runs += bucket == SUITE
                         full, public = self.mask(_call(name, data, FULL_KEYS)), self.mask(_call(name, data, PUBLIC_KEYS))
                         self.open[str(b.get("id"))] = (bucket, full, public, at)
             case "user":
@@ -163,9 +172,12 @@ class Reading:
             if since:
                 spans.append((self._at(since), end, bucket))
         cut = self._at(self.verdict_at) if self.verdict_at else end
-        tests = _union([(a, min(b, cut)) for a, b, k in spans if k == "tests" and a < cut])
-        busy = _union([(a, min(b, cut)) for a, b, k in spans if k in ("tests", "waiting") and a < cut])
-        g.tests, g.waiting = tests, max(busy - tests, 0.0)
+
+        def within(*kinds: str) -> float:
+            return _union([(a, min(b, cut)) for a, b, k in spans if k in kinds and a < cut])
+
+        tests, busy = within(SUITE, SOME), within(SUITE, SOME, "waiting")
+        g.tests, g.full_tests, g.waiting = tests, within(SUITE), max(busy - tests, 0.0)
         g.after = max(end - cut, 0.0) if self.verdict_at else 0.0
         g.work = max(cut - busy, 0.0)
         g.slowest_seconds, g.slowest, g.slowest_public = self.slowest
@@ -194,10 +206,11 @@ def of(events: list[dict], mask: Callable[[str], str] = lambda text: text) -> Gl
 
 
 def times(g: Glance) -> str:
-    """Where its time went, the buckets that had any: "tests 3m (2 runs) · after its verdict 4m · work 2m"."""
+    """Where its time went, the buckets that had any: "tests 3m (2 whole suite, 5 targeted) · after
+    its verdict 4m · work 2m"."""
     parts = []
     if g.tests >= 1:
-        parts.append(f"tests {_span(g.tests)}" + (f" ({g.test_runs} runs)" if g.test_runs > 1 else ""))
+        parts.append(f"tests {_span(g.tests)}" + (f" ({runs(g)})" if g.test_runs > 1 else ""))
     if g.waiting >= 1:
         parts.append(f"waiting {_span(g.waiting)}")
     if g.after >= 1:
@@ -205,6 +218,15 @@ def times(g: Glance) -> str:
     if g.work >= 1:
         parts.append(f"work {_span(g.work)}")
     return " · ".join(parts)
+
+
+def runs(g: Glance) -> str:
+    """Its test runs: "2 whole suite, 5 targeted", "3 whole suite", or "7 runs" for a glance kept
+    from before they were told apart."""
+    if g.version < VERSION:
+        return f"{g.test_runs} run{'s' if g.test_runs != 1 else ''}"
+    picked = g.test_runs - g.full_test_runs
+    return ", ".join(p for p in (f"{g.full_test_runs} whole suite" if g.full_test_runs else "", f"{picked} targeted" if picked else "") if p)
 
 
 def warnings(g: Glance) -> list[str]:
@@ -248,9 +270,148 @@ def _bucket(name: str, data: dict) -> str:
         command = str(data.get("command") or "")
         if SLEEP.match(command):
             return "waiting"
-        if TESTS.search(command):
-            return "tests"
+        return test_run(command) or "work"
     return "work"
+
+
+# --- what a command runs ---------------------------------------------------------------
+
+# What may come before a test runner in a simple command: VAR=value, shell words, and commands
+# that run the rest (timeout 590, /usr/bin/time -f "…", uv run --with X, npx, python -m…).
+PREFIX = re.compile(
+    r"(?:[A-Za-z_]\w*=(?:\"[^\"]*\"|'[^']*'|\S*)"
+    r"|then|do|else|elif|if|while|until|!|\{|nohup|exec|command|env|xvfb-run(?:\s+-\w+)*"
+    r"|timeout(?:\s+-\S+(?:\s+\d[\w.]*(?=\s+\d))?)*\s+\d[\w.]*"
+    r"|(?:\S*/)?time(?:\s+(?:-[fo]\s+(?:\"[^\"]*\"|'[^']*'|\S+)|--?[\w-]+(?:=\S+)?))*"
+    r"|uv\s+run(?:\s+(?:--(?:with|with-requirements|with-editable|python|project|directory|extra|group|package|env-file)\s+\S+|-p\s+\S+|--?[\w-]+(?:=\S+)?))*"
+    r"|npx(?:\s+--?[\w-]+)*|bunx|(?:npm|pnpm|yarn|bun)(?:\s+(?:exec|dlx|run|x))?(?:\s+--)?"
+    r"|(?:\S*/)?python[\d.]*(?:\s+-(?!m\b)[A-Za-z]+)*\s+-m"
+    r")(?=\s|$)\s*"
+)
+# A test runner, at the start of what's left. Playwright counts only as `playwright test`.
+RUNNER = re.compile(
+    r"(?:(?:\S*/)?(?:bin/test|pytest|py\.test|vitest|jest)|(?:\S*/)?playwright\s+test|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test(?::\S*)?"
+    r"|npm\s+t|(?:go|cargo|deno)\s+test|node(?:\s+--?[\w-]+(?:=\S+)?)*?\s+--test)(?![\w./-])"
+)
+SHELL = re.compile(r"(?:\S*/)?(?:ba|z)?sh(?:\s+-\w+)*?\s+-\w*c\w*\s+([\"'])(.*)\1", re.S)  # bash -c "…", read inside
+HEREDOC = re.compile(r"(?<!<)<<(?!<)-?[ \t]*([\"']?)([A-Za-z_][\w.-]*)\1")
+REDIRECT = re.compile(r"\d*(?:>>?|<|&>)&?\s*(?:\"[^\"]*\"|'[^']*'|[^\s<>]+)")
+PICKS = {"-k", "-t", "-g", "--grep", "-run", "--run", "--testNamePattern", "--testPathPattern", "--lf", "--last-failed", "--failed",
+         "--only-failed", "--onlyChanged", "--changed", "--findRelatedTests", "--sw", "--stepwise"}  # fmt: skip # options that pick tests
+TAKES = {"-c", "--config", "-n", "--numprocesses", "-p", "--rootdir", "--basetemp", "-o", "--override-ini", "--maxfail", "--timeout",
+         "--workers", "-j", "-w", "--project", "--retries", "--shard", "--output", "--tb", "--durations", "--cov", "--cov-report",
+         "--junitxml", "--maxWorkers", "--max-workers", "--outputFile", "--reporter", "--browser", "-m", "--trace", "--repeat-each",
+         "-count", "-timeout", "-parallel", "--import-mode", "--log-level", "--environment", "--pool"}  # fmt: skip # options taking a value
+WHOLE = {"", ".", "...", "./...", "test", "tests", "./test", "./tests", "run"}  # arguments that still mean everything (`vitest run`)
+
+
+def test_run(command: str) -> str:
+    """What a Bash command runs of the project's tests: SUITE if it runs the whole suite at least
+    once, SOME if it only runs tests it picks, "" if it starts no test runner at all."""
+    found = ""
+    for part in _parts(command):
+        kind = _runs(part)
+        if kind == SUITE:
+            return SUITE
+        found = found or kind
+    return found
+
+
+def _runs(part: str, depth: int = 0) -> str:
+    """What a simple command runs: its prefixes taken off until a runner starts it, or nothing does."""
+    while part:
+        if m := RUNNER.match(part):
+            return SOME if _picks(part[m.end() :]) else SUITE
+        if depth < 2 and (m := SHELL.match(part)):
+            return _inner(m.group(2), depth)
+        m = PREFIX.match(part)
+        if not m or not m.end():
+            return ""
+        part = part[m.end() :]
+    return ""
+
+
+def _inner(command: str, depth: int) -> str:
+    """What `bash -c "…"` runs."""
+    kinds = {_runs(p, depth + 1) for p in _parts(command)}
+    return SUITE if SUITE in kinds else SOME if SOME in kinds else ""
+
+
+def _picks(args: str) -> bool:
+    """Whether a runner's arguments pick tests (a file or folder, -k, ::, --lf…) rather than
+    running the whole suite. Redirections and options' values aren't picks."""
+    text = REDIRECT.sub(" ", args)
+    try:
+        words = shlex.split(text)
+    except ValueError:
+        words = text.split()
+    value = False  # the word before takes this one
+    for w in words:
+        if value:
+            value = False
+            continue
+        if w.startswith("-") and w != "-":
+            name = w.split("=", 1)[0]
+            if name in PICKS:
+                return True
+            value = "=" not in w and name in TAKES
+            continue
+        if "::" in w or w.rstrip("/") not in WHOLE:
+            return True
+    return False
+
+
+def _parts(command: str) -> list[str]:
+    """A command's simple commands: split at && || ; | & ( ) and newlines outside quotes, with
+    heredoc bodies and comments left out."""
+    text = _without_heredocs(command.replace("\\\n", " "))
+    out: list[str] = []
+    word: list[str] = []
+    quote, i = "", 0
+    while i < len(text):
+        ch = text[i]
+        if quote:
+            if ch == "\\" and quote == '"':
+                word.append(text[i : i + 2])
+                i += 2
+                continue
+            quote = "" if ch == quote else quote
+            word.append(ch)
+        elif ch in "'\"":
+            quote = ch
+            word.append(ch)
+        elif ch == "\\":
+            word.append(text[i : i + 2])
+            i += 2
+            continue
+        elif ch == "#" and (not word or word[-1].isspace()):  # a comment, to the end of the line
+            end = text.find("\n", i)
+            i = len(text) if end < 0 else end
+            continue
+        elif ch in ";\n()|" or (ch == "&" and text[i - 1 : i] not in (">", "<") and text[i + 1 : i + 2] != ">"):
+            out.append("".join(word))
+            word = []
+            i += 2 if text[i : i + 2] in ("&&", "||") else 1
+            continue
+        else:
+            word.append(ch)
+        i += 1
+    out.append("".join(word))
+    return [p.strip() for p in out if p.strip()]
+
+
+def _without_heredocs(text: str) -> str:
+    """The command without its heredocs' bodies: what `cat > t.py <<'EOF'` writes isn't run."""
+    out: list[str] = []
+    ends: list[str] = []
+    for line in text.split("\n"):
+        if ends:
+            if line.strip() == ends[0]:
+                ends.pop(0)
+            continue
+        out.append(line)
+        ends = [m.group(2) for m in HEREDOC.finditer(line)]
+    return "\n".join(out)
 
 
 def _call(name: str, data: dict, keys: tuple[str, ...]) -> str:

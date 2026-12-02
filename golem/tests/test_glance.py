@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from golem import glance
-from golem.glance import Glance
+from golem.glance import SOME, SUITE, Glance
 
 T0 = datetime(2026, 11, 26, 17, 0, tzinfo=UTC)
 
@@ -87,3 +89,73 @@ def test_secrets_are_masked_and_tests_told_from_other_commands():
     g = glance.of(events, mask=lambda text: text.replace("s3cr3t-value", "•••"))
     assert "s3cr3t" not in g.slowest and g.tests == 30 and g.timeouts == 0
     assert glance.warnings(g) == ["its context filled and was compacted"]
+
+
+# Commands from mimic's logs (F54): naming a test tool isn't running the tests. In job 111's review,
+# 10 of 15 "test runs" were Playwright screenshot scripts.
+@pytest.mark.parametrize(
+    "command",
+    [
+        'node --input-type=module <<\'EOF\'\nimport { chromium } from "playwright";\nconst b = await chromium.launch();\nEOF',
+        "cat >> tests/test_x.py <<EOF\n@pytest.mark.slow\ndef test_x(): pass\nEOF",
+        "tail -3 $TMPDIR/pytest.log",
+        "grep pytest pyproject.toml",
+        "npx playwright install chromium",
+        "node shot.mjs  # takes playwright screenshots",
+        "node -e \"import('playwright').then(p => p.chromium.launch()); console.log(1)\"",
+        "git commit -m 'run pytest; fix it'",
+    ],
+)
+def test_a_command_naming_a_test_tool_isnt_a_test_run(command):
+    assert glance.test_run(command) == ""
+
+
+@pytest.mark.parametrize(
+    "command, kind",
+    [
+        ("timeout 590 uv run pytest -q tests/a.py", SOME),
+        ("(bin/test > $TMPDIR/t.log 2>&1 &)", SUITE),
+        ("uv run --with pytest-xdist pytest -n auto", SUITE),
+        ('/usr/bin/time -f "%e s" bin/test', SUITE),
+        ("CI=1 npx playwright test --reporter=line", SUITE),
+        ("cd /work/mimic && bin/test 2>&1 | tail -20", SUITE),
+        ("npx playwright test tests/e2e/quiz.spec.ts --reporter line", SOME),
+        ("uv run pytest tests/test_a.py::test_one -x", SOME),
+        ("pytest -k quiz", SOME),
+        ("pytest --lf", SOME),
+        ("npm test -- src/quiz.test.ts", SOME),
+        ("npm run test", SUITE),
+        ("npx vitest run", SUITE),
+        ("npx vitest run src/quiz", SOME),
+        ("go test ./...", SUITE),
+        ("go test -run TestQuiz ./...", SOME),
+        ("python -m pytest tests/", SUITE),
+        ("bash -lc 'cd app && bin/test' 2>&1", SUITE),
+        ("pytest tests/a.py && bin/test", SUITE),  # the whole suite once is a whole-suite run
+        ("for f in tests/test_*.py; do uv run pytest -q $f; done", SOME),
+        ("if bin/test; then echo ok; fi", SUITE),
+        ("timeout -k 5 590 bin/test", SUITE),
+        ("./bin/test tests/test_quiz.py", SOME),
+        ("node --test", SUITE),
+    ],
+)
+def test_a_test_run_is_the_whole_suite_or_the_tests_it_picks(command, kind):
+    assert glance.test_run(command) == kind
+
+
+def test_a_glance_tells_whole_suite_runs_from_targeted_ones():
+    events = [
+        {"type": "system", "subtype": "init", "timestamp": at(0)},
+        call(0, "a", "Bash", command="uv run pytest -q tests/test_quiz.py"), answer(10, "a"),
+        call(10, "b", "Bash", command="uv run pytest -q tests/test_quiz.py -k score"), answer(15, "b"),
+        call(15, "c", "Bash", command="node shot.mjs <<'EOF'\nimport { chromium } from 'playwright'\nEOF"), answer(75, "c"),
+        call(75, "d", "Bash", command="bin/test 2>&1 | tail -5"), answer(135, "d"),
+    ]
+    g = glance.of(events)
+    assert (g.test_runs, g.full_test_runs, g.tests, g.full_tests, g.work) == (3, 1, 75, 60, 60)  # the screenshot is work
+    assert glance.times(g) == "tests 1m (1 whole suite, 2 targeted) · work 1m"
+    assert Glance.from_json(g.to_json()) == g
+    # One kept from before counted differently: its runs are only a number.
+    old = Glance.from_json('{"tests": 300, "test_runs": 8}')
+    assert old.version == 0 and glance.times(old) == "tests 5m (8 runs)"
+    assert glance.merged([g, old]).version == 0 and glance.merged([g, g]).full_test_runs == 2
