@@ -1813,6 +1813,10 @@ class Store:
         columns = ", ".join(f"{name} = ?" for name in fields)
         self.db.execute(f"UPDATE runs SET {columns} WHERE id = ?", (*fields.values(), run_id))
 
+    def set_glance(self, run_id: int, glance: str) -> None:
+        """A finished run's glance, read again from its log (reglance.py)."""
+        self.db.execute("UPDATE runs SET glance = ? WHERE id = ?", (glance, run_id))
+
     def run(self, run_id: int) -> dict | None:
         row = self.db.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
         return dict(row) if row else None

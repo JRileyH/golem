@@ -131,7 +131,7 @@ Chip opens the **Sheet** (`data-sheet`); "+N more" goes to the job. Code: `pages
 ┌─ Steps ──────────────────────────────────────────┐
 │ ✓ spec  4m                                       │  mark · label · ×N · optional · time
 │   MVP: pick the tree from four photos.           │  summary (or the error's first line)
-│   tests 3m (2 runs) · waiting 1m · work 2m       │  Glance lines (agent steps)
+│   tests 3m (1 whole suite, 2 targeted) · work 2m │  Glance lines (agent steps)
 │   ⚠ ran out of turns                             │
 │ ✓ Ship  24m                                      │
 │   [✓lint][✓push][✓PR][✓CI][✓merge][✓deploy]      │  a container's inner steps
@@ -139,6 +139,9 @@ Chip opens the **Sheet** (`data-sheet`); "+N more" goes to the job. Code: `pages
 │   design  optional                       [Skip]  │
 └──────────────────────────────────────────────────┘
 ```
+
+A test run is a command that starts a test runner, the whole suite or only tests it picks (a file,
+`-k`, `::`); steps from before 2026-12-02 say only how many ("8 runs") until `just reglance`.
 
 Code: `pages.route_list`, `pages.glance_html`, `glance.py`.
 

@@ -73,6 +73,10 @@ compare a b:
 memory-baseline slug *args:
     docker compose run --rm --no-deps -T golem python -m golem.memorybaseline "{{slug}}" {{args}}
 
+# Read finished runs' logs again for their glances, once golem reads them differently (since F54, test runs told apart), and say what changed; --dry-run only says (changes nothing else)
+reglance *args:
+    docker compose exec -T golem python -m golem.reglance {{args}}
+
 # Delete every project and start from zero (says what will go, asks first)
 nuke:
     bin/nuke.sh
