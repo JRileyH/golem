@@ -28,7 +28,6 @@ class Settings:
     edge_port: str = ""  # Traefik's host port when it doesn't hold 80 and 443; only local URLs use it
     admin_secret: str = ""  # for /delete and /upgrade; golem holds it, workers never do. Empty turns them off.
     golem_dir: Path | None = None  # golem's own checkout, at its host path (upgrade.py); None: upgrades off
-    golem_repo_token: str = ""  # read-only, the golem repo only; "" for a public repo
 
     @classmethod
     def from_env(cls, env: dict[str, str] = os.environ) -> Settings:
@@ -78,5 +77,4 @@ class Settings:
             edge_port=env.get("EDGE_PORT", ""),
             admin_secret=admin_secret,
             golem_dir=Path(env["GOLEM_HOST_DIR"]) if env.get("GOLEM_HOST_DIR") else None,
-            golem_repo_token=env.get("GOLEM_REPO_TOKEN", ""),
         )

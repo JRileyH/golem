@@ -18,7 +18,6 @@ Git runs as the checkout's owner, so the files it writes stay theirs.
 
 from __future__ import annotations
 
-import base64
 import json
 import os
 import re
@@ -73,7 +72,6 @@ def https_url(remote: str) -> str:
 @dataclass
 class Upgrader:
     checkout: Path | None  # the host path, mounted at the same path; None: upgrades are off
-    token: str  # read access to the golem repo; "" for a public one
     data_dir: Path  # where upgrade.json is kept
     mode: str  # bootstrap.sh's: server or local
     docker: Run = run
@@ -94,7 +92,7 @@ class Upgrader:
         return self.data_dir / "upgrade.json"
 
     def git(self, *args: str) -> tuple[int, str]:
-        """Git in the checkout, as its owner, with the token for GitHub if there is one."""
+        """Git in the checkout, as its owner. golem's repo is public: reading it takes no token."""
         env = {
             "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
             "HOME": "/tmp",
@@ -103,10 +101,6 @@ class Upgrader:
             "GIT_CONFIG_KEY_0": "safe.directory",  # owned by someone else, from inside a container
             "GIT_CONFIG_VALUE_0": "*",
         }
-        if self.token:
-            basic = base64.b64encode(f"x-access-token:{self.token}".encode()).decode()
-            env |= {"GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_1": "http.https://github.com/.extraheader",
-                    "GIT_CONFIG_VALUE_1": f"Authorization: Basic {basic}"}  # fmt: skip
         return run("git", *args, cwd=self.checkout, env=env, owner=self.owner())
 
     def owner(self) -> tuple[int, int]:
@@ -295,7 +289,7 @@ def main(argv: list[str]) -> None:
     """The helper: `python -m deployer.upgrade <checkout> <old sha> <new sha>`."""
     checkout, old, new = argv
     data_dir = Path(os.environ.get("DEPLOYER_DATA_DIR", "/data"))
-    Upgrader(Path(checkout), "", data_dir, mode="", running=old).finish(old, new)
+    Upgrader(Path(checkout), data_dir, mode="", running=old).finish(old, new)
 
 
 if __name__ == "__main__":

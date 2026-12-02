@@ -51,8 +51,8 @@ its first lines (`step.md` for every agent block); keep those in step with this.
   `prompts/`) are what workers follow: change them as carefully as code.
 - Only the Architect can push to the golem repo. The web app's upgrades (and automatic ones)
   deploy whatever is on its `main` to the box with Docker access, so no token
-  golem or a worker holds may ever write to it, and `GOLEM_REPO_TOKEN` (the
-  deployer's alone) is read-only.
+  golem or a worker holds may ever write to it. The repo is public: installing
+  and upgrading golem read it with no token at all.
 - **Changing the web app**: read `docs/ux/README.md` first, and place anything new by its
   "Where things go" rules. Update the UX book in the same commit: the page's file in
   `docs/ux/pages/`, `map.md` for a route, the vocabulary or `components.md` for a new name.

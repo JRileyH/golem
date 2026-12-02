@@ -76,7 +76,7 @@ def box(tmp_path):
     git(dev, "push", "--quiet", "origin", "main")
     subprocess.run(["git", "clone", "--quiet", str(origin), str(checkout)], check=True)
     docker = FakeDocker()
-    up = Upgrader(checkout, "", tmp_path / "data", "server", docker=docker)
+    up = Upgrader(checkout, tmp_path / "data", "server", docker=docker)
     return up, dev, docker
 
 
@@ -95,7 +95,7 @@ def test_github_remotes_are_fetched_over_https():
 
 
 def test_off_without_a_checkout(tmp_path):
-    up = Upgrader(None, "", tmp_path, "server", docker=FakeDocker())
+    up = Upgrader(None, tmp_path, "server", docker=FakeDocker())
     assert up.version(fetch=True)["enabled"] is False
     with pytest.raises(Rejected, match="upgrades are off"):
         up.upgrade()

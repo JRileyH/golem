@@ -56,7 +56,6 @@ services:
       DEPLOYER_SERVICE_MEM_CAP_MB: ${DEPLOYER_SERVICE_MEM_CAP_MB:-512}
       DEPLOYER_PROJECT_MEM_CAP_MB: ${DEPLOYER_PROJECT_MEM_CAP_MB:-1024}
       GOLEM_HOST_DIR: ${GOLEM_HOST_DIR:-}
-      GOLEM_REPO_TOKEN: ${GOLEM_REPO_TOKEN:-}  # read-only, the golem repo; the deployer's alone
     volumes:
       # The only container with the Docker socket.
       - /var/run/docker.sock:/var/run/docker.sock

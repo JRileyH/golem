@@ -67,10 +67,8 @@ Behind a home router, forward 80 and 443 to it. Check from anywhere:
    repository creation plus Contents, Pull requests, Issues and Workflows read
    and write, and Actions read-only (golem reads CI on PRs and main itself
    before merging and deploying). Goes in `GOLEM_GITHUB_TOKEN`.
-4. **Fine-grained token** for upgrading golem from the web app (optional): resource
-   owner whoever owns the golem repo (your account, not the org), only that repo,
-   **Contents: Read-only**. Goes in `GOLEM_REPO_TOKEN`; only the deployer gets
-   it. Leave it empty if the golem repo is public.
+
+golem's own repo is public: installing and upgrading it takes no token.
 
 **hello on GitHub (optional, to prove hosting before any job):** `<org>/hello`
 has the contents of `examples/hello` on `main`, with `your-org` replaced by your
@@ -161,9 +159,9 @@ says how it went in its own conversation. "Upgrade automatically" does the same
 whenever golem is behind and has no work queued or running, and never retries a
 commit that failed.
 
-It needs the checkout on `main` with no local changes or commits of its own,
+It needs the checkout on `main` with no local changes or commits of its own, and
 `GOLEM_HOST_DIR` (bootstrap sets it: run bootstrap again after moving the
-checkout), and `GOLEM_REPO_TOKEN` unless the repo is public. Anyone who can push
+checkout). Anyone who can push
 to the golem repo's `main` can then change what runs on the box, with automatic
 upgrades on without anyone pressing a button: keep it to you. To see an upgrade's
 progress, `docker logs -f golem-upgrade` while it runs.

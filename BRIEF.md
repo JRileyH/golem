@@ -115,7 +115,7 @@ The deployer is the only door from agents to Docker. Assume anything calling it 
 | `GET /version` | golem's own version: the commit running, what GitHub's `main` has (`?fetch=1`), the last upgrade |
 | `POST /upgrade` | Admin secret only. Fast-forward golem's checkout to GitHub's `main`, bootstrap, rebuild and restart the stack from a helper container, roll back if it isn't healthy |
 
-Data is deleted only when the Architect asks (deleting a project in the web app, `bin/nuke.sh`): `/delete` needs a second secret that golem holds and workers never get. `/upgrade` needs it too: the Architect presses "Upgrade now" in the web app, or turns on automatic upgrades. The deployer mounts golem's checkout at its host path for it, and reads the golem repo with its own read-only token, which nothing else gets.
+Data is deleted only when the Architect asks (deleting a project in the web app, `bin/nuke.sh`): `/delete` needs a second secret that golem holds and workers never get. `/upgrade` needs it too: the Architect presses "Upgrade now" in the web app, or turns on automatic upgrades. The deployer mounts golem's checkout at its host path for it, and reads golem's repo, which is public, with no token.
 
 **Deploys come from pushed commits only.** The deployer fetches the compose file from GitHub itself with a read-only org token, never from the agent workspace, so nothing uncommitted can reach production. It also requires every check run on that commit to have passed. A project with fewer checks (at minimum, the image build) simply passes sooner, so no mode flag is needed or trusted.
 
