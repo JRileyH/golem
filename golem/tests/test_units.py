@@ -19,7 +19,7 @@ from conftest import REPO
 from golem import config, deploy_cli, intake, options, plan, workflows
 from golem.config import Settings
 from golem.deployer_client import DeployerClient, DeployerError
-from golem.harness import ClaudeHarness, interpret, merge_results
+from golem.harness import ClaudeHarness, Taken, interpret, merge_results
 from golem.store import EFFORTS, MODELS, Step, Store
 from golem.workspace import About, WorkspaceError
 
@@ -686,6 +686,16 @@ def test_a_run_that_goes_on_after_its_verdict_is_ended(tmp_path):
     assert time.monotonic() - started < 15
     assert (r.outcome, r.verdict, r.session_id) == ("verdict", {"verdict": "done", "message": "built it"}, "sess-2")  # the one it took
     assert r.usage == {"num_turns": 2, "cost_usd": None, "input_tokens": 101, "output_tokens": 7}  # no cost: Claude Code never said
+
+
+def test_an_event_whose_message_is_a_string_is_read_past():
+    """As job 141's change run sent (run 338): Claude Code denied a command, in an event whose
+    message is a string. Reading it ended the run, 26 turns in."""
+    taken = Taken()
+    taken.read({"type": "system", "subtype": "permission_denied", "message": "Dangerous rm operation detected: rm -rf $TMPDIR/$out"})
+    taken.read({"type": "assistant", "message": {"id": "m1", "usage": {"input_tokens": 5, "output_tokens": 3}, "content": [{"type": "text", "text": "on it"}]}})
+    taken.read({"type": "user", "message": "not an object either"})
+    assert taken.usage == {"m1": {"input_tokens": 5, "output_tokens": 3}} and taken.verdict is None
 
 
 def test_workers_get_no_monitor(tmp_path):

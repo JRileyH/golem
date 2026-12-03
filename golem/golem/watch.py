@@ -174,11 +174,17 @@ def day(at: str) -> str:
     return f"{d.day} {d:%b %Y}"
 
 
+def message(event: dict) -> dict:
+    """An event's message: empty for one whose message isn't an object (some events carry a plain
+    string, as Claude Code's permission_denied does)."""
+    found = event.get("message")
+    return found if isinstance(found, dict) else {}
+
+
 def blocks(event: dict) -> list[dict]:
-    """An event's content blocks: none for one whose message isn't an object (some events carry a
-    plain string), or whose content isn't a list."""
-    message = event.get("message")
-    content = message.get("content") if isinstance(message, dict) else None
+    """An event's content blocks: none for one whose message isn't an object, or whose content
+    isn't a list."""
+    content = message(event).get("content")
     return [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
 
 

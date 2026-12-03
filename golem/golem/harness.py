@@ -18,7 +18,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
-log = logging.getLogger(__name__)
+from . import watch
+
+log =logging.getLogger(__name__)
 
 # A worker can only say its step is done, or that it can't go on without the Architect. What
 # happens next is up to golem: the job's steps are in its database, not in the worker's hands.
@@ -204,9 +206,7 @@ class Taken:
     usage: dict[str, dict] = field(default_factory=dict)  # each model turn's usage: by message id
 
     def read(self, event: dict) -> None:
-        message = event.get("message") or {}
-        content = message.get("content")
-        blocks = [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
+        message, blocks = watch.message(event), watch.blocks(event)  # some events' message is a string
         if event.get("type") == "assistant" and not event.get("parent_tool_use_id"):
             if message.get("id") and isinstance(message.get("usage"), dict):
                 self.usage[message["id"]] = message["usage"]
