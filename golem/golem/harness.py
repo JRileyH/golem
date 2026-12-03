@@ -181,7 +181,7 @@ class ClaudeHarness:
             except TimeoutError:
                 stderr_task.cancel()
                 stderr = ""
-        except asyncio.CancelledError:
+        except BaseException:  # stopped, or golem broke reading the run: Claude Code goes with it, not on unread
             if proc.returncode is None:
                 await _end(proc)
             raise
