@@ -80,13 +80,15 @@ Claude Code (a one-year token for your subscription). Goes in `CLAUDE_CODE_OAUTH
 
 ## The quick way: install.sh
 
-With step 0 done, on a fresh Ubuntu or Debian box:
+With step 0 done, on a fresh Linux box:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/JRileyH/golem/stable/install.sh | sudo bash
 ```
 
-It does steps 1 to 4 below: installs git and Docker if they're missing, clones golem's stable
+It does steps 1 to 4 below: installs git and Docker if they're missing (on Ubuntu or Debian;
+anywhere else, install git, curl, openssl and Docker with its compose plugin first, and start
+Docker: it checks, and names what's missing), clones golem's stable
 channel into `~/golem` (yours, not root's), asks for the domain, the org and the tokens (or
 takes them from the environment: the top of `install.sh` says how), checks the tokens with
 GitHub, runs bootstrap, starts golem, waits for it to be healthy, and checks Claude Code runs

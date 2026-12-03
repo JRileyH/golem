@@ -293,7 +293,8 @@ GitHub and deploys are pretended.
 ## On a server
 
 With a domain pointed at the box, a GitHub org and its tokens ready (`docs/runbook.md`,
-step 0), on a fresh Ubuntu or Debian box:
+step 0), on a fresh Linux box (on anything but Ubuntu or Debian, with git, curl, openssl and
+Docker's compose plugin installed first):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/JRileyH/golem/stable/install.sh | sudo bash

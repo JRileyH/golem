@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Install golem on a fresh Ubuntu or Debian box, as root:
+# Install golem on a fresh Linux box, as root:
 #
 #   curl -fsSL https://raw.githubusercontent.com/JRileyH/golem/stable/install.sh | sudo bash
 #
-# It installs git and Docker if they're missing, clones golem (the stable channel), asks for
+# On Ubuntu or Debian it installs git and Docker if they're missing. Anywhere else, install
+# git, curl, openssl and Docker with its compose plugin first, and start Docker; it checks.
+# Then it clones golem (the stable channel), asks for
 # what only you can give it, checks your tokens with GitHub, starts golem and waits until
 # it's healthy. Safe to run again: it keeps what's in .env and asks only for what's missing.
 #
@@ -30,10 +32,19 @@ die() { printf '\033[31merror: %s\033[0m\n' "$*" >&2; exit 1; }
 [[ $(id -u) == 0 ]] || die "run it as root: curl -fsSL <this script's address> | sudo bash"
 [[ $channel == stable || $channel == edge ]] || die "GOLEM_CHANNEL is stable or edge, not $channel"
 [[ -r /etc/os-release ]] && . /etc/os-release
+apt=false
 case " ${ID:-} ${ID_LIKE:-} " in
-  *" ubuntu "* | *" debian "*) ;;
-  *) die "this installs on Ubuntu or Debian; on anything else follow docs/runbook.md by hand" ;;
+  *" ubuntu "* | *" debian "*) apt=true ;;
 esac
+if ! $apt; then
+  missing=()
+  for tool in git curl openssl getent runuser usermod; do
+    command -v "$tool" > /dev/null || missing+=("$tool")
+  done
+  docker compose version > /dev/null 2>&1 || missing+=("docker with its compose plugin")
+  ((${#missing[@]} == 0)) \
+    || die "on ${PRETTY_NAME:-this system}, install these first, then run this again: ${missing[*]}"
+fi
 
 # Who owns the checkout: whoever ran sudo, so they can work in it later; root otherwise.
 owner=${SUDO_USER:-root}
@@ -52,17 +63,20 @@ if { true < /dev/tty; } 2> /dev/null; then tty=true; fi
 
 # --- git and Docker --------------------------------------------------------------------------
 
-say "Packages: git, curl, openssl"
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
-apt-get install -y -qq git curl ca-certificates openssl > /dev/null
+if $apt; then
+  say "Packages: git, curl, openssl"
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq
+  apt-get install -y -qq git curl ca-certificates openssl > /dev/null
 
-if ! docker compose version > /dev/null 2>&1; then
-  say "Docker: installing it from get.docker.com (Docker Engine, compose and buildx)"
-  curl -fsSL https://get.docker.com | sh
+  if ! docker compose version > /dev/null 2>&1; then
+    say "Docker: installing it from get.docker.com (Docker Engine, compose and buildx)"
+    curl -fsSL https://get.docker.com | sh
+  fi
+  systemctl enable --now docker > /dev/null 2>&1 || true
 fi
-systemctl enable --now docker > /dev/null 2>&1 || true
 docker compose version > /dev/null 2>&1 || die "Docker's compose plugin isn't working: see 'docker compose version'"
+docker info > /dev/null 2>&1 || die "Docker isn't running: start its service (see 'docker info'), then run this again"
 if [[ $owner != root ]] && ! id -nG "$owner" | tr ' ' '\n' | grep -qx docker; then
   usermod -aG docker "$owner"
   say "Added $owner to the docker group (it takes effect at their next login)"
