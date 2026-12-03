@@ -84,6 +84,7 @@ class RunResult:
     session_id: str | None = None
     error: str = ""
     usage: dict = field(default_factory=dict)  # num_turns, cost_usd, input_tokens, output_tokens
+    detail: str = ""  # for an error: all that failed said (golem's traceback), for its incident
 
 
 class Harness(Protocol):

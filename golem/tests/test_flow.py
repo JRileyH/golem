@@ -1460,6 +1460,33 @@ def test_a_step_that_stops_doing_anything_is_restarted(golem, monkeypatch):
     run(go())
 
 
+def test_a_run_golem_fails_to_read_is_ended_and_recorded_like_any_failed_run(golem):
+    """As job 141's change run (run 338) did: golem's own code raised while it read the run. The
+    run is ended with what it filed, and the step goes again later, as for a run that failed."""
+    from golem import cli
+
+    async def act(log_path, env):
+        gzip.open(log_path, "wt").close()
+        cli.main(["report", "wish", "minor", "filed before golem broke"], env)
+        raise AttributeError("'str' object has no attribute 'get'")
+
+    async def go():
+        await new_project(golem, [])
+        await golem.until("spec")
+        golem.scheduler.harness = Worker(act)
+        job = golem.store.active_job("tree-cards")
+        await golem.step()
+        ran = golem.store.runs(job.id)[-1]
+        assert (ran["outcome"], bool(ran["ended_at"])) == ("error", True)
+        assert (golem.store.job(job.id).state, golem.store.job(job.id).attempts) == ("parked", 1)
+        filed = {r.source: r for r in golem.store.reports()}
+        assert filed["agent"].summary == "filed before golem broke" and filed["agent"].run_id == ran["id"]
+        assert filed["golem"].kind == "bug" and filed["golem"].summary.startswith("spec failed: golem error: AttributeError(")
+        assert "Traceback" in filed["golem"].detail and "raise AttributeError" in filed["golem"].detail  # where it broke
+
+    run(go())
+
+
 def test_a_workers_reports_about_golem_are_read_in_after_its_run(golem, monkeypatch):
     from golem import cli
 

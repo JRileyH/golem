@@ -801,7 +801,7 @@ class Scheduler:
         if result.outcome == "limit":
             return Outcome("limit")
         if result.outcome != "verdict":
-            return Outcome("error", problem=result.error or result.outcome)
+            return Outcome("error", problem=result.error or result.outcome, detail=result.detail)
 
         v = result.verdict
         allowed = [*(o["name"] for o in outputs), "blocked"] if outputs else VERDICTS
@@ -1131,6 +1131,9 @@ class Scheduler:
             monitor.cancel()
         if run.cancelled():  # the monitor stopped it
             result = RunResult("error", error=f"no sign of life for {STUCK_SECONDS // 60} minutes")
+        elif (e := run.exception()) is not None:  # golem broke reading the run: it ends like any failed run, not left open
+            log.error("job %s run %s: golem error", job.id, run_id, exc_info=e)
+            result = RunResult("error", error=f"golem error: {e!r}", detail="".join(traceback.format_exception(e)))
         else:
             result = run.result()
         self.store.finish_run(run_id, result.outcome, session_id=result.session_id, glance=_glance(log_path), **result.usage)
@@ -1288,7 +1291,7 @@ class Scheduler:
         if result.outcome == "max_turns":
             return Outcome("error", problem=f"the survey ran out of turns ({SURVEY_TURNS})")
         if result.outcome != "verdict" or not isinstance(result.verdict, dict):
-            return Outcome("error", problem=f"the survey failed: {result.error or result.outcome}")
+            return Outcome("error", problem=f"the survey failed: {result.error or result.outcome}", detail=result.detail)
         return result.verdict
 
     async def do_setup(self, job: Job, project: Project, step: Step) -> Outcome:
