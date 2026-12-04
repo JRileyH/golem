@@ -848,7 +848,9 @@ def test_golem_report_says_what_it_wont_take(tmp_path, capsys, monkeypatch):
     path = tmp_path / "reports.jsonl"
     env = {"GOLEM_REPORTS": str(path), "GOLEM_RUN": "7"}
     assert cli.main(["report", "gripe", "minor", "x"], env) == 2
-    assert "invalid choice: 'gripe' (choose from bug, instructions, environment, friction, wish)" in capsys.readouterr().err
+    # Later Python releases quote each choice (3.13.18 does, 3.13.11 doesn't).
+    err = capsys.readouterr().err.replace("'", "")
+    assert "invalid choice: gripe (choose from bug, instructions, environment, friction, wish)" in err
     assert cli.main(["report", "bug", "huge", "x"], env) == 2
     assert cli.main(["report", "bug", "minor", "two\nlines"], env) == 2
     assert "put the rest in --detail" in capsys.readouterr().err
