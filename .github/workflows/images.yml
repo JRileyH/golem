@@ -30,6 +30,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+        with:
+          # The images' Python (both Dockerfiles), not whatever uv finds newest.
+          python-version: "3.13"
       - name: Deployer tests
         run: uv run pytest -q
         working-directory: deployer
