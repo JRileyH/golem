@@ -19,6 +19,10 @@ class DeployerError(Exception):
     """The deployer couldn't be reached or isn't set up right: not the project's fault."""
 
 
+class NotConnected(DeployerError):
+    """The box has no GitHub App yet, or it isn't installed on the org (Settings, GitHub)."""
+
+
 @dataclass(frozen=True)
 class Deployment:
     ok: bool
@@ -37,6 +41,11 @@ class Deployer(Protocol):
     async def projects(self) -> list[str]: ...
     async def version(self, fetch: bool = False) -> dict: ...
     async def upgrade(self) -> dict: ...
+    async def github(self, fresh: bool = False) -> dict: ...
+    async def github_connect(self, code: str) -> dict: ...
+    async def github_disconnect(self) -> dict: ...
+    async def github_token(self, slug: str, access: str) -> dict: ...
+    async def github_repo(self, slug: str, description: str) -> dict: ...
 
 
 class DeployerClient:
@@ -154,6 +163,47 @@ class DeployerClient:
             raise DeployerError(_problem(r))
         return {k: v for k, v in r.json().items() if k != "ok"}
 
+    # The box's own GitHub App. Its key stays in the deployer (deployer/github_app.py): golem
+    # passes on the code that makes it, and asks for what it needs with the admin secret, which
+    # no worker holds.
+
+    async def github(self, fresh: bool = False) -> dict:
+        """Whether the App is connected and installed on the org, and what it lacks. `fresh` asks GitHub again."""
+        try:
+            r = await self.client.get("/github", params={"fresh": "1"} if fresh else None)
+        except httpx.HTTPError as e:
+            raise DeployerError(f"the deployer didn't answer ({type(e).__name__})") from None
+        if r.status_code != 200:
+            raise DeployerError(_problem(r))
+        return {k: v for k, v in r.json().items() if k != "ok"}
+
+    async def github_connect(self, code: str) -> dict:
+        """Hand on the one-time code GitHub gave the browser; the deployer trades it for the App. The new status."""
+        return await self._github("/github/connect", {"code": code})
+
+    async def github_disconnect(self) -> dict:
+        """Have the deployer forget the App. The new status."""
+        return await self._github("/github/disconnect", None)
+
+    async def github_token(self, slug: str, access: str) -> dict:
+        """A 1-hour token for one project's repo, `read` or `write`: {token, expires_at}. NotConnected without an App."""
+        return await self._github("/github/token", {"slug": slug, "access": access})
+
+    async def github_repo(self, slug: str, description: str) -> dict:
+        """Have the deployer create <org>/<slug>, private: {repo, url}."""
+        return await self._github("/github/repo", {"slug": slug, "description": description})
+
+    async def _github(self, path: str, data: dict | None) -> dict:
+        try:
+            r = await self.client.post(path, json=data, headers={"X-Deployer-Admin-Secret": self.admin_secret})
+        except httpx.HTTPError as e:
+            raise DeployerError(f"the deployer didn't answer ({type(e).__name__})") from None
+        if r.status_code == 409:
+            raise NotConnected(_problem(r))
+        if r.status_code != 200:
+            raise DeployerError(_problem(r))
+        return {k: v for k, v in r.json().items() if k != "ok"}
+
 
 class OfflineDeployer:
     """For HARNESS=fake: every deploy works and nothing is running."""
@@ -189,6 +239,21 @@ class OfflineDeployer:
         return {"enabled": False, "reason": "there's no deployer with HARNESS=fake"}
 
     async def upgrade(self) -> dict:
+        raise DeployerError("there's no deployer with HARNESS=fake")
+
+    async def github(self, fresh: bool = False) -> dict:
+        return {"enabled": False, "connected": False}
+
+    async def github_connect(self, code: str) -> dict:
+        raise DeployerError("there's no deployer with HARNESS=fake")
+
+    async def github_disconnect(self) -> dict:
+        raise DeployerError("there's no deployer with HARNESS=fake")
+
+    async def github_token(self, slug: str, access: str) -> dict:
+        raise NotConnected("there's no GitHub with HARNESS=fake")
+
+    async def github_repo(self, slug: str, description: str) -> dict:
         raise DeployerError("there's no deployer with HARNESS=fake")
 
 

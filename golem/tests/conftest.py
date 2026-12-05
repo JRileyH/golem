@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import shutil
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -11,7 +12,7 @@ from golem import intake, plan
 from golem.bot import Bot
 from golem.control import Control
 from golem.config import Settings
-from golem.deployer_client import DeployerError, Deployment
+from golem.deployer_client import DeployerError, Deployment, NotConnected
 from golem.cards import Cards
 from golem.harness import FakeHarness, RunResult
 from golem.prompts import Prompts
@@ -65,6 +66,53 @@ class FakeDeployer:
         self.running_variants: dict[tuple[str, str], str] = {}  # (slug, variant): sha, what /variants lists
         self.variants_stopped: list[tuple[str, str]] = []
         self.refuse_variants: list[str] = []  # problems for the next variant deploys, in order
+        # The box's GitHub App, as the deployer holds it: None until connected (deployer/github_app.py).
+        self.app: dict | None = None
+        self.codes: list[str] = []  # one-time codes handed on to it
+        self.minted: list[tuple[str, str]] = []  # (slug, access) of each token it made
+        self.token_life = 3600
+        self.clock = time.time  # what its tokens' expiry is counted from
+        self.repos: list[tuple[str, str]] = []  # (slug, description) of each repo it created
+        self.github_fails = ""  # set to make its GitHub calls fail with this reason
+
+    async def github(self, fresh: bool = False) -> dict:
+        if not self.app:
+            return {"enabled": True, "connected": False, "org": "unlaunched"}
+        return {"enabled": True, "connected": True, "org": "unlaunched", **self.app}
+
+    async def github_connect(self, code: str) -> dict:
+        if self.github_fails:
+            raise DeployerError(self.github_fails)
+        self.codes.append(code)
+        self.app = {
+            "app": "golem-unlaunched-dev",
+            "name": "golem unlaunched.dev",
+            "url": "https://github.com/apps/golem-unlaunched-dev",
+            "install_url": "https://github.com/apps/golem-unlaunched-dev/installations/new",
+            "installed": False,
+            "missing": [],
+        }
+        return await self.github()
+
+    async def github_disconnect(self) -> dict:
+        self.app = None
+        return await self.github()
+
+    async def github_token(self, slug: str, access: str) -> dict:
+        if self.github_fails:
+            raise DeployerError(self.github_fails)
+        if not self.app or not self.app.get("installed"):
+            raise NotConnected("GitHub isn't connected: Settings, Connect GitHub")
+        self.minted.append((slug, access))
+        return {"token": f"ghs_{slug}_{access}_{len(self.minted)}", "expires_at": int(self.clock()) + self.token_life}
+
+    async def github_repo(self, slug: str, description: str) -> dict:
+        if self.github_fails:
+            raise DeployerError(self.github_fails)
+        if not self.app or not self.app.get("installed"):
+            raise NotConnected("GitHub isn't connected: Settings, Connect GitHub")
+        self.repos.append((slug, description))
+        return {"repo": f"unlaunched/{slug}", "url": f"https://github.com/unlaunched/{slug}"}
 
     async def deploy(self, slug: str, sha: str) -> Deployment:
         self.deploys.append((slug, sha))
