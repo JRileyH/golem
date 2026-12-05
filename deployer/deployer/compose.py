@@ -13,7 +13,7 @@ from pathlib import Path
 
 import yaml
 
-from .validate import APPS_NETWORK, Project
+from .validate import APPS_NETWORK, OWN_IMAGE_RE, Project
 
 LOGGING = {"driver": "json-file", "options": {"max-size": "10m", "max-file": "3"}}
 PROJECT_PREFIX = "golem-"
@@ -61,17 +61,39 @@ def override(slug: str, sha: str, org: str, project: Project, variant: str = "")
         }
         for name in project.services
     }
-    # CI tags images with the commit sha. A compose file can't know its own
-    # commit, so agents reference their images untagged and the deployer pins them.
-    own = f"ghcr.io/{org}/{slug}"
+    # A compose file can't know its own commit, so it names the project's images untagged and the
+    # deployer pins them to the commit being deployed. Its own images (golem.local/<slug>) are in
+    # Docker already, loaded from that commit's build (images.py), and exist nowhere else: never
+    # pulled. A project still on ghcr.io has its images pinned too, and pulled as before.
+    old = f"ghcr.io/{org}/{slug}"
     for name, image in project.images.items():
-        if image == own or (image.startswith(own + "/") and ":" not in image and "@" not in image):
+        if is_own(slug, image):
+            services[name]["image"] = f"{image}:{sha}"
+            services[name]["pull_policy"] = "never"
+        elif image == old or (image.startswith(old + "/") and ":" not in image and "@" not in image):
             services[name]["image"] = f"{image}:{sha}"
     services[project.public_service]["networks"] = {
         "default": {},
         APPS_NETWORK: {"aliases": [network_alias(slug, variant)]},
     }
     return {"services": services, "networks": {APPS_NETWORK: {"external": True, "name": APPS_NETWORK}}}
+
+
+def is_own(slug: str, image: str) -> bool:
+    """Whether a compose file's image is one of the project's own, as validation lets it be named:
+    golem.local/<slug> or golem.local/<slug>/<name>, untagged."""
+    found = OWN_IMAGE_RE.fullmatch(image) if isinstance(image, str) else None
+    return bool(found) and found["slug"] == slug and not found["pin"]
+
+
+def own_images(slug: str, sha: str, project: Project) -> list[str]:
+    """The project's own images a deploy of commit `sha` runs, by the names Docker must hold them under."""
+    return sorted({f"{image}:{sha}" for image in project.images.values() if is_own(slug, image)})
+
+
+def pulled(override_data: dict) -> list[str]:
+    """The services whose images are pulled before a deploy: all but those the override says never to pull."""
+    return [name for name, service in override_data["services"].items() if service.get("pull_policy") != "never"]
 
 
 def route(slug: str, port: int, base_domain: str) -> dict:
@@ -154,17 +176,22 @@ class Docker:
         d = self.dir(slug)
         write_atomic(d / "compose.yml", compose_text)
         write_atomic(d / "override.yml", dump(override_data))
-        if self.pull_policy == "always":
-            self._check("pull", self._compose(slug, "pull"))
+        self._pull(slug, override_data)
         self._check("up", self._compose(slug, "up", "--detach", "--remove-orphans"))
+
+    def _pull(self, slug: str, override_data: dict) -> None:
+        """Pull what a deploy needs from a registry: named service by service, so a project's own
+        images, which are in no registry, are never asked for."""
+        wanted = pulled(override_data)
+        if self.pull_policy == "always" and wanted:
+            self._check("pull", self._compose(slug, "pull", *wanted))
 
     def create(self, slug: str, compose_text: str, override_data: dict) -> None:
         """The project's containers, networks and volumes, made but not started."""
         d = self.dir(slug)
         write_atomic(d / "compose.yml", compose_text)
         write_atomic(d / "override.yml", dump(override_data))
-        if self.pull_policy == "always":
-            self._check("pull", self._compose(slug, "pull"))
+        self._pull(slug, override_data)
         self._check("create", self._compose(slug, "up", "--no-start"))
 
     def pause(self, slug: str) -> None:

@@ -154,7 +154,9 @@ def test_deploy_writes_override_route_and_state(tmp_path, valid):
     assert override["services"]["db"]["labels"] == {"traefik.enable": "false", "golem.slug": "hello"}
     assert override["services"]["web"]["networks"]["golem-apps"] == {"aliases": ["hello.golem"]}
     assert "networks" not in override["services"]["db"]
-    assert "image" not in override["services"]["web"]  # already tagged in the fixture
+    web = override["services"]["web"]  # the project's own image: pinned to the commit, never pulled
+    assert (web["image"], web["pull_policy"]) == (f"golem.local/hello:{SHA}", "never")
+    assert "image" not in override["services"]["db"] and "pull_policy" not in override["services"]["db"]
 
     route = yaml.safe_load((tmp_path / "routes" / "hello.yml").read_text())
     assert route["http"]["routers"]["hello"]["rule"] == "Host(`hello.unlaunched.dev`)"
@@ -463,7 +465,72 @@ def test_route_and_override_shapes():
     }
 
 
-def test_own_untagged_images_are_pinned_to_the_commit():
+def test_a_projects_own_images_are_pinned_to_the_commit_and_never_pulled():
+    images = {"web": "golem.local/hello", "worker": "golem.local/hello/worker", "db": "postgres:18", "cache": "redis"}
+    project = Project(tuple(images), "web", 80, images)
+    for variant in ("", "t1a"):  # a preview's too
+        made = compose.override("hello", SHA, "unlaunched", project, variant)
+        services = made["services"]
+        assert (services["web"]["image"], services["web"]["pull_policy"]) == (f"golem.local/hello:{SHA}", "never")
+        assert (services["worker"]["image"], services["worker"]["pull_policy"]) == (f"golem.local/hello/worker:{SHA}", "never")
+        for name in ("db", "cache"):
+            assert "image" not in services[name] and "pull_policy" not in services[name]
+        assert compose.pulled(made) == ["db", "cache"]
+    assert compose.own_images("hello", SHA, project) == [f"golem.local/hello/worker:{SHA}", f"golem.local/hello:{SHA}"]
+
+
+def test_only_the_projects_own_names_count_as_its_own():
+    """Validation refuses the others; pinning doesn't lean on that."""
+    images = {"web": "golem.local/hello", "other": "golem.local/trees", "longer": "golem.local/hello-2", "tagged": "golem.local/hello:1",
+              "deep": "golem.local/hello/a/b"}  # fmt: skip
+    project = Project(tuple(images), "web", 80, images)
+    services = compose.override("hello", SHA, "unlaunched", project)["services"]
+    assert [name for name, s in services.items() if "pull_policy" in s] == ["web"]
+    assert compose.own_images("hello", SHA, project) == [f"golem.local/hello:{SHA}"]
+
+
+def run_recorder(monkeypatch) -> list[list[str]]:
+    commands = []
+
+    def run(args, **kwargs):
+        commands.append(args)
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(compose.subprocess, "run", run)
+    return commands
+
+
+def compose_calls(commands: list[list[str]]) -> list[list[str]]:
+    """Each docker compose call from its verb on: pull, up..."""
+    return [c[min(c.index(v) for v in ("pull", "up") if v in c) :] for c in commands if "pull" in c or "up" in c]
+
+
+@pytest.mark.parametrize("starting", ["up", "create"])
+def test_a_deploy_pulls_only_what_a_registry_holds(tmp_path, monkeypatch, starting):
+    commands = run_recorder(monkeypatch)
+    images = {"web": "golem.local/hello", "db": "postgres:18", "cache": "redis"}
+    project = Project(tuple(images), "web", 80, images)
+    docker = compose.Docker(tmp_path, "always")
+    getattr(docker, starting)("hello", "services: {}", compose.override("hello", SHA, "unlaunched", project))
+    last = ["up", "--detach", "--remove-orphans"] if starting == "up" else ["up", "--no-start"]
+    assert compose_calls(commands) == [["pull", "db", "cache"], last]
+
+
+def test_a_project_of_only_its_own_images_pulls_nothing(tmp_path, monkeypatch):
+    commands = run_recorder(monkeypatch)
+    project = Project(("web",), "web", 80, {"web": "golem.local/hello"})
+    compose.Docker(tmp_path, "always").up("hello", "services: {}", compose.override("hello", SHA, "unlaunched", project))
+    assert compose_calls(commands) == [["up", "--detach", "--remove-orphans"]]
+
+
+def test_local_mode_pulls_nothing_as_before(tmp_path, monkeypatch):
+    commands = run_recorder(monkeypatch)
+    project = Project(("web", "db"), "web", 80, {"web": "golem.local/hello", "db": "postgres:18"})
+    compose.Docker(tmp_path, "missing").up("hello", "services: {}", compose.override("hello", SHA, "unlaunched", project))
+    assert compose_calls(commands) == [["up", "--detach", "--remove-orphans"]]
+
+
+def test_a_project_still_on_ghcr_is_pinned_and_pulled_as_before():
     images = {
         "web": "ghcr.io/unlaunched/hello",
         "worker": "ghcr.io/unlaunched/hello/worker",
@@ -478,6 +545,8 @@ def test_own_untagged_images_are_pinned_to_the_commit():
     assert services["worker"]["image"] == f"ghcr.io/unlaunched/hello/worker:{SHA}"
     for name in ("tagged", "other", "lookalike", "db"):
         assert "image" not in services[name]
+    assert not any("pull_policy" in s for s in services.values())
+    assert compose.pulled({"services": services}) == list(images)
 
 
 # --- GitHub source ---------------------------------------------------------------
