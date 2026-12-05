@@ -9,12 +9,19 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from .deployer_client import Deployer, DeployerError, NotConnected
+from .tokens import Tokens
+
 log = logging.getLogger(__name__)
+
+# git's commands that talk to GitHub: the ones of golem's own that need a project's token.
+NETWORK_GIT = frozenset({"fetch", "push", "pull", "clone", "ls-remote"})
 
 # Workflow run conclusions that count as passing (the deployer agrees: deployer/source.py).
 PASSING = frozenset({"success", "neutral", "skipped"})
@@ -173,19 +180,37 @@ async def remove_tree(path: Path) -> None:
         raise WorkspaceError(f"removing {path}: {e}") from None
 
 
-async def run(*args: str, cwd: Path | None = None) -> tuple[int, str]:
+async def run(*args: str, cwd: Path | None = None, env: dict[str, str] | None = None) -> tuple[int, str]:
+    """A command's exit code and output. `env` is added to golem's own environment, for this call only."""
     proc = await asyncio.create_subprocess_exec(
-        *args, cwd=cwd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT
+        *args, cwd=cwd, env={**os.environ, **env} if env else None, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT
     )
     out, _ = await proc.communicate()
     return proc.returncode, out.decode(errors="replace").strip()
 
 
 class GitHubWorkspace:
-    def __init__(self, root: Path, org: str):
+    def __init__(self, root: Path, org: str, tokens: Tokens | None = None, deployer: Deployer | None = None):
         self.root = root
         self.org = org
+        self.tokens = tokens  # each project's own GitHub token, asked for at each call (tokens.py)
+        self.deployer = deployer  # creates repos once the box has a GitHub App: only it holds that right
         self.locks: dict[str, asyncio.Lock] = {}
+
+    async def run(self, slug: str, *args: str, cwd: Path | None = None) -> tuple[int, str]:
+        """One gh or git call of golem's own on a project. What talks to GitHub carries that
+        project's token as GH_TOKEN, for this call alone: gh reads it, and git asks gh
+        (configure_git). A token lasts an hour, so it's asked for at each call and never put in
+        golem's own environment, where every run would inherit it."""
+        if self.tokens is None or not (args[0] == "gh" or (args[0] == "git" and args[1:2] and args[1] in NETWORK_GIT)):
+            return await run(*args, cwd=cwd)
+        try:
+            token = await self.tokens.get(slug, "write")
+        except DeployerError as e:
+            return 1, f"no GitHub token for {slug}: {e}"
+        if not token:  # no App and no token variable: gh says it isn't signed in
+            return await run(*args, cwd=cwd)
+        return await run(*args, cwd=cwd, env={"GH_TOKEN": token})
 
     def lock(self, slug: str) -> asyncio.Lock:
         """One per project: its jobs' trees share one repo (refs, the list of trees), so golem's
@@ -220,12 +245,12 @@ class GitHubWorkspace:
         await self.git(slug, "worktree", "prune")
         path.parent.mkdir(parents=True, exist_ok=True)
         branch = f"{JOB_BRANCHES}{job}"
-        code, _ = await run("git", "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}", cwd=self.path(slug))
+        code, _ = await self.run(slug, "git", "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}", cwd=self.path(slug))
         if code == 0:
             await self.git(slug, "worktree", "add", "--quiet", str(path), branch)
             return path
         if at:
-            code, _ = await run("git", "rev-parse", "--verify", "--quiet", at, cwd=self.path(slug))
+            code, _ = await self.run(slug, "git", "rev-parse", "--verify", "--quiet", at, cwd=self.path(slug))
         await self.git(slug, "worktree", "add", "--quiet", "--detach", str(path), at if at and code == 0 else "origin/main")
         return path
 
@@ -234,11 +259,11 @@ class GitHubWorkspace:
         path, repo = self.tree_path(job), (self.path(slug) / ".git").is_dir()
         async with self.lock(slug):
             if path.exists():
-                code = (await run("git", "worktree", "remove", "--force", str(path), cwd=self.path(slug)))[0] if repo else 1
+                code = (await self.run(slug, "git", "worktree", "remove", "--force", str(path), cwd=self.path(slug)))[0] if repo else 1
                 if code != 0:  # no checkout any more (the project's going), or git couldn't
                     await remove_tree(path)
             if repo:
-                await run("git", "worktree", "prune", cwd=self.path(slug))
+                await self.run(slug, "git", "worktree", "prune", cwd=self.path(slug))
 
     async def prune_trees(self, keep: set[int]) -> None:
         """Remove the trees of every job not in `keep`, then what git remembers of them."""
@@ -250,28 +275,28 @@ class GitHubWorkspace:
             for repo in self.root.iterdir():
                 if (repo / ".git").is_dir():
                     async with self.lock(repo.name):
-                        await run("git", "worktree", "prune", cwd=repo)
+                        await self.run(repo.name, "git", "worktree", "prune", cwd=repo)
 
     async def repo_exists(self, slug: str) -> bool:
-        code, _ = await run("gh", "repo", "view", f"{self.org}/{slug}", "--json", "name")
+        code, _ = await self.run(slug, "gh", "repo", "view", f"{self.org}/{slug}", "--json", "name")
         return code == 0
 
     async def about(self, slug: str) -> About | None:
         """The repo's name, description, README and whether it's archived or has a main branch;
         None if golem's token can't see a repo by that name."""
         repo = f"{self.org}/{slug}"
-        code, out = await run("gh", "repo", "view", repo, "--json", "name,description,isArchived")
+        code, out = await self.run(slug, "gh", "repo", "view", repo, "--json", "name,description,isArchived")
         if code != 0:
             return None
         info = json.loads(out)
-        main, _ = await run("gh", "api", "--silent", f"repos/{repo}/branches/main")
-        code, readme = await run("gh", "api", f"repos/{repo}/readme", "-H", "Accept: application/vnd.github.raw")
+        main, _ = await self.run(slug, "gh", "api", "--silent", f"repos/{repo}/branches/main")
+        code, readme = await self.run(slug, "gh", "api", f"repos/{repo}/readme", "-H", "Accept: application/vnd.github.raw")
         return About(info["name"], info.get("description") or "", bool(info.get("isArchived")), main == 0, readme if code == 0 else "")
 
     async def issues_and_prs(self, slug: str) -> list[dict]:
         """Every issue and PR on the repo, open or closed, as ITEM: for its past golem jobs."""
         url = f"repos/{self.org}/{slug}/issues?state=all&per_page=100"
-        code, out = await run("gh", "api", "--paginate", url, "--jq", f".[] | {ITEM}")
+        code, out = await self.run(slug, "gh", "api", "--paginate", url, "--jq", f".[] | {ITEM}")
         if code != 0:
             raise _failed(f"reading {slug}'s issues", code, out)
         return [json.loads(line) for line in out.splitlines() if line.strip()]
@@ -280,14 +305,14 @@ class GitHubWorkspace:
         """Close the open PRs on golem's job branches, left by jobs from before golem adopted the
         repo (again): a new job with the same number would take one for its own. Returns their numbers."""
         repo = f"{self.org}/{slug}"
-        code, out = await run("gh", "pr", "list", "--repo", repo, "--state", "open", "--json", "number,headRefName", "--limit", "200")
+        code, out = await self.run(slug, "gh", "pr", "list", "--repo", repo, "--state", "open", "--json", "number,headRefName", "--limit", "200")
         if code != 0:
             raise _failed(f"listing PRs on {slug}", code, out)
         closed = []
         for pr in json.loads(out or "[]"):
             if not pr["headRefName"].startswith(JOB_BRANCHES):
                 continue
-            code, said = await run("gh", "pr", "close", str(pr["number"]), "--repo", repo, "--comment", LEFTOVER)
+            code, said = await self.run(slug, "gh", "pr", "close", str(pr["number"]), "--repo", repo, "--comment", LEFTOVER)
             if code != 0:
                 raise _failed(f"closing PR #{pr['number']} on {slug}", code, said)
             closed.append(pr["number"])
@@ -296,35 +321,49 @@ class GitHubWorkspace:
     async def ensure_repo(self, slug: str, description: str) -> Path:
         repo = f"{self.org}/{slug}"
         if not await self.repo_exists(slug):
-            code, out = await run("gh", "repo", "create", repo, "--private", "--description", description[:350])
-            if code != 0:
-                raise _failed(f"creating {repo}", code, out)
+            await self.create_repo(slug, description)
         path = self.path(slug)
         if not (path / ".git").is_dir():
-            code, out = await run("gh", "repo", "clone", repo, str(path))
+            code, out = await self.run(slug, "gh", "repo", "clone", repo, str(path))
             if code != 0:
                 raise _failed(f"cloning {repo}", code, out)
         return path
 
+    async def create_repo(self, slug: str, description: str) -> None:
+        """A new private repo in the org. With the box's GitHub App, the deployer makes it: the
+        right to create repos is also the right to delete them, and no token golem holds has it.
+        With no App yet, golem's token variable does, the old way."""
+        repo = f"{self.org}/{slug}"
+        if self.deployer is not None:
+            try:
+                await self.deployer.github_repo(slug, description[:350])
+                return
+            except NotConnected:
+                pass
+            except DeployerError as e:
+                raise WorkspaceError(f"creating {repo}: {e}") from None
+        code, out = await self.run(slug, "gh", "repo", "create", repo, "--private", "--description", description[:350])
+        if code != 0:
+            raise _failed(f"creating {repo}", code, out)
+
     async def move_repo(self, old: str, new: str, description: str) -> Path:
         """Copy every branch and tag of `old` into a new repo `new` and point the checkout at it.
-        The old repo stays (deleting needs admin rights the token doesn't have)."""
+        The old repo stays (nothing golem holds may delete one)."""
         path = await self.ensure_repo(old, description)
-        code, out = await run("git", "fetch", "--quiet", "--prune", "--tags", "origin", cwd=path)
+        code, out = await self.run(old, "git", "fetch", "--quiet", "--prune", "--tags", "origin", cwd=path)
         if code != 0:
             raise _failed(f"fetching {old}", code, out)
         await run("git", "remote", "set-head", "origin", "--delete", cwd=path)
         repo = f"{self.org}/{new}"
-        code, out = await run("gh", "repo", "create", repo, "--private", "--description", description[:350])
-        if code != 0:
-            raise _failed(f"creating {repo}", code, out)
+        await self.create_repo(new, description)
         url = f"https://github.com/{repo}.git"
-        for refspec in ("refs/remotes/origin/*:refs/heads/*", "refs/tags/*:refs/tags/*"):
-            code, out = await run("git", "push", "--quiet", url, refspec, cwd=path)
-            if code != 0 and "src refspec" not in out:  # no tags is fine
+        # main first: the first branch an empty repo is given becomes its default, and changing
+        # that afterwards takes a right over the repo that golem doesn't hold.
+        for refspec in ("refs/remotes/origin/main:refs/heads/main", "refs/remotes/origin/*:refs/heads/*", "refs/tags/*:refs/tags/*"):
+            code, out = await self.run(new, "git", "push", "--quiet", url, refspec, cwd=path)
+            if code != 0 and "src refspec" not in out:  # no main yet, or no tags, is fine
                 raise _failed(f"pushing to {repo}", code, out)
         await run("git", "remote", "set-url", "origin", url, cwd=path)
-        await run("gh", "repo", "edit", repo, "--default-branch", "main")
         target = self.path(new)
         path.rename(target)
         await run("git", "worktree", "repair", cwd=target)  # its jobs' trees find it where it is now
@@ -338,19 +377,19 @@ class GitHubWorkspace:
         """Start a job from the latest main. Best effort: an empty repo or local changes leave it alone."""
         path = self.path(slug)
         async with self.lock(slug):
-            await run("git", "fetch", "--quiet", "origin", cwd=path)
-            code, dirty = await run("git", "status", "--porcelain", cwd=path)
+            await self.run(slug, "git", "fetch", "--quiet", "origin", cwd=path)
+            code, dirty = await self.run(slug, "git", "status", "--porcelain", cwd=path)
             if code != 0 or dirty:
                 return
             for args in (("git", "checkout", "--quiet", "main"), ("git", "merge", "--quiet", "--ff-only", "origin/main")):
-                code, out = await run(*args, cwd=path)
+                code, out = await self.run(slug, *args, cwd=path)
                 if code != 0:
                     log.info("sync %s: %s", slug, out[-200:])
                     return
 
     async def open_issue(self, slug: str, title: str, body: str) -> int | None:
-        code, out = await run(
-            "gh", "issue", "create", "--repo", f"{self.org}/{slug}", "--title", title[:200], "--body", body
+        code, out = await self.run(
+            slug, "gh", "issue", "create", "--repo", f"{self.org}/{slug}", "--title", title[:200], "--body", body
         )  # fmt: skip
         if code != 0:
             log.warning("issue for %s: %s", slug, out[-300:])
@@ -367,14 +406,14 @@ class GitHubWorkspace:
             args = ("gh", "issue", "close", str(number), *repo, "--reason", "not planned", "--comment", body)
         else:
             args = ("gh", "issue", "comment", str(number), *repo, "--body", body)
-        code, out = await run(*args)
+        code, out = await self.run(slug, *args)
         if code != 0:
             log.warning("issue %s#%s: %s", slug, number, out[-300:])
 
     async def close_issue(self, slug: str, number: int, body: str) -> None:
         """Close an issue as done, saying how. Only a record: a failure is logged."""
-        code, out = await run(
-            "gh", "issue", "close", str(number), "--repo", f"{self.org}/{slug}", "--reason", "completed", "--comment", body
+        code, out = await self.run(
+            slug, "gh", "issue", "close", str(number), "--repo", f"{self.org}/{slug}", "--reason", "completed", "--comment", body
         )  # fmt: skip
         if code != 0:
             log.warning("closing %s#%s: %s", slug, number, out[-300:])
@@ -383,14 +422,14 @@ class GitHubWorkspace:
 
     async def git(self, slug: str, *args: str, job: int | None = None) -> str:
         async with self.lock(slug):
-            code, out = await run("git", *args, cwd=self.where(slug, job))
+            code, out = await self.run(slug, "git", *args, cwd=self.where(slug, job))
         if code != 0:
             raise _failed(f"git {args[0]} in {slug}{f' (job {job})' if job else ''}", code, out)
         return out
 
     async def has_main(self, slug: str) -> bool:
         await self.git(slug, "fetch", "--quiet", "--prune", "origin")
-        code, _ = await run("git", "rev-parse", "--verify", "--quiet", "origin/main", cwd=self.path(slug))
+        code, _ = await self.run(slug, "git", "rev-parse", "--verify", "--quiet", "origin/main", cwd=self.path(slug))
         return code == 0
 
     async def ensure_main(self, slug: str, readme: str) -> None:
@@ -408,7 +447,7 @@ class GitHubWorkspace:
         """Be on the job's branch: as it is, or new from wherever the checkout is (main, normally)."""
         if await self.git(slug, "branch", "--show-current", job=job) == branch:
             return
-        code, _ = await run("git", "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}", cwd=self.where(slug, job))
+        code, _ = await self.run(slug, "git", "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}", cwd=self.where(slug, job))
         await self.git(slug, "checkout", "--quiet", *(() if code == 0 else ("-b",)), branch, job=job)
 
     async def current_branch(self, slug: str, *, job: int | None = None) -> str:
@@ -423,7 +462,7 @@ class GitHubWorkspace:
 
     async def clean(self, slug: str, *, job: int | None = None) -> bool:
         """Whether the checkout has nothing uncommitted (ignored files and installed dependencies aside)."""
-        code, out = await run("git", "status", "--porcelain", "--", ".", *NEVER_COMMIT, cwd=self.where(slug, job))
+        code, out = await self.run(slug, "git", "status", "--porcelain", "--", ".", *NEVER_COMMIT, cwd=self.where(slug, job))
         return code == 0 and not out
 
     async def discard(self, slug: str, *, job: int | None = None) -> None:
@@ -434,7 +473,7 @@ class GitHubWorkspace:
     async def commit_all(self, slug: str, message: str, *, job: int | None = None) -> bool:
         """Commit whatever the worker left uncommitted. Returns whether there was anything."""
         await self.git(slug, "add", "-A", "--", ".", *NEVER_COMMIT, job=job)
-        code, _ = await run("git", "diff", "--cached", "--quiet", cwd=self.where(slug, job))
+        code, _ = await self.run(slug, "git", "diff", "--cached", "--quiet", cwd=self.where(slug, job))
         if code == 0:
             return False
         await self.git(slug, "commit", "--quiet", "-m", message, job=job)
@@ -461,7 +500,7 @@ class GitHubWorkspace:
         else:
             await self.git(slug, "checkout", "--quiet", "--detach", "origin/main", job=job)
         async with self.lock(slug):
-            await run("git", "branch", "-D", branch, cwd=self.where(slug, job))
+            await self.run(slug, "git", "branch", "-D", branch, cwd=self.where(slug, job))
 
     async def sync_branch(self, slug: str, *, job: int | None = None) -> tuple[int, list[str]]:
         """Merge the latest main into the checkout's branch: (how many commits main had that it
@@ -521,7 +560,7 @@ class GitHubWorkspace:
         """Merge another job's branch into the checkout's, to ship them together (shipments.py):
         (how many commits it had that this didn't, the files they conflict in), the checkout left
         clean as sync_branch leaves it. (0, []) if there's no such branch."""
-        code, _ = await run("git", "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}", cwd=self.path(slug))
+        code, _ = await self.run(slug, "git", "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}", cwd=self.path(slug))
         if code != 0:
             return 0, []
         return await self._merge(slug, branch, job)
@@ -532,12 +571,12 @@ class GitHubWorkspace:
             return 0, []
         self._union_logs(slug)
         async with self.lock(slug):
-            code, out = await run("git", "merge", "--no-edit", "--quiet", ref, cwd=self.where(slug, job))
+            code, out = await self.run(slug, "git", "merge", "--no-edit", "--quiet", ref, cwd=self.where(slug, job))
         if code == 0:
             return behind, []
         conflicts = (await self.git(slug, "diff", "--name-only", "--diff-filter=U", job=job)).splitlines()
         async with self.lock(slug):
-            await run("git", "merge", "--abort", cwd=self.where(slug, job))
+            await self.run(slug, "git", "merge", "--abort", cwd=self.where(slug, job))
         if not conflicts:
             raise _failed(f"merging {ref} into {slug}{f' (job {job})' if job else ''}", code, out)
         return behind, conflicts
@@ -552,8 +591,8 @@ class GitHubWorkspace:
             path.write_text(ATTRIBUTES)
 
     async def pull_request(self, slug: str, branch: str) -> PullRequest | None:
-        code, out = await run(
-            "gh", "pr", "list", "--repo", f"{self.org}/{slug}", "--head", branch, "--state", "open",
+        code, out = await self.run(
+            slug, "gh", "pr", "list", "--repo", f"{self.org}/{slug}", "--head", branch, "--state", "open",
             "--json", "number,url,headRefOid", "--limit", "1",
         )  # fmt: skip
         if code != 0:
@@ -567,14 +606,14 @@ class GitHubWorkspace:
         pr = await self.pull_request(slug, branch)
         if pr:
             return pr
-        code, _ = await run("git", "rev-parse", "--verify", "--quiet", f"origin/{branch}", cwd=self.path(slug))
+        code, _ = await self.run(slug, "git", "rev-parse", "--verify", "--quiet", f"origin/{branch}", cwd=self.path(slug))
         if code != 0 or not await self.ahead(slug, f"origin/{branch}"):
             return None
         for label in labels:  # --force: made, or left as it is
-            await run("gh", "label", "create", label, "--repo", f"{self.org}/{slug}", "--force", "--color", "1f6feb",
+            await self.run(slug, "gh", "label", "create", label, "--repo", f"{self.org}/{slug}", "--force", "--color", "1f6feb",
                       "--description", LABELS.get(label, "golem"))  # fmt: skip
-        code, out = await run(
-            "gh", "pr", "create", "--repo", f"{self.org}/{slug}", "--head", branch, "--base", "main",
+        code, out = await self.run(
+            slug, "gh", "pr", "create", "--repo", f"{self.org}/{slug}", "--head", branch, "--base", "main",
             "--title", title[:200], "--body", body, *(a for label in labels for a in ("--label", label)),
         )  # fmt: skip
         if code != 0:
@@ -586,24 +625,24 @@ class GitHubWorkspace:
         trial's arm that wasn't picked: trials.py). The PR's number; None if it had none."""
         pr = await self.pull_request(slug, branch)
         if pr is not None:
-            code, out = await run("gh", "pr", "close", str(pr.number), "--repo", f"{self.org}/{slug}", "--comment", comment)
+            code, out = await self.run(slug, "gh", "pr", "close", str(pr.number), "--repo", f"{self.org}/{slug}", "--comment", comment)
             if code != 0:
                 raise _failed(f"closing PR #{pr.number} on {slug}", code, out)
-        await run("git", "push", "--quiet", "origin", "--delete", branch, cwd=self.path(slug))  # best effort: it may never have been pushed
+        await self.run(slug, "git", "push", "--quiet", "origin", "--delete", branch, cwd=self.path(slug))  # best effort: it may never have been pushed
         return pr.number if pr else None
 
     async def merge(self, slug: str, pr: PullRequest, branch: str, *, job: int | None = None) -> str:
         """Squash-merge exactly the commit CI checked. Returns the merge commit."""
         repo = f"{self.org}/{slug}"
-        code, out = await run(
-            "gh", "pr", "merge", str(pr.number), "--repo", repo, "--squash", "--match-head-commit", pr.sha
+        code, out = await self.run(
+            slug, "gh", "pr", "merge", str(pr.number), "--repo", repo, "--squash", "--match-head-commit", pr.sha
         )  # fmt: skip
         if code != 0:
             sha = await self.merged(slug, pr.number)  # GitHub can merge and still answer with an error
             if not sha:
                 raise _failed(f"merging PR #{pr.number} on {slug}", code, out)
         else:
-            code, sha = await run("gh", "pr", "view", str(pr.number), "--repo", repo, "--json", "mergeCommit", "-q", ".mergeCommit.oid")
+            code, sha = await self.run(slug, "gh", "pr", "view", str(pr.number), "--repo", repo, "--json", "mergeCommit", "-q", ".mergeCommit.oid")
             if code != 0 or not sha:
                 raise _failed(f"reading PR #{pr.number}'s merge commit on {slug}", code, sha)
         await self.after_merge(slug, branch, job=job)
@@ -611,7 +650,7 @@ class GitHubWorkspace:
 
     async def merged(self, slug: str, number: int) -> str | None:
         """PR `number`'s merge commit, if it's merged; None if it isn't, or GitHub can't say."""
-        code, out = await run("gh", "pr", "view", str(number), "--repo", f"{self.org}/{slug}", "--json", "state,mergeCommit")
+        code, out = await self.run(slug, "gh", "pr", "view", str(number), "--repo", f"{self.org}/{slug}", "--json", "state,mergeCommit")
         try:
             info = json.loads(out) if code == 0 else {}
         except ValueError:
@@ -622,7 +661,7 @@ class GitHubWorkspace:
 
     async def after_merge(self, slug: str, branch: str, *, job: int | None = None) -> None:
         """The merged branch deleted on GitHub (best effort), and the checkout back on main."""
-        await run("git", "push", "--quiet", "origin", "--delete", branch, cwd=self.path(slug))
+        await self.run(slug, "git", "push", "--quiet", "origin", "--delete", branch, cwd=self.path(slug))
         await self.back_to_main(slug, branch, job=job)
 
     async def main_sha(self, slug: str) -> str:
@@ -631,24 +670,24 @@ class GitHubWorkspace:
 
     async def head(self, slug: str, *, job: int | None = None) -> str:
         """The commit the job's tree (or the project's checkout) is at; "" if there's none yet."""
-        code, out = await run("git", "rev-parse", "HEAD", cwd=self.where(slug, job))
+        code, out = await self.run(slug, "git", "rev-parse", "HEAD", cwd=self.where(slug, job))
         return out if code == 0 else ""
 
     async def lines(self, slug: str, since: str, *, job: int | None = None) -> int | None:
         """Lines the commits since `since` changed in the job's tree (changed_lines); None if git can't tell."""
-        code, out = await run("git", "diff", "--numstat", "--no-renames", since, "HEAD", cwd=self.where(slug, job))
+        code, out = await self.run(slug, "git", "diff", "--numstat", "--no-renames", since, "HEAD", cwd=self.where(slug, job))
         return changed_lines(out) if code == 0 else None
 
     async def changed(self, slug: str, *, job: int | None = None) -> list[str]:
         """The files the job's branch changed since it left main (a file renamed: both names), as
         main is now: what merging it changes. Empty if git can't tell."""
-        code, out = await run("git", "diff", "--name-only", "--no-renames", "origin/main...HEAD", cwd=self.where(slug, job))
+        code, out = await self.run(slug, "git", "diff", "--name-only", "--no-renames", "origin/main...HEAD", cwd=self.where(slug, job))
         return [line for line in out.splitlines() if line.strip()] if code == 0 else []
 
     async def ci(self, slug: str, sha: str) -> CI:
         """The workflow runs on a commit, judged the way the deployer judges them."""
         repo = f"{self.org}/{slug}"
-        code, out = await run("gh", "api", f"repos/{repo}/actions/runs?head_sha={sha}&per_page=100")
+        code, out = await self.run(slug, "gh", "api", f"repos/{repo}/actions/runs?head_sha={sha}&per_page=100")
         if code != 0 and "not accessible by personal access token" in out:
             raise WorkspaceError(
                 "golem's GitHub token (GOLEM_GITHUB_TOKEN) can't read CI: give it Actions read-only "
@@ -667,7 +706,7 @@ class GitHubWorkspace:
         summary = ", ".join(f"{r['name']}: {r['conclusion'] or r['status']}" for r in runs)
         failed = [r for r in runs if r["status"] == "completed" and r["conclusion"] not in PASSING]
         if failed:
-            _, log_text = await run("gh", "run", "view", str(failed[0]["id"]), "--repo", repo, "--log-failed")
+            _, log_text = await self.run(slug, "gh", "run", "view", str(failed[0]["id"]), "--repo", repo, "--log-failed")
             return CI("failed", f"{summary}\n\n{log_text[-4000:]}".strip(), failed[0]["html_url"])
         if any(r["status"] != "completed" for r in runs):
             return CI("pending", summary, runs[0]["html_url"])

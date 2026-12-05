@@ -18,6 +18,7 @@ from .push import Push
 from .scheduler import Scheduler
 from .store import Store
 from .talk import Talk
+from .tokens import Tokens
 from .web import create_app
 from .workspace import GitHubWorkspace, LocalWorkspace, configure_git
 
@@ -32,20 +33,23 @@ async def main() -> None:
     # A new install starts empty, and takes nothing from the org unasked: adopting brings a repo back.
     store = Store(settings.state_dir / "golem.db")
 
+    deployer = DeployerClient(
+        settings.deployer_url, os.environ.get("DEPLOYER_SECRET", ""), os.environ.get("DEPLOYER_ADMIN_SECRET", "")
+    )
+    # Each project's GitHub token, from the box's App in the deployer; GH_TOKEN (GOLEM_GITHUB_TOKEN),
+    # the old way, while no App is connected.
+    tokens = Tokens(deployer, os.environ.get("GH_TOKEN", ""))
     if settings.harness == "fake":
         harness, workspace = FakeHarness(), LocalWorkspace(settings.workspace_dir)
         agents = {"opencode": harness}
     else:
-        harness, workspace = ClaudeHarness(), GitHubWorkspace(settings.workspace_dir, settings.org)
+        harness, workspace = ClaudeHarness(), GitHubWorkspace(settings.workspace_dir, settings.org, tokens, deployer)
         agents = {"opencode": OpenCodeHarness()}
         await configure_git(f"golem@{settings.base_domain}")
 
     push = Push(settings, store)
     chat = Talk(store, push.notify)  # every message is kept for the web app; those that want the Architect are pushed
     prompts = Prompts(settings)
-    deployer = DeployerClient(
-        settings.deployer_url, os.environ.get("DEPLOYER_SECRET", ""), os.environ.get("DEPLOYER_ADMIN_SECRET", "")
-    )
     # With the fake harness there's no real code to deploy: the pretend GitHub's commits don't exist.
     deploys = OfflineDeployer(settings.project_url("{slug}")) if settings.harness == "fake" else deployer
     scheduler = Scheduler(settings, store, chat, harness, workspace, prompts, deploys, agents)
