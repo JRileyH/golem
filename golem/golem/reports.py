@@ -87,8 +87,11 @@ def worst(a: str, b: str) -> str:
 # --- keeping secrets out ----------------------------------------------------------
 
 SECRET_NAMES = re.compile(r"(TOKEN|SECRET|PASSWORD|PASSWD|KEY|CREDENTIALS?)$")
+# GitHub's tokens by their prefixes. gh[ousr]_ covers the 1-hour tokens of the box's own GitHub
+# App (ghs_), which are in no environment variable to be masked by value: each is made when a
+# step needs it (tokens.py). Their newer, longer form carries `_`, `-` and dot-joined parts.
 SECRET_SHAPES = re.compile(
-    r"\b(ghp_[A-Za-z0-9]{20,}|gh[ousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-ant-[A-Za-z0-9_-]{20,})"
+    r"\b(ghp_[A-Za-z0-9]{20,}|gh[ousr]_[A-Za-z0-9_-]{20,}(?:\.[A-Za-z0-9_-]+)*|github_pat_[A-Za-z0-9_]{20,}|sk-ant-[A-Za-z0-9_-]{20,})"
 )
 
 

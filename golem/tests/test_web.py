@@ -23,6 +23,13 @@ from golem.scheduler import Outcome
 from golem.web import COOKIE, Auth, create_app
 
 SECRET = "ghp_supersecrettokenvalue"
+# GitHub tokens by shape: an installation's, classic and newer (with `_`, `-` and dot-joined parts), and a user's.
+TOKEN_SHAPES = [
+    "ghs_" + "a1B2" * 9,
+    "ghs_123456_" + "eyJhbGciOiJSUzI1NiJ9" + "." + "eyJpc3MiOiIxMjM0NTYifQ" + "." + "sig-Na_ture0123456789",
+    "ghu_" + "Z9" * 20,
+    "ghp_" + "A" * 36,
+]
 
 
 @pytest.fixture
@@ -778,6 +785,21 @@ def test_public_view_keeps_what_it_is_doing_but_not_how():
     )  # fmt: skip
     assert [line.text for line in view(lines, signed_in=False)] == ["Read src/a.ts", "Bash"]
     assert [line.text for line in view(lines, signed_in=True)] == ["Read src/a.ts", "Bash echo •••"]
+
+
+@pytest.mark.parametrize("token", TOKEN_SHAPES)
+def test_the_live_tail_masks_a_github_token_no_variable_holds(token):
+    """A token of the box's GitHub App is made when a step needs it, long after golem read its
+    environment: only its shape gives it away."""
+    live = LiveRuns(env={"HOME": "/home/golem"})
+    lines = live.describe(
+        {"type": "assistant", "message": {"content": [{"type": "text", "text": f"the token is {token}, it seems"},
+                                                      {"type": "tool_use", "id": "1", "name": "Bash", "input": {"command": f"cat hosts.yml # {token}"}}]}},
+        None,
+    )  # fmt: skip
+    assert [line.text for line in lines] == ["the token is •••, it seems", "Bash", "Bash cat hosts.yml # •••"]
+    result = live.describe({"type": "user", "message": {"content": [{"type": "tool_result", "content": f"oauth_token: {token}\nuser: x"}]}}, None)
+    assert token not in result[0].text and "•••" in result[0].text and "user: x" in result[0].text
 
 
 # --- the projects page -------------------------------------------------------------

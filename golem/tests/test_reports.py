@@ -46,6 +46,14 @@ def test_secrets_are_taken_out():
     assert reports.redact(text, env) == "auth with [GH_TOKEN] and [DEPLOYER_SECRET] from /usr/bin abc; also [token]"
 
 
+def test_a_github_token_is_taken_out_by_its_shape_whole():
+    """The box's GitHub App's tokens are in no variable. The newer form's dot-joined parts go with it."""
+    newer = "ghs_123456_eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiIxMjM0NTYifQ.sig-Na_ture0123456789"
+    assert reports.redact(f"oauth_token: {newer}\nuser: x", {}) == "oauth_token: [token]\nuser: x"
+    assert reports.redact(f"it was ghs_{'a1B2' * 9}. Then", {}) == "it was [token]. Then"  # a sentence's full stop stays
+    assert reports.redact("the ghs_ prefix and gh_short stay", {}) == "the ghs_ prefix and gh_short stay"
+
+
 def test_the_same_trouble_reads_the_same_wherever_it_happens():
     one = reports.normalize(
         "merging PR #53 on mimic (exit 1): GraphQL: Something went wrong while executing your query on "

@@ -15,6 +15,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .glance import Glance, Reading
+from .reports import SECRET_SHAPES
 from .watch import Tail, _clock, _output, _short, _time, blocks
 
 KEEP = 40  # events kept per run, for the tail
@@ -101,7 +102,8 @@ class LiveRuns:
     def mask(self, text: str) -> str:
         for secret in self.secrets:
             text = text.replace(secret, "•••")
-        return text
+        # And by shape: a GitHub token made for a step after golem started is in no variable.
+        return SECRET_SHAPES.sub("•••", text)
 
 
 def view(lines: list[Line], signed_in: bool, limit: int = 14) -> list[Line]:
