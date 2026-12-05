@@ -1,0 +1,7 @@
+services:
+  web:
+    image: Golem.local/hello
+    mem_limit: 64m
+    labels:
+      golem.public: "true"
+      golem.port: "80"

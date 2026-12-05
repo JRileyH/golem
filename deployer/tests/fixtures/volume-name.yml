@@ -1,7 +1,7 @@
 # name: escapes the project's volume namespace and could mount a neighbor's data.
 services:
   web:
-    image: ghcr.io/unlaunched/hello:1
+    image: golem.local/hello
     mem_limit: 64m
     volumes:
       - data:/data

@@ -1,0 +1,11 @@
+# A project's second image: its own name under the project's.
+services:
+  web:
+    image: golem.local/hello
+    mem_limit: 64m
+    labels:
+      golem.public: "true"
+      golem.port: "80"
+  worker:
+    image: golem.local/hello/worker
+    mem_limit: 64m

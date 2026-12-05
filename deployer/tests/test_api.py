@@ -30,7 +30,8 @@ class FakeSource:
         self.failing = failing or []
 
     def compose_file(self, slug, sha):
-        return self.text
+        # Each project's repo names its own image: the one text stands in for every project's file.
+        return self.text.replace("golem.local/hello", f"golem.local/{slug}")
 
     def failing_checks(self, slug, sha):
         return self.failing
@@ -260,7 +261,7 @@ def test_validate_ignores_checks(tmp_path, valid):
 def test_validate_gives_the_deployers_own_verdict_on_every_fixture(tmp_path, fixture):
     text = (FIXTURES / fixture).read_text()
     try:
-        validate_compose(text, Policy())
+        validate_compose(text, "hello", Policy())
         expected = None
     except Rejected as e:
         expected = e.reasons
@@ -383,14 +384,23 @@ def test_domain_and_org_are_required(missing):
         Settings.from_env({k: v for k, v in LOCAL_ENV.items() if k != missing})
 
 
-def test_the_deployer_starts_without_a_github_token_but_not_without_the_registrys():
-    """It reads GitHub with the box's App once one is connected (github_app.py); the registry's
-    classic token is still the only way to pull from ghcr.io."""
-    env = {**LOCAL_ENV, "DEPLOYER_GIT_SOURCE": "github", "DEPLOYER_REGISTRY_USER": "riggy", "DEPLOYER_REGISTRY_TOKEN": "t"}
-    assert Settings.from_env(env).github_token == ""
+def test_the_deployer_starts_without_any_github_token():
+    """It reads GitHub with the box's App once one is connected (github_app.py), and a project's own
+    images come from its builds on GitHub. The registry's pair is the old way: both, or neither."""
+    env = {**LOCAL_ENV, "DEPLOYER_GIT_SOURCE": "github"}
+    bare = Settings.from_env(env)
+    assert (bare.github_token, bare.registry_user, bare.registry_token) == ("", "", "")
     assert Settings.from_env({**env, "DEPLOYER_GITHUB_TOKEN": "old"}).github_token == "old"
-    with pytest.raises(SystemExit, match="DEPLOYER_REGISTRY_TOKEN must be set when DEPLOYER_GIT_SOURCE=github"):
-        Settings.from_env({k: v for k, v in env.items() if k != "DEPLOYER_REGISTRY_TOKEN"})
+    for one in ("DEPLOYER_REGISTRY_USER", "DEPLOYER_REGISTRY_TOKEN"):
+        with pytest.raises(SystemExit, match="DEPLOYER_REGISTRY_USER and DEPLOYER_REGISTRY_TOKEN go together: set both, or neither"):
+            Settings.from_env({**env, one: "x"})
+
+
+def test_ghcr_images_are_allowed_only_while_the_box_has_the_registry_token():
+    env = {**LOCAL_ENV, "DEPLOYER_GIT_SOURCE": "github"}
+    assert Settings.from_env(env).policy.ghcr is False
+    assert Settings.from_env({**env, "DEPLOYER_REGISTRY_USER": "riggy", "DEPLOYER_REGISTRY_TOKEN": "t"}).policy.ghcr is True
+    assert Settings.from_env(LOCAL_ENV).policy.ghcr is True  # local mode's hello is still built under that name
 
 
 def test_admin_secret_is_optional():

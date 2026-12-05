@@ -1,6 +1,6 @@
 services:
   web: &base
-    image: ghcr.io/unlaunched/hello:1
+    image: golem.local/hello
     mem_limit: 64m
     labels:
       golem.public: "true"

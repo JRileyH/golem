@@ -1,6 +1,6 @@
 services:
   web:
-    image: ghcr.io/unlaunched/hello:1
+    image: golem.local/hello
     mem_limit: 64m
     container_name: traefik
     labels:

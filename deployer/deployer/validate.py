@@ -79,9 +79,20 @@ SIZE_UNITS = {"": 1, "b": 1, "k": 1024, "m": MIB, "g": 1024 * MIB}
 _COMPONENT = r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*"
 _TAG_AND_DIGEST = r"(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(?:@sha256:[a-f0-9]{64})?"
 OFFICIAL_IMAGE_RE = re.compile(rf"(?:docker\.io/)?(?:library/)?(?P<name>{_COMPONENT}){_TAG_AND_DIGEST}")
+# A project's own images: built from the commit being deployed, fetched from that commit's build
+# on GitHub and loaded into Docker by the deployer (images.py). The name is looked up nowhere:
+# golem.local is no host, and the deployer never pulls it. `golem.local/<slug>` is the project's
+# image and `golem.local/<slug>/<name>` a second one. No tag: the deployer pins each to the commit.
+OWN_HOST = "golem.local"
+OWN_IMAGE_RE = re.compile(rf"{re.escape(OWN_HOST)}/(?P<slug>{_COMPONENT})(?:/(?P<name>{_COMPONENT}))?(?P<pin>{_TAG_AND_DIGEST})")
+
+
+def own_image(slug: str, name: str = "") -> str:
+    """The name of a project's own image, or of its second image `name`."""
+    return f"{OWN_HOST}/{slug}" + (f"/{name}" if name else "")
 
 HINTS = {
-    "build": "build the image in CI and push it to ghcr.io/{org}/",
+    "build": "the project's workflow builds the image on GitHub: skills/new-repo.md",
     "ports": f"set {PORT_LABEL} on the public service; services reach each other over the project network",
     "env_file": "list variables under environment:",
     "container_name": "the deployer names containers",
@@ -105,6 +116,10 @@ class Policy:
     org: str = "unlaunched"
     service_mem_cap_mb: int = 512
     project_mem_cap_mb: int = 1024
+    # Whether images under ghcr.io/<org>/ are still allowed: only while the box has the registry
+    # token to pull them with (DEPLOYER_REGISTRY_*), for a project that hasn't moved to its own
+    # images yet. Going, with the token.
+    ghcr: bool = False
 
 
 @dataclass(frozen=True)
@@ -136,12 +151,13 @@ def check_sha(sha: object) -> str:
     return sha
 
 
-def validate_compose(text: str, policy: Policy = Policy()) -> Project:
-    """Return the project's shape if `text` passes every rule, else raise Rejected."""
+def validate_compose(text: str, slug: str, policy: Policy = Policy()) -> Project:
+    """Return the shape of project `slug` if `text` passes every rule, else raise Rejected.
+    The slug decides which images are the project's own: no project may run another's."""
     if len(text.encode()) > MAX_COMPOSE_BYTES:
         raise Rejected([f"compose file is over {MAX_COMPOSE_BYTES // 1024} KB"])
     doc = _load(text)
-    validator = _Validator(policy)
+    validator = _Validator(policy, slug)
     project = validator.run(doc)
     if validator.reasons or project is None:
         raise Rejected(validator.reasons)
@@ -204,8 +220,9 @@ def _non_string_keys(node: object) -> list:
 
 
 class _Validator:
-    def __init__(self, policy: Policy):
+    def __init__(self, policy: Policy, slug: str):
         self.policy = policy
+        self.slug = slug
         self.reasons: list[str] = []
         org = re.escape(policy.org)
         self.org_image_re = re.compile(rf"ghcr\.io/{org}/{_COMPONENT}(?:/{_COMPONENT})*{_TAG_AND_DIGEST}")
@@ -347,16 +364,20 @@ class _Service:
         if image is None:
             self.reject("`image` is required")
             return
+        mine = own_image(self.v.slug)
         if isinstance(image, str):
-            if self.v.org_image_re.fullmatch(image):
+            if own := OWN_IMAGE_RE.fullmatch(image):
+                if own["slug"] != self.v.slug:  # the whole slug: hello-2 isn't hello's
+                    self.reject(f"image `{image}` is another project's; this project's are {mine} and {mine}/<name>")
+                elif own["pin"]:
+                    self.reject(f"image `{image}` must have no tag or digest: the deployer pins it to the commit being deployed")
+                return
+            if self.v.policy.ghcr and self.v.org_image_re.fullmatch(image):
                 return
             official = OFFICIAL_IMAGE_RE.fullmatch(image)
             if official and official["name"] in OFFICIAL_IMAGES:
                 return
-        self.reject(
-            f"image `{image}` is not allowed; use ghcr.io/{self.v.policy.org}/<name> "
-            f"or an official image ({', '.join(sorted(OFFICIAL_IMAGES))})"
-        )
+        self.reject(f"image `{image}` is not allowed; use {mine} or an official image ({', '.join(sorted(OFFICIAL_IMAGES))})")
 
     def check_labels(self) -> None:
         labels = _labels(self.spec.get("labels"))

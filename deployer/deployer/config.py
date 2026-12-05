@@ -44,15 +44,14 @@ class Settings:
         github_token = env.get("DEPLOYER_GITHUB_TOKEN", "")
         registry_user = env.get("DEPLOYER_REGISTRY_USER", "")
         registry_token = env.get("DEPLOYER_REGISTRY_TOKEN", "")
-        if git_source == "github":
-            # Not DEPLOYER_GITHUB_TOKEN: the deployer starts without it, and reads GitHub with the
-            # box's App once one is connected from Settings (github_app.py).
-            for name, value in [
-                ("DEPLOYER_REGISTRY_USER", registry_user),
-                ("DEPLOYER_REGISTRY_TOKEN", registry_token),
-            ]:
-                if not value:
-                    raise SystemExit(f"{name} must be set when DEPLOYER_GIT_SOURCE=github")
+        # None of the GitHub tokens is required. The deployer reads GitHub with the box's App once
+        # one is connected from Settings (github_app.py), and a project's own images come from its
+        # builds on GitHub (images.py). The registry pair, while a box still has both, keeps
+        # ghcr.io/<org>/ images allowed for a project that hasn't moved yet; local mode's hello
+        # is still built under that name.
+        if bool(registry_user) != bool(registry_token):
+            raise SystemExit("DEPLOYER_REGISTRY_USER and DEPLOYER_REGISTRY_TOKEN go together: set both, or neither")
+        ghcr = bool(registry_user and registry_token) or git_source == "local"
         org = env.get("GITHUB_ORG", "")
         base_domain = env.get("BASE_DOMAIN", "")
         if not org or not base_domain:
@@ -75,6 +74,7 @@ class Settings:
                 org=org,
                 service_mem_cap_mb=int(env.get("DEPLOYER_SERVICE_MEM_CAP_MB", "512")),
                 project_mem_cap_mb=int(env.get("DEPLOYER_PROJECT_MEM_CAP_MB", "1024")),
+                ghcr=ghcr,
             ),
             edge_port=env.get("EDGE_PORT", ""),
             admin_secret=admin_secret,

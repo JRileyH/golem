@@ -70,7 +70,7 @@ class Deployer:
         """Whether the compose file at a pushed commit passes every rule, by the same code and
         policy as a deploy, without deploying it or looking at its checks. golem asks before it
         takes on a repo it didn't make."""
-        project = validate_compose(self.fetch(slug, sha), self.settings.policy)
+        project = validate_compose(self.fetch(slug, sha), slug, self.settings.policy)
         return {"services": list(project.services), "public_service": project.public_service, "port": project.public_port}
 
     def deploy(self, slug: str, sha: str) -> dict:
@@ -79,7 +79,7 @@ class Deployer:
             failing = self.source.failing_checks(slug, sha)
             if failing:
                 raise Rejected([f"checks have not all passed on {sha[:7]}: {', '.join(failing)}"])
-        project = validate_compose(text, self.settings.policy)
+        project = validate_compose(text, slug, self.settings.policy)
 
         try:
             self.docker.up(slug, text, compose.override(slug, sha, self.settings.org, project))
@@ -106,7 +106,7 @@ class Deployer:
             failing = self.source.failing_checks(slug, sha)
             if failing:
                 raise Rejected([f"checks have not all passed on {sha[:7]}: {', '.join(failing)}"])
-        project = validate_compose(text, self.settings.policy)
+        project = validate_compose(text, slug, self.settings.policy)
         bad = [v for v in project.volumes if not VOLUME_NAME_RE.fullmatch(v)]
         if bad:
             raise Rejected([f"volume names must match ^{VOLUME_NAME_RE.pattern}$: {', '.join(bad)}"])

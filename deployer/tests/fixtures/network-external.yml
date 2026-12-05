@@ -1,7 +1,7 @@
 # Would join the edge's network, next to the neighbor stacks.
 services:
   web:
-    image: ghcr.io/unlaunched/hello:1
+    image: golem.local/hello
     mem_limit: 64m
     networks: [edge]
     labels:

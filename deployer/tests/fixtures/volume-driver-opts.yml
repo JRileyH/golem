@@ -1,7 +1,7 @@
 # A local volume with bind options is a disguised bind mount.
 services:
   web:
-    image: ghcr.io/unlaunched/hello:1
+    image: golem.local/hello
     mem_limit: 64m
     volumes:
       - data:/data

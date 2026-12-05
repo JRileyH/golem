@@ -14,18 +14,29 @@ from deployer.validate import (
 FIXTURES = Path(__file__).parent / "fixtures"
 OFFICIAL = "caddy, httpd, mariadb, memcached, mongo, mysql, nginx, postgres, redis"
 BIND = "use a named volume declared under top-level volumes:"
+USE = f"use golem.local/hello or an official image ({OFFICIAL})"
+MINE = "this project's are golem.local/hello and golem.local/hello/<name>"
+PASSING = {"valid.yml", "image-own-second.yml"}
+GHCR = Policy(ghcr=True)  # a box that still has its registry token
 
 # One bad fixture per rule, and the exact reasons it must produce.
 REJECTIONS = {
     "build.yml": [
-        "service `web`: `build` is not allowed (build the image in CI and push it to ghcr.io/unlaunched/)"
+        "service `web`: `build` is not allowed (the project's workflow builds the image on GitHub: skills/new-repo.md)"
     ],
-    "image-docker-hub.yml": [
-        f"service `web`: image `someone/app:1` is not allowed; use ghcr.io/unlaunched/<name> or an official image ({OFFICIAL})"
+    # A project's own images (golem.local/<slug>): only its own, and never tagged.
+    "image-own-tagged.yml": [
+        "service `web`: image `golem.local/hello:1` must have no tag or digest: the deployer pins it to the commit being deployed"
     ],
-    "image-other-org.yml": [
-        f"service `web`: image `ghcr.io/evil/app:1` is not allowed; use ghcr.io/unlaunched/<name> or an official image ({OFFICIAL})"
+    "image-own-digest.yml": [
+        f"service `web`: image `golem.local/hello@sha256:{'a' * 64}` must have no tag or digest: the deployer pins it to the commit being deployed"
     ],
+    "image-other-project.yml": [f"service `web`: image `golem.local/other` is another project's; {MINE}"],
+    "image-other-prefix.yml": [f"service `web`: image `golem.local/hello-2` is another project's; {MINE}"],
+    "image-ghcr.yml": [f"service `web`: image `ghcr.io/unlaunched/hello` is not allowed; {USE}"],
+    "image-uppercase.yml": [f"service `web`: image `Golem.local/hello` is not allowed; {USE}"],
+    "image-docker-hub.yml": [f"service `web`: image `someone/app:1` is not allowed; {USE}"],
+    "image-other-org.yml": [f"service `web`: image `ghcr.io/evil/app:1` is not allowed; {USE}"],
     "bind-mount.yml": [f"service `web`: bind mounts are not allowed (`./data:/data`); {BIND}"],
     "bind-mount-long.yml": [f"service `web`: bind mounts are not allowed (`/var/run/docker.sock`); {BIND}"],
     "volume-undeclared.yml": ["service `web`: volume `data` is not declared under top-level volumes:"],
@@ -101,14 +112,20 @@ def read(name: str) -> str:
     return (FIXTURES / name).read_text()
 
 
-def reasons_for(text: str, policy: Policy = Policy()) -> list[str]:
+def reasons_for(text: str, policy: Policy = Policy(), slug: str = "hello") -> list[str]:
     with pytest.raises(Rejected) as excinfo:
-        validate_compose(text, policy)
+        validate_compose(text, slug, policy)
     return excinfo.value.reasons
 
 
 def test_valid_fixture_passes():
-    assert validate_compose(read("valid.yml")) == Project(("web", "db", "cache"), "web", 3000, volumes=("backups", "pgdata"))
+    assert validate_compose(read("valid.yml"), "hello") == Project(("web", "db", "cache"), "web", 3000, volumes=("backups", "pgdata"))
+
+
+def test_a_projects_second_image_passes():
+    project = validate_compose(read("image-own-second.yml"), "hello")
+    assert project.services == ("web", "worker")
+    assert project.images == {"web": "golem.local/hello", "worker": "golem.local/hello/worker"}
 
 
 @pytest.mark.parametrize("name", sorted(REJECTIONS))
@@ -118,7 +135,7 @@ def test_bad_fixture_is_rejected_with_exact_reason(name):
 
 def test_every_fixture_is_covered():
     on_disk = {p.name for p in FIXTURES.glob("*.yml")}
-    assert on_disk == {"valid.yml", *REJECTIONS}
+    assert on_disk == {*PASSING, *REJECTIONS}
 
 
 # --- Slugs and commits ----------------------------------------------------------
@@ -160,6 +177,11 @@ def test_bad_sha(sha):
 # --- Images ---------------------------------------------------------------------
 
 
+def said(image: str) -> str:
+    """An image as the YAML in `service` reads it: a line break in a quoted value is a space."""
+    return image.replace("\n", " ")
+
+
 def service(image: str) -> str:
     return f"""
 services:
@@ -173,10 +195,8 @@ services:
 @pytest.mark.parametrize(
     "image",
     [
-        "ghcr.io/unlaunched/hello",
-        "ghcr.io/unlaunched/hello:latest",
-        "ghcr.io/unlaunched/trees/web:3f2a9c1",
-        "ghcr.io/unlaunched/hello@sha256:" + "a" * 64,
+        "golem.local/hello",
+        "golem.local/hello/worker",
         "postgres",
         "postgres:18-alpine",
         "library/nginx:1.29",
@@ -185,7 +205,74 @@ services:
     ],
 )
 def test_allowed_images(image):
-    validate_compose(service(image))
+    validate_compose(service(image), "hello")
+
+
+@pytest.mark.parametrize(
+    "image",
+    [
+        "golem.local/hello/worker/deeper",  # one name under the project's, no more
+        "golem.local/",
+        "golem.local/hello/",
+        "golem.local/../hello",
+        "golem.local/hello\n",
+        "golem.local:5000/hello",
+        "golem.localx/hello",
+        "evil.io/golem.local/hello",
+        "docker.io/golem.local/hello",
+        "golem.local",  # no project at all
+        "ghcr.io/unlaunched/hello:1",  # the box has no registry token
+        "ghcr.io/unlaunched-evil/hello:1",
+        "docker.io/evil/postgres:18",  # not the official one
+        "quay.io/postgres:18",
+        "postgresql:18",
+        "traefik:v3",
+    ],
+)
+def test_rejected_images(image):
+    reasons = reasons_for(service(image))
+    assert reasons == [f"service `web`: image `{said(image)}` is not allowed; {USE}"]
+
+
+@pytest.mark.parametrize(
+    ("slug", "image", "ok"),
+    [
+        ("trees", "golem.local/trees", True),
+        ("trees", "golem.local/hello", False),
+        ("hello", "golem.local/hello-2", False),  # a slug that only starts with this one
+        ("hello-2", "golem.local/hello", False),
+        ("hello-2", "golem.local/hello-2/web", True),
+        ("a1", "golem.local/a1", True),
+    ],
+)
+def test_a_project_runs_only_its_own_images(slug, image, ok):
+    if ok:
+        validate_compose(service(image), slug)
+    else:
+        mine = f"golem.local/{slug}"
+        assert reasons_for(service(image), slug=slug) == [
+            f"service `web`: image `{image}` is another project's; this project's are {mine} and {mine}/<name>"
+        ]
+
+
+@pytest.mark.parametrize("pin", [":1", ":latest", ":" + "a" * 40, "@sha256:" + "b" * 64, ":1@sha256:" + "b" * 64])
+@pytest.mark.parametrize("name", ["golem.local/hello", "golem.local/hello/worker"])
+def test_an_own_image_is_never_tagged(name, pin):
+    assert reasons_for(service(name + pin)) == [
+        f"service `web`: image `{name}{pin}` must have no tag or digest: the deployer pins it to the commit being deployed"
+    ]
+
+
+# ghcr.io/<org>/: the old way, only on a box that still has its registry token.
+
+
+@pytest.mark.parametrize(
+    "image",
+    ["ghcr.io/unlaunched/hello", "ghcr.io/unlaunched/hello:latest", "ghcr.io/unlaunched/trees/web:3f2a9c1", "ghcr.io/unlaunched/hello@sha256:" + "a" * 64],
+)
+def test_with_the_registry_token_ghcr_images_of_the_org_still_pass(image):
+    validate_compose(service(image), "hello", GHCR)
+    assert reasons_for(service(image)) == [f"service `web`: image `{image}` is not allowed; {USE}"]  # and without it, not
 
 
 @pytest.mark.parametrize(
@@ -197,53 +284,53 @@ def test_allowed_images(image):
         "ghcr.io/unlaunched/",
         "ghcr.io/unlaunched/hello:1\n",
         "evil.io/ghcr.io/unlaunched/hello:1",
-        "docker.io/evil/postgres:18",  # not the official one
-        "quay.io/postgres:18",
-        "postgresql:18",
-        "traefik:v3",
     ],
 )
-def test_rejected_images(image):
-    reasons = reasons_for(service(image))
-    assert len(reasons) == 1 and "is not allowed; use ghcr.io/unlaunched/<name>" in reasons[0]
+def test_with_the_registry_token_only_the_orgs_ghcr_images_pass(image):
+    assert reasons_for(service(image), GHCR) == [f"service `web`: image `{said(image)}` is not allowed; {USE}"]
+
+
+def test_the_own_image_rules_hold_with_the_registry_token_too():
+    assert reasons_for(service("golem.local/other"), GHCR) == [f"service `web`: image `golem.local/other` is another project's; {MINE}"]
+    assert "must have no tag or digest" in reasons_for(service("golem.local/hello:1"), GHCR)[0]
 
 
 def test_org_comes_from_policy():
-    validate_compose(service("ghcr.io/other/hello:1"), Policy(org="other"))
+    validate_compose(service("ghcr.io/other/hello:1"), "hello", Policy(org="other", ghcr=True))
 
 
 # --- Smaller rules --------------------------------------------------------------
 
 
 def test_memory_caps_come_from_policy():
-    text = service("ghcr.io/unlaunched/hello:1").replace("64m", "600m")
-    validate_compose(text, Policy(service_mem_cap_mb=1024))
+    text = service("golem.local/hello").replace("64m", "600m")
+    validate_compose(text, "hello", Policy(service_mem_cap_mb=1024))
 
 
 @pytest.mark.parametrize("size", ["128m", "128M", "128mb", "0.25g", "1048576", "512k"])
 def test_memory_size_formats(size):
-    validate_compose(service("ghcr.io/unlaunched/hello:1").replace("64m", size))
+    validate_compose(service("golem.local/hello").replace("64m", size), "hello")
 
 
 def test_invalid_memory_size():
-    text = service("ghcr.io/unlaunched/hello:1").replace("64m", "lots")
+    text = service("golem.local/hello").replace("64m", "lots")
     assert reasons_for(text) == ["service `web`: memory limit `lots` is not a valid size"]
 
 
 def test_memory_set_twice():
-    text = service("ghcr.io/unlaunched/hello:1") + "    deploy: {resources: {limits: {memory: 64m}}}\n"
+    text = service("golem.local/hello") + "    deploy: {resources: {limits: {memory: 64m}}}\n"
     assert reasons_for(text) == [
         "service `web`: set the memory limit once, as mem_limit or deploy.resources.limits.memory"
     ]
 
 
 def test_non_string_keys_are_rejected():
-    text = service("ghcr.io/unlaunched/hello:1") + "    environment: {no: 1}\n"
+    text = service("golem.local/hello") + "    environment: {no: 1}\n"
     assert reasons_for(text) == ["keys must be strings (found `False`; quote it)"]
 
 
 def test_file_size_cap():
-    text = service("ghcr.io/unlaunched/hello:1") + "#" * 70_000
+    text = service("golem.local/hello") + "#" * 70_000
     assert reasons_for(text) == ["compose file is over 64 KB"]
 
 
@@ -256,7 +343,7 @@ def test_no_services():
     assert reasons_for("volumes: {}\n") == ["`services` must be a non-empty mapping"]
 
 
-HELLO = service("ghcr.io/unlaunched/hello:1")
+HELLO = service("golem.local/hello")
 
 
 @pytest.mark.parametrize(
@@ -322,14 +409,14 @@ def test_public_port_must_be_a_port(port):
 
 def test_unquoted_public_label_is_accepted():
     text = HELLO.replace('golem.public: "true"', "golem.public: true").replace('"80"', "80")
-    assert validate_compose(text) == Project(("web",), "web", 80)
+    assert validate_compose(text, "hello") == Project(("web",), "web", 80)
 
 
 def test_several_problems_are_reported_together():
     text = """
 services:
   web:
-    image: ghcr.io/unlaunched/hello:1
+    image: golem.local/hello
     privileged: true
     ports: ["80:80"]
     labels: {golem.public: "true", golem.port: "80"}

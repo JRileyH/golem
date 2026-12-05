@@ -20,7 +20,8 @@ def main() -> None:
         github = GitHubApp(settings.org, AppStore(settings.data_dir / "github" / "app.json"))
         reader = Reader(github, settings.github_token)
         source = GitHubSource(settings.org, reader)
-        docker.login("ghcr.io", settings.registry_user, settings.registry_token)
+        if settings.registry_token:  # the old way: only a box that still runs a project from ghcr.io has one
+            docker.login("ghcr.io", settings.registry_user, settings.registry_token)
     else:
         source = LocalSource(settings.git_dir)
     # Traefik only watches the top of the routes directory, so the
@@ -34,6 +35,7 @@ def main() -> None:
         require_checks=settings.require_checks,
         delete=bool(settings.admin_secret),
         github=reader.using if reader else "off",  # app, token (the old variable) or none
+        ghcr=settings.policy.ghcr,  # whether ghcr.io/<org>/ images are still allowed
     )
     mode = "local" if settings.base_domain == "localhost" else "server"
     upgrader = Upgrader(settings.golem_dir, settings.data_dir, mode, dev=settings.golem_dev)

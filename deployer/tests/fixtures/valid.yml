@@ -1,7 +1,7 @@
 # Uses most of what's allowed, so a rule that's too strict shows up here.
 services:
   web:
-    image: ghcr.io/unlaunched/trees:3f2a9c1
+    image: golem.local/hello
     restart: unless-stopped
     command: ["sh", "-c", "echo $$HOME && exec node server.js"]
     environment:
