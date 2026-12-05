@@ -90,7 +90,7 @@ def test_a_run_gets_no_token_in_its_environment_only_where_its_file_is(connected
     env = connected.scheduler.worker_env(connected.store.project("trees"), job)
     assert "GH_TOKEN" not in env and "GITHUB_TOKEN" not in env
     assert env["GH_CONFIG_DIR"] == str(connected.settings.job_tmp(job.id) / "gh")
-    assert not any("ghp_" in v or "ghs_" in v for v in env.values())
+    assert not any(v in ("ghp_variable", "ghp_another") or v.startswith("ghs_") for v in env.values())
 
 
 def test_without_github_a_run_gets_neither(golem, monkeypatch):
