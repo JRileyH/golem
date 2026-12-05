@@ -8,7 +8,7 @@ every other site the deployer still has (stopped ones and hello too) with its da
 and whatever else golem keeps per project: checkouts and job trees, run logs, the triage log,
 lessons and proposals. It keeps the stack, golem's news, the reports about golem with its
 proposals for itself (on its own hidden project, store.INTERNAL), and .env. GitHub repos stay
-for the Architect to delete: golem's token can't.
+for the Architect to delete: nothing golem holds can.
 """
 
 from __future__ import annotations

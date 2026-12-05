@@ -1442,3 +1442,14 @@ def test_a_token_without_actions_access_says_how_to_fix_it(checkout, monkeypatch
     monkeypatch.setattr(workspace, "run", forbidden)
     with pytest.raises(workspace.WorkspaceError, match="give it Actions read-only"):
         asyncio.run(checkout.ci("trees", "abc"))
+
+
+def test_an_app_without_actions_access_says_where_to_fix_it(checkout, monkeypatch):
+    from golem import workspace
+
+    async def forbidden(*args, cwd=None):
+        return 1, '{"message":"Resource not accessible by integration","status":"403"}'
+
+    monkeypatch.setattr(workspace, "run", forbidden)
+    with pytest.raises(workspace.WorkspaceError, match="^golem's GitHub App can't read CI: it lacks the Actions permission. Settings, GitHub says"):
+        asyncio.run(checkout.ci("trees", "abc"))

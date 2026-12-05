@@ -58,8 +58,8 @@ def preflight(slug: str, about: About | None, is_project: bool, org: str) -> lis
         return [Check("project", BLOCKING, f"{slug} is already one of my projects.")]
     if about is None:
         return [Check("repo", BLOCKING, (
-            f"I can't see github.com/{org}/{slug}. Is it in {org}? If golem's GitHub token only reaches "
-            "selected repos, add this one to it (GitHub: Settings, Developer settings, the token)."
+            f"I can't see github.com/{org}/{slug}. Is it in {org}? golem reaches the repos its GitHub App is "
+            "installed on: Settings, GitHub says if that's only some of them. (A box still on GOLEM_GITHUB_TOKEN: add the repo to that token.)"
         ))]  # fmt: skip
     found = []
     if about.name != slug:

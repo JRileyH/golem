@@ -370,7 +370,7 @@ class GitHubWorkspace:
         return target
 
     async def remove(self, slug: str) -> None:
-        """Delete the checkout. The repo stays: the token can't delete repos."""
+        """Delete the checkout. The repo stays: nothing golem holds can delete one."""
         await remove_tree(self.path(slug))
 
     async def sync_main(self, slug: str) -> None:
@@ -688,10 +688,15 @@ class GitHubWorkspace:
         """The workflow runs on a commit, judged the way the deployer judges them."""
         repo = f"{self.org}/{slug}"
         code, out = await self.run(slug, "gh", "api", f"repos/{repo}/actions/runs?head_sha={sha}&per_page=100")
-        if code != 0 and "not accessible by personal access token" in out:
+        if code != 0 and "not accessible by integration" in out:  # what GitHub tells an App's token
             raise WorkspaceError(
-                "golem's GitHub token (GOLEM_GITHUB_TOKEN) can't read CI: give it Actions read-only "
-                "on GitHub (Settings, Developer settings, its fine-grained token), then reply here"
+                "golem's GitHub App can't read CI: it lacks the Actions permission. Settings, GitHub says "
+                "what to approve on GitHub; then reply here"
+            )
+        if code != 0 and "not accessible by personal access token" in out:  # a box still on the token variable
+            raise WorkspaceError(
+                "golem's GitHub token (GOLEM_GITHUB_TOKEN) can't read CI: give it Actions read-only on GitHub "
+                "(Settings, Developer settings, its fine-grained token), or connect GitHub in golem's Settings; then reply here"
             )
         if code != 0:
             raise _failed(f"reading CI on {slug}", code, out)

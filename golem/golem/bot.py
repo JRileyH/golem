@@ -247,7 +247,7 @@ class Bot:
         return (
             f"Moved {project.name} to {new}: {repo}, soon live at {url}. {follow} "
             f"The old repo {self.settings.repo_url(old)} is still there; delete it on GitHub when you like "
-            "(golem's token can't)."
+            "(golem holds nothing that can)."
         )
 
     async def delete(self, project: Project) -> str:
