@@ -470,6 +470,7 @@ def test_status(tmp_path, valid):
         "deployed": None,
         "route": None,
         "containers": [],
+        "releases": [],
     }
     h.deploy()
     status = h.client.get("/status", params={"slug": "hello"}, headers=AUTH).json()

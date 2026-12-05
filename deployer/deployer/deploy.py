@@ -26,6 +26,7 @@ from .source import Source
 from .validate import VOLUME_NAME_RE, Rejected, check_sha, check_slug, check_variant, validate_compose
 
 MAX_LOG_LINES = 1000
+MAX_RELEASES = 50  # of one project, remembered: far more than the images ever kept
 
 
 class DeployFailed(Exception):
@@ -85,9 +86,10 @@ class Deployer:
                 raise Rejected([f"checks have not all passed on {sha[:7]}: {', '.join(failing)}"])
         project = validate_compose(text, slug, self.settings.policy)
         image = self.images.ensure(slug, sha, project)
+        override = compose.override(slug, sha, self.settings.org, project)
 
         try:
-            self.docker.up(slug, text, compose.override(slug, sha, self.settings.org, project))
+            self.docker.up(slug, text, override)
         except compose.ComposeError as e:
             raise DeployFailed(str(e), e.output) from None
 
@@ -100,7 +102,22 @@ class Deployer:
         problem = self.verify(slug)
         if problem:
             raise DeployFailed(f"{self.url(slug)} did not respond: {problem}", self.docker.logs(slug, None, 50))
+        self.record_release(slug, sha, override)
         return {"url": self.url(slug), "sha": sha, **({"image": image} if image else {})}
+
+    def record_release(self, slug: str, sha: str, override: dict) -> None:
+        """A good live deploy, remembered: its commit, when, and Docker's id for each image the
+        deployer pinned to the commit. These are what the kept images are kept for: a release
+        whose images Docker still holds deploys again with nothing to download."""
+        pinned = sorted({service["image"] for service in override["services"].values() if "image" in service})
+        release = {"sha": sha, "deployed_at": _now(), "images": {name: self.docker.image_id(name) for name in pinned}}
+        kept = [*self.releases(slug), release][-MAX_RELEASES:]
+        compose.write_atomic(self.releases_path(slug), json.dumps(kept, indent=2))
+
+    def releases(self, slug: str) -> list[dict]:
+        """The project's good live deploys, oldest first. A commit deployed twice is there twice."""
+        path = self.releases_path(slug)
+        return json.loads(path.read_text()) if path.exists() else []
 
     def deploy_variant(self, slug: str, variant: str, sha: str) -> dict:
         """A commit of the project (a PR's, its checks passed) as one of its variants: at its own
@@ -231,6 +248,7 @@ class Deployer:
             "deployed": asdict(state) if state else None,
             "route": self.url(slug) if self.route_path(slug).exists() else None,
             "containers": self.docker.ps(slug) if state else [],
+            "releases": self.releases(slug),
         }
 
     def logs(self, slug: str, service: str | None, tail: str | None) -> dict:
@@ -274,6 +292,9 @@ class Deployer:
 
     def state_path(self, slug: str):
         return self.docker.dir(slug) / "deployed.json"
+
+    def releases_path(self, slug: str):
+        return self.docker.dir(slug) / "releases.json"
 
     def route_path(self, slug: str):
         return self.settings.routes_dir / f"{slug}.yml"
