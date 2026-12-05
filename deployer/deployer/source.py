@@ -12,10 +12,6 @@ from .validate import Rejected
 
 COMPOSE_PATH = "deploy/compose.yml"
 PASSING = frozenset({"success", "neutral", "skipped"})
-HINTS = {
-    401: "DEPLOYER_GITHUB_TOKEN is invalid or expired",
-    403: "DEPLOYER_GITHUB_TOKEN lacks a permission, or the rate limit was hit",
-}
 
 
 class GitHubError(Exception):
@@ -27,29 +23,45 @@ class Source(Protocol):
     def failing_checks(self, slug: str, sha: str) -> list[str]: ...
 
 
-class GitHubSource:
-    """Reads <org>/<slug> through the GitHub API with a read-only token."""
+class Credential(Protocol):
+    """What a project's repo is read with, asked for at each request: it may change while the deployer runs."""
 
-    def __init__(self, org: str, token: str, client: httpx.Client | None = None):
+    @property
+    def name(self) -> str: ...  # for an error's hint: which credential GitHub refused
+    def token(self, slug: str) -> str: ...
+
+
+class Fixed:
+    """One token for every repo, for as long as the deployer runs: DEPLOYER_GITHUB_TOKEN, the old way."""
+
+    def __init__(self, token: str, name: str = "DEPLOYER_GITHUB_TOKEN"):
+        self._token = token
+        self.name = name
+
+    def token(self, slug: str) -> str:
+        return self._token
+
+
+class GitHubSource:
+    """Reads <org>/<slug> through the GitHub API with a read-only credential."""
+
+    def __init__(self, org: str, credential: Credential, client: httpx.Client | None = None):
         self.org = org
-        self.client = client or httpx.Client(
-            base_url="https://api.github.com",
-            headers={
-                "Authorization": f"Bearer {token}",
-                "X-GitHub-Api-Version": "2022-11-28",
-            },
-            timeout=15,
-        )
+        self.credential = credential
+        self.client = client or httpx.Client(base_url="https://api.github.com", headers={"X-GitHub-Api-Version": "2022-11-28"}, timeout=15)
+
+    def _headers(self, slug: str, accept: str) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self.credential.token(slug)}", "Accept": accept}
 
     def compose_file(self, slug: str, sha: str) -> str:
         r = self.client.get(
             f"/repos/{self.org}/{slug}/contents/{COMPOSE_PATH}",
             params={"ref": sha},
-            headers={"Accept": "application/vnd.github.raw+json"},
+            headers=self._headers(slug, "application/vnd.github.raw+json"),
         )
         if r.status_code == 404:
             raise Rejected([f"{COMPOSE_PATH} not found in {self.org}/{slug} at {sha}; is the commit pushed?"])
-        _check(r, f"reading {COMPOSE_PATH}")
+        _check(r, f"reading {COMPOSE_PATH}", self.credential.name)
         return r.text
 
     def failing_checks(self, slug: str, sha: str) -> list[str]:
@@ -58,9 +70,9 @@ class GitHubSource:
         r = self.client.get(
             f"/repos/{self.org}/{slug}/actions/runs",
             params={"head_sha": sha, "per_page": 100},
-            headers={"Accept": "application/vnd.github+json"},
+            headers=self._headers(slug, "application/vnd.github+json"),
         )
-        _check(r, "reading workflow runs")
+        _check(r, "reading workflow runs", self.credential.name)
         latest: dict[int, dict] = {}
         for run in r.json()["workflow_runs"]:
             # A workflow started again for the same commit replaces its earlier run.
@@ -75,14 +87,15 @@ class GitHubSource:
         ]
 
 
-def _check(r: httpx.Response, doing: str) -> None:
+def _check(r: httpx.Response, doing: str, credential: str) -> None:
     if r.is_success:
         return
     try:
         detail = r.json().get("message", "")
     except ValueError:
         detail = ""
-    parts = [f"GitHub returned {r.status_code} {doing}", detail, HINTS.get(r.status_code, "")]
+    hints = {401: f"{credential} is invalid or expired", 403: f"{credential} lacks a permission, or the rate limit was hit"}
+    parts = [f"GitHub returned {r.status_code} {doing}", detail, hints.get(r.status_code, "")]
     raise GitHubError("; ".join(p for p in parts if p))
 
 

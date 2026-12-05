@@ -5,6 +5,7 @@ from .audit import Audit
 from .compose import Docker, dump, golem_route, write_atomic
 from .config import Settings
 from .deploy import Deployer
+from .github_app import AppStore, GitHubApp, Reader
 from .source import GitHubSource, LocalSource
 from .upgrade import Upgrader
 
@@ -12,8 +13,13 @@ from .upgrade import Upgrader
 def main() -> None:
     settings = Settings.from_env()
     docker = Docker(settings.data_dir / "projects", settings.pull_policy)
+    github = reader = None
     if settings.git_source == "github":
-        source = GitHubSource(settings.org, settings.github_token)
+        # The box's own GitHub App, once the Architect connects one from Settings. Its key lives
+        # in this container's volume and nowhere else.
+        github = GitHubApp(settings.org, AppStore(settings.data_dir / "github" / "app.json"))
+        reader = Reader(github, settings.github_token)
+        source = GitHubSource(settings.org, reader)
         docker.login("ghcr.io", settings.registry_user, settings.registry_token)
     else:
         source = LocalSource(settings.git_dir)
@@ -27,10 +33,11 @@ def main() -> None:
         git_source=settings.git_source,
         require_checks=settings.require_checks,
         delete=bool(settings.admin_secret),
+        github=reader.using if reader else "off",  # app, token (the old variable) or none
     )
     mode = "local" if settings.base_domain == "localhost" else "server"
     upgrader = Upgrader(settings.golem_dir, settings.data_dir, mode, dev=settings.golem_dev)
-    app = create_app(Deployer(settings, source, docker), audit, settings.secret, settings.admin_secret, upgrader)
+    app = create_app(Deployer(settings, source, docker), audit, settings.secret, settings.admin_secret, upgrader, github)
     uvicorn.run(app, host="0.0.0.0", port=8000, access_log=False)
 
 

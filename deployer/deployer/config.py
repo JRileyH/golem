@@ -15,7 +15,7 @@ class Settings:
     base_domain: str
     git_source: str  # "github" or "local"
     org: str
-    github_token: str  # fine-grained, read-only: contents and actions
+    github_token: str  # the old way, used only while no App is connected. Fine-grained, read-only: contents and actions
     registry_user: str
     registry_token: str  # classic, read:packages only: ghcr.io doesn't accept fine-grained tokens
     require_checks: bool
@@ -45,8 +45,9 @@ class Settings:
         registry_user = env.get("DEPLOYER_REGISTRY_USER", "")
         registry_token = env.get("DEPLOYER_REGISTRY_TOKEN", "")
         if git_source == "github":
+            # Not DEPLOYER_GITHUB_TOKEN: the deployer starts without it, and reads GitHub with the
+            # box's App once one is connected from Settings (github_app.py).
             for name, value in [
-                ("DEPLOYER_GITHUB_TOKEN", github_token),
                 ("DEPLOYER_REGISTRY_USER", registry_user),
                 ("DEPLOYER_REGISTRY_TOKEN", registry_token),
             ]:

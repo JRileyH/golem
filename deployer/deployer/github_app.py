@@ -278,6 +278,31 @@ class GitHubApp:
         self.seen = None
 
 
+class Reader:
+    """What the deployer reads a project's repo with before deploying it (source.Credential): the
+    App once one is connected, else DEPLOYER_GITHUB_TOKEN if the box still has it (the old way,
+    and how a box moves over without a reinstall), else nothing, and the deploy is refused."""
+
+    def __init__(self, app: GitHubApp, fallback: str = ""):
+        self.app = app
+        self.fallback = fallback
+
+    @property
+    def using(self) -> str:
+        return "app" if self.app.connected else "token" if self.fallback else "none"
+
+    @property
+    def name(self) -> str:
+        return "the box's GitHub App" if self.app.connected else "DEPLOYER_GITHUB_TOKEN"
+
+    def token(self, slug: str) -> str:
+        if self.app.connected:
+            return self.app.deploy_token(slug)
+        if self.fallback:
+            return self.fallback
+        raise NotConnected(NOT_CONNECTED)
+
+
 def _message(r: httpx.Response) -> str:
     try:
         return str(r.json().get("message", ""))

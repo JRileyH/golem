@@ -11,7 +11,8 @@ from test_github_app import PEM, GitHub
 from deployer.app import create_app
 from deployer.audit import Audit
 from deployer.deploy import Deployer
-from deployer.github_app import AppStore, GitHubApp
+from deployer.github_app import AppStore, GitHubApp, Reader
+from deployer.source import GitHubSource
 
 SLUG_SHAPE = "slug must match ^[a-z0-9][a-z0-9-]{1,30}$ and not end in `-`"
 ADMIN_CALLS = [
@@ -136,6 +137,18 @@ def test_a_token_before_connecting_says_so_in_a_way_golem_can_tell(h):
     r = h.post("/github/token", {"slug": "hello", "access": "read"})
     assert r.status_code == 409
     assert r.json() == {"ok": False, "error": "GitHub isn't connected: Settings, Connect GitHub", "connected": False}
+
+
+def test_a_deploy_before_github_is_connected_is_refused_with_where_to_connect(tmp_path):
+    """The deployer starts with no GitHub credential at all: no App yet, and no token variable."""
+    h = GitHubHarness(tmp_path)
+    source = GitHubSource("unlaunched", Reader(h.app), httpx.Client(base_url="https://api.github.com", transport=httpx.MockTransport(h.github)))
+    deployer = Deployer(h.settings, source, h.docker, lambda slug, cookie="": None, h.variants)
+    client = TestClient(create_app(deployer, Audit(h.audit_path), AUTH["X-Deployer-Secret"], github=h.app))
+    r = client.post("/deploy", json={"slug": "hello", "sha": "a" * 40}, headers=AUTH)
+    assert r.status_code == 409
+    assert r.json() == {"ok": False, "error": "GitHub isn't connected: Settings, Connect GitHub", "connected": False}
+    assert h.github.requests == [] and h.docker.calls == []
 
 
 def test_github_failing_is_a_502_with_its_words(connected):

@@ -10,8 +10,8 @@ import pytest
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
-from deployer.github_app import ACCESS, MIN_LEFT, WANTED, AppStore, GitHubApp, NotConnected, app_jwt
-from deployer.source import GitHubError
+from deployer.github_app import ACCESS, MIN_LEFT, WANTED, AppStore, GitHubApp, NotConnected, Reader, app_jwt
+from deployer.source import GitHubError, GitHubSource
 from deployer.validate import Rejected
 
 NOW = 1_800_000_000.0
@@ -355,6 +355,51 @@ def test_a_deleted_app_says_to_connect_again(connected, github):
     assert str(e.value) == (
         "GitHub returned 401 making a token; Bad credentials; "
         "GitHub no longer knows this App (was it deleted?): Settings, Disconnect, then connect again"
+    )
+
+
+# --- What the deployer itself reads GitHub with ------------------------------------------------
+
+
+def test_the_deployer_reads_with_the_app_else_the_old_token_else_refuses(app):
+    reader = Reader(app, "ghp_old")
+    assert (reader.using, reader.name, reader.token("hello")) == ("token", "DEPLOYER_GITHUB_TOKEN", "ghp_old")
+    app.connect("thecode")
+    assert (reader.using, reader.name, reader.token("hello")) == ("app", "the box's GitHub App", "ghs_minted1")
+    app.disconnect()
+    assert (reader.using, reader.token("hello")) == ("token", "ghp_old")
+
+    neither = Reader(app)
+    assert neither.using == "none"
+    with pytest.raises(NotConnected) as e:
+        neither.token("hello")
+    assert str(e.value) == "GitHub isn't connected: Settings, Connect GitHub"
+
+
+def test_each_read_of_a_repo_carries_that_repos_own_token(connected, github):
+    seen = []
+
+    def repos(request: httpx.Request) -> httpx.Response:
+        seen.append((request.url.path, request.headers["authorization"]))
+        return httpx.Response(200, text="services: {}\n")
+
+    source = GitHubSource("unlaunched", Reader(connected, "ghp_old"), httpx.Client(base_url="https://api.github.com", transport=httpx.MockTransport(repos)))
+    source.compose_file("hello", "a" * 40)
+    source.compose_file("other", "a" * 40)
+    source.compose_file("hello", "b" * 40)
+    assert [auth for _, auth in seen] == ["Bearer ghs_minted1", "Bearer ghs_minted2", "Bearer ghs_minted1"]
+    asked = [body(r) for r in github.sent("POST", "/app/installations/77/access_tokens")]
+    assert asked == [{"repositories": [slug], "permissions": {"contents": "read", "actions": "read"}} for slug in ("hello", "other")]
+
+
+def test_a_refused_read_names_the_credential_in_use(connected):
+    refuse = httpx.MockTransport(lambda request: httpx.Response(403, json={"message": "Resource not accessible by integration"}))
+    source = GitHubSource("unlaunched", Reader(connected), httpx.Client(base_url="https://api.github.com", transport=refuse))
+    with pytest.raises(GitHubError) as e:
+        source.failing_checks("hello", "a" * 40)
+    assert str(e.value) == (
+        "GitHub returned 403 reading workflow runs; Resource not accessible by integration; "
+        "the box's GitHub App lacks a permission, or the rate limit was hit"
     )
 
 

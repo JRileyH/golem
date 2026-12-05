@@ -13,7 +13,7 @@ from deployer.app import create_app
 from deployer.audit import Audit
 from deployer.config import Settings
 from deployer.deploy import Deployer
-from deployer.source import GitHubError, GitHubSource
+from deployer.source import Fixed, GitHubError, GitHubSource
 from deployer.validate import Policy, Project, Rejected, validate_compose
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -383,6 +383,16 @@ def test_domain_and_org_are_required(missing):
         Settings.from_env({k: v for k, v in LOCAL_ENV.items() if k != missing})
 
 
+def test_the_deployer_starts_without_a_github_token_but_not_without_the_registrys():
+    """It reads GitHub with the box's App once one is connected (github_app.py); the registry's
+    classic token is still the only way to pull from ghcr.io."""
+    env = {**LOCAL_ENV, "DEPLOYER_GIT_SOURCE": "github", "DEPLOYER_REGISTRY_USER": "riggy", "DEPLOYER_REGISTRY_TOKEN": "t"}
+    assert Settings.from_env(env).github_token == ""
+    assert Settings.from_env({**env, "DEPLOYER_GITHUB_TOKEN": "old"}).github_token == "old"
+    with pytest.raises(SystemExit, match="DEPLOYER_REGISTRY_TOKEN must be set when DEPLOYER_GIT_SOURCE=github"):
+        Settings.from_env({k: v for k, v in env.items() if k != "DEPLOYER_REGISTRY_TOKEN"})
+
+
 def test_admin_secret_is_optional():
     assert Settings.from_env(LOCAL_ENV).admin_secret == ""
     assert Settings.from_env({**LOCAL_ENV, "DEPLOYER_ADMIN_SECRET": ADMIN_SECRET}).admin_secret == ADMIN_SECRET
@@ -465,7 +475,7 @@ def test_own_untagged_images_are_pinned_to_the_commit():
 
 def github(handler) -> GitHubSource:
     client = httpx.Client(base_url="https://api.github.com", transport=httpx.MockTransport(handler))
-    return GitHubSource("unlaunched", "token", client)
+    return GitHubSource("unlaunched", Fixed("token"), client)
 
 
 def test_github_compose_file():
