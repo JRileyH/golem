@@ -2,7 +2,8 @@
 
 /delete destroys data and /upgrade rebuilds golem from GitHub (upgrade.py), so they need a
 second secret that only golem holds: workers call the API with the first one and never see
-the admin secret.
+the admin secret. The same goes for everything under /github but the status: connecting the
+box's GitHub App, and asking for a token or a repo made with it (github_app.py).
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from starlette.routing import Route
 
 from .audit import Audit
 from .deploy import Deployer, DeployFailed
+from .github_app import GitHubApp, NotConnected
 from .source import GitHubError
 from .upgrade import Upgrader
 from .validate import Rejected
@@ -27,7 +29,14 @@ SECRET_HEADER = "X-Deployer-Secret"
 ADMIN_SECRET_HEADER = "X-Deployer-Admin-Secret"
 
 
-def create_app(deployer: Deployer, audit: Audit, secret: str, admin_secret: str = "", upgrader: Upgrader | None = None) -> Starlette:
+def create_app(
+    deployer: Deployer,
+    audit: Audit,
+    secret: str,
+    admin_secret: str = "",
+    upgrader: Upgrader | None = None,
+    github: GitHubApp | None = None,
+) -> Starlette:
     # One change at a time: deploys, stops and deletes are serialized.
     lock = asyncio.Lock()
 
@@ -55,6 +64,9 @@ def create_app(deployer: Deployer, audit: Audit, secret: str, admin_secret: str 
         except DeployFailed as e:
             audit.write(action, "failed", **fields, error=e.message)
             return JSONResponse({"ok": False, "error": e.message, "logs": e.logs}, 502)
+        except NotConnected as e:  # no App, or not installed: golem's to tell from GitHub failing
+            audit.write(action, "failed", **fields, error=str(e))
+            return JSONResponse({"ok": False, "error": str(e), "connected": False}, 409)
         except GitHubError as e:
             audit.write(action, "failed", **fields, error=str(e))
             return JSONResponse({"ok": False, "error": str(e)}, 502)
@@ -157,6 +169,43 @@ def create_app(deployer: Deployer, audit: Audit, secret: str, admin_secret: str 
             return JSONResponse({"ok": False, "reasons": ["upgrading is off: DEPLOYER_ADMIN_SECRET is not set"]}, 403)
         return await handle(request, "upgrade", upgrader.upgrade, {}, mutates=True, auth=(ADMIN_SECRET_HEADER, admin_secret))
 
+    async def github_status(request: Request) -> JSONResponse:
+        """Whether the box's App is connected and installed, and what it lacks. Nothing secret: the first secret will do."""
+        if github is None:
+            return await handle(request, "github", lambda: {"enabled": False, "connected": False}, {}, mutates=False)
+        fresh = request.query_params.get("fresh") == "1"
+        return await handle(request, "github", lambda: {"enabled": True, **github.status(fresh)}, {}, mutates=False)
+
+    async def github_call(request: Request, action: str, keys: set[str], op: Callable[[dict], dict], logged: tuple[str, ...] = ()) -> JSONResponse:
+        """One of the App's calls: the admin secret, an exact body, and an audit line that never
+        holds the code, a token or the key (only the fields named in `logged`). None takes the
+        deploy lock: a token must never wait behind a deploy, and the App has a lock of its own."""
+        if not admin_secret or github is None:  # never compare against an empty secret
+            reason = "GitHub is off in local mode" if github is None else "DEPLOYER_ADMIN_SECRET is not set"
+            audit.write(action, "refused", reason=reason)
+            return JSONResponse({"ok": False, "reasons": [f"{action} is off: {reason}"]}, 403)
+        auth = (ADMIN_SECRET_HEADER, admin_secret)
+        try:
+            data = await body(request, keys) if keys else {}
+        except Rejected as e:
+            return await handle(request, action, _raise(e), {}, mutates=False, auth=auth)
+        fields = {key: _short(data[key]) for key in logged}
+        return await handle(request, action, lambda: op(data), fields, mutates=False, auth=auth)
+
+    async def github_connect(request: Request) -> JSONResponse:
+        return await github_call(request, "github-connect", {"code"}, lambda d: github.connect(d["code"]))
+
+    async def github_disconnect(request: Request) -> JSONResponse:
+        return await github_call(request, "github-disconnect", set(), lambda d: github.disconnect())
+
+    async def github_token(request: Request) -> JSONResponse:
+        op = lambda d: github.token(d["slug"], d["access"])  # noqa: E731
+        return await github_call(request, "github-token", {"slug", "access"}, op, logged=("slug", "access"))
+
+    async def github_repo(request: Request) -> JSONResponse:
+        op = lambda d: github.create_repo(d["slug"], d["description"])  # noqa: E731
+        return await github_call(request, "github-repo", {"slug", "description"}, op, logged=("slug",))
+
     async def healthz(request: Request) -> JSONResponse:
         return JSONResponse({"ok": True})
 
@@ -174,6 +223,11 @@ def create_app(deployer: Deployer, audit: Audit, secret: str, admin_secret: str 
             Route("/logs", logs, methods=["GET"]),
             Route("/version", version, methods=["GET"]),
             Route("/upgrade", upgrade, methods=["POST"]),
+            Route("/github", github_status, methods=["GET"]),
+            Route("/github/connect", github_connect, methods=["POST"]),
+            Route("/github/disconnect", github_disconnect, methods=["POST"]),
+            Route("/github/token", github_token, methods=["POST"]),
+            Route("/github/repo", github_repo, methods=["POST"]),
             Route("/healthz", healthz, methods=["GET"]),
         ]
     )
