@@ -183,7 +183,7 @@ def test_connecting_twice_is_refused_and_the_first_app_stays(connected, github):
 
 
 def test_status_before_anything(app, github):
-    assert app.status() == {"connected": False, "org": "unlaunched"}
+    assert app.status() == {"connected": False, "org": "unlaunched", "wanted": WANTED}
     assert github.requests == []
 
 
@@ -228,7 +228,7 @@ def test_status_asks_github_once_a_minute_unless_told_to(connected, github):
 
 def test_disconnect_forgets_the_app_and_its_tokens(connected, github, tmp_path):
     connected.token("hello", "read")
-    assert connected.disconnect() == {"connected": False, "org": "unlaunched"}
+    assert connected.disconnect() == {"connected": False, "org": "unlaunched", "wanted": WANTED}
     assert not (tmp_path / "github" / "app.json").exists()
     assert connected.tokens == {}
     with pytest.raises(NotConnected) as e:

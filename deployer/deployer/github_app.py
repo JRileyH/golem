@@ -154,7 +154,7 @@ class GitHubApp:
         """Whether there's an App, whether it's installed on the org, and what it's missing."""
         app = self.store.load()
         if not app:
-            return {"connected": False, "org": self.org}
+            return {"connected": False, "org": self.org, "wanted": dict(WANTED)}  # what golem's manifest asks GitHub for: stated here alone
         base = {
             "connected": True,
             "org": self.org,

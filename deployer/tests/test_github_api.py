@@ -11,7 +11,7 @@ from test_github_app import PEM, GitHub
 from deployer.app import create_app
 from deployer.audit import Audit
 from deployer.deploy import Deployer
-from deployer.github_app import AppStore, GitHubApp, Reader
+from deployer.github_app import WANTED, AppStore, GitHubApp, Reader
 from deployer.source import GitHubSource
 
 SLUG_SHAPE = "slug must match ^[a-z0-9][a-z0-9-]{1,30}$ and not end in `-`"
@@ -174,7 +174,7 @@ def test_a_reserved_slug_gets_no_repo(connected):
 
 def test_disconnect_takes_no_body_and_forgets_the_app(connected, tmp_path):
     r = connected.post("/github/disconnect")
-    assert r.status_code == 200 and r.json() == {"ok": True, "connected": False, "org": "unlaunched"}
+    assert r.status_code == 200 and r.json() == {"ok": True, "connected": False, "org": "unlaunched", "wanted": WANTED}
     assert not (tmp_path / "github" / "app.json").exists()
     assert connected.client.get("/github", headers=AUTH).json()["connected"] is False
 
