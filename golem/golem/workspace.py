@@ -25,6 +25,7 @@ NETWORK_GIT = frozenset({"fetch", "push", "pull", "clone", "ls-remote"})
 
 # Workflow run conclusions that count as passing (the deployer agrees: deployer/source.py).
 PASSING = frozenset({"success", "neutral", "skipped"})
+IMAGE_ARTIFACT = "golem-image"  # the artifact a commit's build leaves its image in, for the deployer to fetch (skills/new-repo.md)
 # Never committed on a worker's behalf, even when a project has no .gitignore yet.
 NEVER_COMMIT = (":(exclude,glob)**/node_modules/**", ":(exclude,glob)**/.venv/**", ":(exclude,glob)**/__pycache__/**")
 # An issue or PR as golem reads it back (history.py), from GitHub's issues API.
@@ -149,6 +150,8 @@ class Workspace(Protocol):
     async def lines(self, slug: str, since: str, *, job: int | None = None) -> int | None: ...
     async def changed(self, slug: str, *, job: int | None = None) -> list[str]: ...
     async def ci(self, slug: str, sha: str) -> CI: ...
+    async def rebuild(self, slug: str, sha: str) -> int: ...
+    async def delete_image(self, slug: str, sha: str) -> int: ...
 
 
 # Not counted in a change's size: written by package managers, not by anyone working on it.
@@ -717,6 +720,43 @@ class GitHubWorkspace:
             return CI("pending", summary, runs[0]["html_url"])
         return CI("passed", summary, runs[0]["html_url"])
 
+    async def rebuild(self, slug: str, sha: str) -> int:
+        """Run a commit's workflows again, each one's latest run: its image is no longer on GitHub
+        (an artifact lasts a day) nor on the box. How many are running again; a run still under
+        way counts, being about to make the image anyway."""
+        repo = f"{self.org}/{slug}"
+        code, out = await self.run(slug, "gh", "api", f"repos/{repo}/actions/runs?head_sha={sha}&per_page=100")
+        if code != 0:
+            raise _failed(f"reading the runs of {sha[:7]} on {slug}", code, out)
+        latest: dict[int, dict] = {}
+        for r in json.loads(out)["workflow_runs"]:
+            if r["workflow_id"] not in latest or r["id"] > latest[r["workflow_id"]]["id"]:
+                latest[r["workflow_id"]] = r
+        for r in latest.values():
+            if r["status"] == "completed":
+                code, out = await self.run(slug, "gh", "api", "--silent", "-X", "POST", f"repos/{repo}/actions/runs/{r['id']}/rerun")
+                if code != 0:
+                    raise _failed(f"running the build of {sha[:7]} on {slug} again", code, out)
+        return len(latest)
+
+    async def delete_image(self, slug: str, sha: str) -> int:
+        """Delete a commit's image artifact on GitHub, now that the box has the image: a free
+        org's artifact storage is small, and counted by the hour. How many went."""
+        repo = f"{self.org}/{slug}"
+        code, out = await self.run(slug, "gh", "api", f"repos/{repo}/actions/artifacts?name={IMAGE_ARTIFACT}&per_page=100")
+        if code != 0:
+            raise _failed(f"listing the image artifacts of {slug}", code, out)
+        mine = [
+            a["id"]
+            for a in json.loads(out)["artifacts"]
+            if a.get("name") == IMAGE_ARTIFACT and (a.get("workflow_run") or {}).get("head_sha") == sha and not a.get("expired")
+        ]
+        for artifact in mine:
+            code, out = await self.run(slug, "gh", "api", "--silent", "-X", "DELETE", f"repos/{repo}/actions/artifacts/{artifact}")
+            if code != 0:
+                raise _failed(f"deleting the image artifact of {sha[:7]} on {slug}", code, out)
+        return len(mine)
+
 
 class LocalWorkspace:
     """No GitHub: plain directories. For tests and the fake harness. A directory already under
@@ -752,6 +792,9 @@ class LocalWorkspace:
         self.caught_up: dict[int | None, str] = {}  # by job: the main it last caught up with (behind)
         self.memory_pushes: dict[str, str] = {}  # main's commits golem's upkeep pushed: the main each was on top of
         self.retired_files: dict[tuple[str, str], str] = {}  # (slug, name): a memory as it was before a push deleted it
+        self.rebuilt: list[tuple[str, str]] = []  # (slug, sha): commits whose build was run again
+        self.rebuilds = 1  # how many of a commit's workflows there are to run again
+        self.images_deleted: list[tuple[str, str]] = []  # (slug, sha): commits whose image artifact was deleted
 
     def path(self, slug: str) -> Path:
         return self.root / slug
@@ -992,6 +1035,14 @@ class LocalWorkspace:
         result = self.ci_results.pop(0) if self.ci_results else CI("passed", "build: success")
         self.actions.append(f"CI on {sha[-2:]}: {result.state}")
         return result
+
+    async def rebuild(self, slug: str, sha: str) -> int:
+        self.rebuilt.append((slug, sha))
+        return self.rebuilds
+
+    async def delete_image(self, slug: str, sha: str) -> int:
+        self.images_deleted.append((slug, sha))
+        return 1
 
 
 GIT_ASKS_GH = "credential.https://github.com.helper"

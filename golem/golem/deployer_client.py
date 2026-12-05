@@ -11,7 +11,10 @@ import httpx
 log = logging.getLogger(__name__)
 
 NOT_DEPLOYED = "has not been deployed"
-DEPLOY_TIMEOUT = 900  # pulling images and waiting for the site to answer
+DEPLOY_TIMEOUT = 900  # fetching the commit's image from GitHub, pulling the others and waiting for the site to answer
+# The deployer's codes for a commit whose image is neither on GitHub nor on the box (its
+# artifact lasts a day; a kept image exists only where it was fetched): the build can make it again.
+IMAGE_GONE = frozenset({"image-missing", "image-expired"})
 UPGRADE_TIMEOUT = 600  # fetching, fast-forwarding and bootstrap.sh; the rebuild happens after it answers
 
 
@@ -28,6 +31,7 @@ class Deployment:
     ok: bool
     url: str = ""
     problem: str = ""  # why it didn't deploy, for a worker to fix: rejected rules, or the app's logs
+    code: str = ""  # the deployer's name for the kind of refusal, when golem itself can act on it (IMAGE_GONE)
 
 
 class Deployer(Protocol):
@@ -92,7 +96,7 @@ class DeployerClient:
         if body.get("ok"):
             return Deployment(True, url=body.get("url", ""))
         if r.status_code == 422:  # the project broke a rule
-            return Deployment(False, problem="\n".join(body.get("reasons") or []))
+            return Deployment(False, problem="\n".join(body.get("reasons") or []), code=str(body.get("code") or ""))
         if r.status_code == 502 and "logs" in body:  # it started but didn't answer
             return Deployment(False, problem=f"{body.get('error')}\n\nLogs:\n{str(body['logs'])[-4000:]}")
         raise DeployerError(_problem(r))

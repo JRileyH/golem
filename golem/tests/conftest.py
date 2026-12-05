@@ -55,7 +55,7 @@ class FakeDeployer:
         self.deployed: list[str] = []  # what /projects lists
         self.fail: str | None = None  # set to make deletes fail with this reason
         self.deploys: list[tuple[str, str]] = []
-        self.refuse: list[str] = []  # problems for the next deploys, in order
+        self.refuse: list[str | Deployment] = []  # problems for the next deploys, in order (a Deployment: with its code)
         self.validated: list[tuple[str, str]] = []
         self.invalid = ""  # set to make validating fail with these reasons
         self.versions: list[dict] = [{"enabled": False, "reason": "not set up"}]  # /version, in turn; the last repeats
@@ -65,7 +65,7 @@ class FakeDeployer:
         self.variant_deploys: list[tuple[str, str, str]] = []  # (slug, variant, sha)
         self.running_variants: dict[tuple[str, str], str] = {}  # (slug, variant): sha, what /variants lists
         self.variants_stopped: list[tuple[str, str]] = []
-        self.refuse_variants: list[str] = []  # problems for the next variant deploys, in order
+        self.refuse_variants: list[str | Deployment] = []  # problems for the next variant deploys, in order
         # The box's GitHub App, as the deployer holds it: None until connected (deployer/github_app.py).
         self.app: dict | None = None
         self.codes: list[str] = []  # one-time codes handed on to it
@@ -123,13 +123,15 @@ class FakeDeployer:
     async def deploy(self, slug: str, sha: str) -> Deployment:
         self.deploys.append((slug, sha))
         if self.refuse:
-            return Deployment(False, problem=self.refuse.pop(0))
+            refused = self.refuse.pop(0)
+            return refused if isinstance(refused, Deployment) else Deployment(False, problem=refused)
         return Deployment(True, url=f"https://{slug}.unlaunched.dev/")
 
     async def deploy_variant(self, slug: str, variant: str, sha: str) -> Deployment:
         self.variant_deploys.append((slug, variant, sha))
         if self.refuse_variants:
-            return Deployment(False, problem=self.refuse_variants.pop(0))
+            refused = self.refuse_variants.pop(0)
+            return refused if isinstance(refused, Deployment) else Deployment(False, problem=refused)
         self.running_variants[(slug, variant)] = sha
         return Deployment(True, url=f"https://{slug}.unlaunched.dev/")
 

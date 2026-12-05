@@ -49,7 +49,7 @@ from . import about, adopt, digest, engine, glance, lint, memory, modes, options
 from .workflows import Library, parts_for
 from .cards import Cards
 from .config import Settings
-from .deployer_client import Deployer, DeployerError
+from .deployer_client import IMAGE_GONE, Deployer, DeployerError, Deployment
 from .harness import VERDICT_SCHEMA, VERDICTS, WRAPUP_SCHEMA, Harness, RunResult, model_env, wrapup_schema
 from .history import records
 from .talk import STATUS, Talk
@@ -1604,10 +1604,13 @@ class Scheduler:
         if ci.state != "done":
             return self.carrying(job, ci)
         deployment = await self.deployer.deploy(project.slug, sha)
+        if rebuilding := await self.image_gone(project, step, sha, deployment):
+            return rebuilding
         if not deployment.ok:
             problem = f"The deployer couldn't deploy {sha[:7]}:\n{deployment.problem}"
             refused = Outcome("failed", f"the deployer refused {sha[:7]}", {"commit": self.commit_url(project, sha)}, problem, port="fail")
             return self.carrying(job, refused)
+        await self.drop_artifact(project, sha)
         url = self.settings.project_url(project.slug)
         if self.store.card(project.slug) is None:  # live for the first time: on the projects page
             await self.refresh_card(project, job)
@@ -1616,6 +1619,35 @@ class Scheduler:
         self.restage(project, job)
         live = f"{sha[:7]} is live{self.along(self.riders(job))}."
         return Outcome("done", live, {"site": url, "commit": self.commit_url(project, sha)}, port="pass")
+
+    async def image_gone(self, project: Project, step: Step, sha: str, deployment: Deployment) -> Outcome | None:
+        """A deploy the deployer refused because the commit's image is neither on GitHub nor on
+        the box: an artifact lasts a day, and a kept image exists only on the box that fetched
+        it. golem runs the commit's build again and the step waits for it, as it waits for any
+        CI. Once for a step: None when that's not why, or it was tried already, and the
+        deployer's refusal stands."""
+        if deployment.ok or deployment.code not in IMAGE_GONE:
+            return None
+        key = f"rebuilt:{step.id}:{sha}"
+        if self.store.get(key):
+            return None
+        self.store.put(key, datetime.now(UTC).isoformat(timespec="seconds"))
+        try:
+            running = await self.workspace.rebuild(project.slug, sha)
+        except WorkspaceError as e:
+            log.warning("running the build of %s on %s again: %s", sha[:7], project.slug, e)
+            return None
+        if not running:
+            return None
+        return Outcome("wait", f"The image of {sha[:7]} is no longer on GitHub or this box: its build is running again.")
+
+    async def drop_artifact(self, project: Project, sha: str) -> None:
+        """The box has the commit's image: its artifact on GitHub goes. Best effort: it would
+        expire in a day anyway."""
+        try:
+            await self.workspace.delete_image(project.slug, sha)
+        except WorkspaceError as e:
+            log.warning("deleting the image artifact of %s on %s: %s", sha[:7], project.slug, e)
 
     def restage(self, project: Project, shipped: Job) -> None:
         """Something went live: the project's staged changes waiting on the Architect go on from their
@@ -1641,9 +1673,12 @@ class Scheduler:
             return ci
         name = trials.variant(job) if job.trial else staged.variant(job)
         deployment = await self.deployer.deploy_variant(project.slug, name, pr.sha)
+        if rebuilding := await self.image_gone(project, step, pr.sha, deployment):
+            return rebuilding
         if not deployment.ok:
             problem = f"The deployer couldn't run {pr.sha[:7]} as a preview:\n{deployment.problem}"
             return Outcome("failed", f"the deployer refused {pr.sha[:7]} as a preview", {"commit": self.commit_url(project, pr.sha)}, problem, port="fail")
+        await self.drop_artifact(project, pr.sha)
         golem = self.settings.url("golem")
         view = f"{golem}/trials/{job.trial}/view/{job.arm}" if job.trial else f"{golem}/staged/{job.id}/view"
         if job.staged == staged.BUILDING:
