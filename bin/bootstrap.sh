@@ -130,7 +130,7 @@ case $mode in
     mode_setting BASE_DOMAIN localhost
     mode_setting DEPLOYER_GIT_SOURCE local
     mode_setting DEPLOYER_REQUIRE_CHECKS false
-    # No GitHub locally; the org only names images (ghcr.io/<org>/<slug>).
+    # No GitHub locally, so the org is only a name.
     default GITHUB_ORG local
     # Not 80: local dev stacks often hold it.
     default EDGE_PORT 8800
@@ -185,8 +185,9 @@ for key in CLAUDE_CODE_OAUTH_TOKEN GOLEM_WEB_PASSWORD; do
   [[ -n $(get "$key") ]] || missing+=("$key")
 done
 if [[ $mode == server ]]; then
-  # Not GOLEM_GITHUB_TOKEN or DEPLOYER_GITHUB_TOKEN: golem's GitHub App, connected from Settings, replaces them.
-  for key in BASE_DOMAIN GITHUB_ORG DEPLOYER_REGISTRY_USER DEPLOYER_REGISTRY_TOKEN; do
+  # No GitHub token and no registry's: golem's GitHub App, connected from Settings, replaces the
+  # tokens, and a project's image comes from its build on GitHub.
+  for key in BASE_DOMAIN GITHUB_ORG; do
     [[ -n $(get "$key") ]] || missing+=("$key")
   done
 fi

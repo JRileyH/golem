@@ -39,7 +39,8 @@ these differences:
 64-bit Raspberry Pi OS). Nothing else listening on 80 or 443 (or see
 [behind-a-proxy.md](behind-a-proxy.md)). golem itself
 takes up to about 2 GB of memory (`GOLEM_MEM_LIMIT` plus ~400 MB), and each
-project up to `DEPLOYER_PROJECT_MEM_CAP_MB` more. Images need ~3 GB of disk.
+project up to `DEPLOYER_PROJECT_MEM_CAP_MB` more. golem's own images need ~3 GB
+of disk, and each project's images come on top (see [Disk space](#disk-space)).
 
 ```sh
 docker compose version
@@ -55,25 +56,29 @@ Behind a home router, forward 80 and 443 to it. Check from anywhere:
 
 **A GitHub org** for the project repos (`GITHUB_ORG`): an org, not a personal
 account, and one you own (you'll create a GitHub App on it in step 6, from
-golem's Settings, in two taps). One token is still made by hand
-(GitHub → Settings → Developer settings):
-
-- **Classic token** with only **`read:packages`**: ghcr.io doesn't accept
-  fine-grained tokens, or a GitHub App's. Goes in `DEPLOYER_REGISTRY_TOKEN`,
-  with your GitHub username in `DEPLOYER_REGISTRY_USER`.
+golem's Settings, in two taps). No token is made by hand: the App is all golem
+uses on GitHub, and each project's image comes to the box from its build there,
+with no registry to log in to.
 
 golem's own repo is public: installing and upgrading it takes no token.
 
-A box set up before golem had its App has two more tokens in `.env`,
-`GOLEM_GITHUB_TOKEN` and `DEPLOYER_GITHUB_TOKEN`. They keep working until you
-connect GitHub in Settings; after that nothing reads them, and you can take
-them out of `.env` and delete them on GitHub.
+A box set up before that has up to four old values in `.env`. Two are tokens,
+`GOLEM_GITHUB_TOKEN` and `DEPLOYER_GITHUB_TOKEN`: they keep working until you
+connect GitHub in Settings; after that nothing reads them. The other two,
+`DEPLOYER_REGISTRY_USER` and `DEPLOYER_REGISTRY_TOKEN`, let a project whose
+compose file still names `ghcr.io/<org>/<slug>` go on deploying. Move each such
+project with one request to it ("build and deploy the way skills/new-repo.md
+and skills/deploy.md now say"); once it's live, empty all four in `.env`, run
+`docker compose up -d`, and delete the tokens on GitHub. The project's old
+package stays on ghcr.io until you delete it on the org's Packages page.
 
 **hello on GitHub (optional, to prove hosting before any job):** `<org>/hello`
-has the contents of `examples/hello` on `main`, with `your-org` replaced by your
-org in `deploy/compose.yml`; its `build` workflow is green, and the package
-`ghcr.io/<org>/hello` exists. Note the commit sha. Deploying it (step 5) comes
-after connecting GitHub (step 6): the deployer reads the repo with the App.
+has the contents of `examples/hello` on `main`, with `platforms:` in its
+workflow set to the box's architecture (`linux/arm64` on a Pi), and its `build`
+workflow is green. Note the commit sha. Deploying it (step 5) comes after
+connecting GitHub (step 6): the deployer reads the repo, and downloads the
+image the build uploaded, with the App. GitHub keeps that image for a day: for
+a later deploy, run the build again first (the run's page → Re-run all jobs).
 
 **A Claude Code token:** `claude setup-token` on any machine where you're signed in to
 Claude Code (a one-year token for your subscription). Goes in `CLAUDE_CODE_OAUTH_TOKEN`.
@@ -89,9 +94,9 @@ curl -fsSL https://raw.githubusercontent.com/JRileyH/golem/stable/install.sh | s
 It does steps 1 to 4 below: installs git and Docker if they're missing (on Ubuntu or Debian;
 anywhere else, install git, curl, openssl and Docker with its compose plugin first, and start
 Docker: it checks, and names what's missing), clones golem's stable
-channel into `~/golem` (yours, not root's), asks for the domain, the org and the tokens (or
-takes them from the environment: the top of `install.sh` says how), checks the org and the
-token with GitHub, runs bootstrap, starts golem, waits for it to be healthy, and checks Claude Code runs
+channel into `~/golem` (yours, not root's), asks for the domain, the org and the Claude Code
+token (or takes them from the environment: the top of `install.sh` says how), checks the org
+with GitHub, runs bootstrap, starts golem, waits for it to be healthy, and checks Claude Code runs
 on your token. It makes a web password if you don't give one, and shows it once. Then go on
 to step 6. Run it again any time: it keeps what's in `.env` and asks only for what's missing.
 `GOLEM_CHANNEL=edge` before `bash` follows edge instead.
@@ -115,7 +120,6 @@ soon as its images are built (see [Channels](#channels)). A golem dev clones `ma
 bin/bootstrap.sh server     # creates .env, generates the secrets it can
 nano .env                   # fill in what it lists: BASE_DOMAIN, GITHUB_ORG,
                             # CLAUDE_CODE_OAUTH_TOKEN, GOLEM_WEB_PASSWORD
-                            # and the registry token above
 bin/bootstrap.sh server     # should end with "ok" and nothing left to fill in
 ```
 
@@ -161,7 +165,8 @@ curl -sS https://hello.<your domain>/ | grep '<h1>'
 ```
 
 A deploy with failing or pending checks is refused with the workflow names; a
-compose file that breaks a rule is refused with the rule.
+compose file that breaks a rule is refused with the rule; a commit whose build
+left no image, or whose image GitHub no longer has, is refused saying so.
 
 ## 6. The web app, GitHub and push notifications
 
@@ -251,6 +256,30 @@ The deployer writes the routes for golem's own hosts (golem. and projects.) when
 so a change to them needs the deployer restarted on its new image too, which
 `docker compose up -d --build` does.
 
+## Disk space
+
+What fills a box's disk is images. golem's own two come to ~3 GB, and an upgrade
+deletes the ones from before. Each project's image is built by its CI on GitHub
+and downloaded when it deploys; the box keeps the images of each project's
+latest releases, three to start with, and removes older ones after each deploy.
+Settings → Images sets how many (1 to 20) and says about how much disk they
+use. A release whose image is gone can still be deployed: golem runs its build
+again first.
+
+A download needs room for the image file until Docker has loaded it (the file
+is deleted straight after), and a build over `DEPLOYER_IMAGE_MAX_MB` (2048) is
+refused. To see where the disk went:
+
+```sh
+df -h /
+docker system df            # images, containers, volumes
+docker image ls | grep golem.local   # every project's kept images
+```
+
+`docker image prune` is safe at any time: it removes only images with no name.
+With `-a` it also removes the kept images of stopped projects, which then need
+their builds run again at their next deploy.
+
 ## For golem devs
 
 A golem dev is whoever maintains the golem repo a box was cloned from: golem's own, or a
@@ -329,12 +358,11 @@ the New project page (the repo, what it is, and its name and tag). From
 then on it's a project like any other, and workers own its code.
 
 - **Where it lives:** in `GITHUB_ORG`, named as its slug (lowercase letters,
-  digits and hyphens), with a `main` branch, not archived. The tokens above
-  reach all of the org's repos; if you limited golem's to selected repos, add
-  this one to it.
+  digits and hyphens), with a `main` branch, not archived. golem's GitHub App
+  is installed for all of the org's repositories, so it reaches this one.
 - **What golem checks first** (`golem/golem/adopt.py`): CI on main; a
-  Dockerfile; a workflow that tests, then builds and pushes the image the way
-  `skills/new-repo.md` says; `deploy/compose.yml`, by the deployer's own rules;
+  Dockerfile; a workflow that tests, then builds the image and uploads it the
+  way `skills/new-repo.md` says; `deploy/compose.yml`, by the deployer's own rules;
   the repo's shape (AGENTS.md, CLAUDE.md, a README with the live URL first,
   `docs/`); and a worker run that installs and tests it in golem's container and
   reads it for anything golem can't give: secrets, files on the host, other
@@ -361,15 +389,18 @@ The rest stay in the org as they are until you do.
 2. **Point the DNS** (step 0) at the new box.
 3. **Set up the new box** from step 0. Copy the old `.env` over before
    `bin/bootstrap.sh server`, or fill in the same values: above all the same
-   `GITHUB_ORG` and its tokens. `BASE_DOMAIN` may change; projects then live
-   under the new domain.
-4. **Start it** (step 3), and turn notifications on again on each device (step
-   6): sign-ups don't come along.
+   `GITHUB_ORG`. `BASE_DOMAIN` may change; projects then live under the new
+   domain.
+4. **Start it** (step 3), **connect GitHub** (step 6) and turn notifications on
+   again on each device: neither comes along. The new box makes a GitHub App of
+   its own, since the old one's key stayed in the old box's deployer; delete the
+   old App on GitHub (the org's Settings → Developer settings → GitHub Apps).
 5. **Adopt** each project you want back, on the New project page ("Adopting a
    repo golem didn't make", above). It checks each one over before
    deploying it. If the new box has another architecture (an x86 VPS to a
    Raspberry Pi), the check finds each workflow still building for the old one,
-   and a worker fixes it before the deploy.
+   and a worker fixes it before the deploy. Images don't move either: golem
+   runs each project's build again on GitHub and downloads what it made.
 
 What comes back with an adopted project: its code, and its past jobs from its
 issues and PRs. What doesn't: activity, notes, run history and cost, proposals,

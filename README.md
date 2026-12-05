@@ -292,7 +292,7 @@ GitHub and deploys are pretended.
 
 ## On a server
 
-With a domain pointed at the box, a GitHub org and a registry token ready (`docs/runbook.md`,
+With a domain pointed at the box and a GitHub org ready (`docs/runbook.md`,
 step 0), on a fresh Linux box (on anything but Ubuntu or Debian, with git, curl, openssl and
 Docker's compose plugin installed first):
 

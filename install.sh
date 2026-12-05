@@ -11,8 +11,8 @@
 #
 # Have these ready first (docs/runbook.md, "0. Before you start"):
 #   - a domain whose wildcard record (*.<domain>) points at this box, and ports 80 and 443 open
-#   - a GitHub org for the projects, and one classic token for its images (GitHub itself you
-#     connect afterwards, from golem's Settings: it makes an App of its own on the org)
+#   - a GitHub org for the projects (GitHub itself you connect afterwards, from golem's
+#     Settings: it makes an App of its own on the org, and no token is made by hand)
 #   - a Claude Code token: `claude setup-token` on any machine you're signed in on
 #
 # To answer nothing, give the values in the environment instead, after sudo:
@@ -135,13 +135,12 @@ say "Settings (kept in $dir/.env; docs/runbook.md says what each is)"
 ask BASE_DOMAIN "Your domain, whose *.<domain> points at this box (example.com)"
 ask GITHUB_ORG "The GitHub org for golem's projects"
 ask CLAUDE_CODE_OAUTH_TOKEN "Claude Code token (from 'claude setup-token')" secret
-# Not asked for: golem's GitHub App, connected from Settings once it's up, does what these two
-# tokens did. A box that has them (the environment, or .env from before) keeps using them until then.
-for key in GOLEM_GITHUB_TOKEN DEPLOYER_GITHUB_TOKEN; do
+# Not asked for: golem's GitHub App, connected from Settings once it's up, does what the two
+# tokens did, and project images come from their builds on GitHub, with no registry to log in to.
+# A box that has the old values (the environment, or .env from before) keeps using them meanwhile.
+for key in GOLEM_GITHUB_TOKEN DEPLOYER_GITHUB_TOKEN DEPLOYER_REGISTRY_USER DEPLOYER_REGISTRY_TOKEN; do
   [[ -z ${!key:-} ]] || put "$key" "${!key}"
 done
-ask DEPLOYER_REGISTRY_USER "Your GitHub username (who owns the classic token)"
-ask DEPLOYER_REGISTRY_TOKEN "Registry token (classic, only read:packages)" secret
 [[ -z ${EDGE_PORT:-} ]] || put EDGE_PORT "$EDGE_PORT"
 
 made_password=""
@@ -156,14 +155,14 @@ if [[ $(get GOLEM_WEB_PASSWORD) =~ $unsafe ]]; then
   die "GOLEM_WEB_PASSWORD can't hold spaces or \$ # ' \" \\ (.env would misread it): pick another"
 fi
 
-# --- Checking the tokens with GitHub ---------------------------------------------------------
+# --- Checking the org with GitHub ------------------------------------------------------------
 
 github() {  # an API call's HTTP status, with a token
   curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $1" -H "Accept: application/vnd.github+json" "https://api.github.com$2"
 }
 
 if [[ ${GOLEM_SKIP_CHECKS:-} != 1 ]]; then
-  say "Checking the org and the token with GitHub"
+  say "Checking the org with GitHub"
   org=$(get GITHUB_ORG)
   case $(curl -s -o /dev/null -w '%{http_code}' -H "Accept: application/vnd.github+json" "https://api.github.com/orgs/$org") in
     200) ;;
@@ -178,11 +177,6 @@ if [[ ${GOLEM_SKIP_CHECKS:-} != 1 ]]; then
       *) warn "couldn't check $key with GitHub; carrying on" ;;
     esac
   done
-  # A classic token says its scopes; ghcr.io takes only classic ones.
-  scopes=$(curl -s -D - -o /dev/null -H "Authorization: token $(get DEPLOYER_REGISTRY_TOKEN)" https://api.github.com/user \
-    | awk -F': ' 'tolower($1) == "x-oauth-scopes" { print $2 }' | tr -d '\r')
-  [[ $scopes == *packages* ]] \
-    || die "DEPLOYER_REGISTRY_TOKEN should be a classic token with read:packages (its scopes: ${scopes:-none, or not a classic token})"
   [[ $(getent hosts "golem.$(get BASE_DOMAIN)") ]] \
     || warn "golem.$(get BASE_DOMAIN) doesn't resolve yet: golem gets its certificates once *.$(get BASE_DOMAIN) points here"
 fi

@@ -61,6 +61,31 @@ def test_a_box_on_stable_runs_the_images_built_for_its_commit(checkout):
     assert "golem: ghcr.io/jrileyh's images for stable" in done.stdout
 
 
+def test_a_server_is_asked_for_no_github_token_and_no_registrys(checkout):
+    """GitHub is connected from Settings, and a project's image comes from its build: what's left
+    to fill in by hand is the domain, the org, Claude Code's token and the web password."""
+    git(checkout, "switch", "--quiet", "-c", "stable")
+    done = bootstrap(checkout, "server")
+    assert done.returncode == 0, done.stderr
+    assert done.stderr.strip() == "still to fill in by hand in .env: CLAUDE_CODE_OAUTH_TOKEN GOLEM_WEB_PASSWORD BASE_DOMAIN GITHUB_ORG"
+    for key, value in {"CLAUDE_CODE_OAUTH_TOKEN": "t", "GOLEM_WEB_PASSWORD": "p", "BASE_DOMAIN": "example.com", "GITHUB_ORG": "my-org"}.items():
+        setting(checkout, key, value)
+    done = bootstrap(checkout, "server")
+    assert (done.returncode, done.stderr) == (0, "")
+    e = env(checkout)
+    assert [e[k] for k in ("GOLEM_GITHUB_TOKEN", "DEPLOYER_GITHUB_TOKEN", "DEPLOYER_REGISTRY_USER", "DEPLOYER_REGISTRY_TOKEN")] == [""] * 4
+
+
+def test_a_box_that_still_has_the_old_registry_values_keeps_them(checkout):
+    """Until its projects have moved off ghcr.io, a box goes on logging in there with them."""
+    git(checkout, "switch", "--quiet", "-c", "stable")
+    assert bootstrap(checkout, "server").returncode == 0
+    setting(checkout, "DEPLOYER_REGISTRY_USER", "someone")
+    setting(checkout, "DEPLOYER_REGISTRY_TOKEN", "classic")
+    assert bootstrap(checkout, "server").returncode == 0
+    assert (env(checkout)["DEPLOYER_REGISTRY_USER"], env(checkout)["DEPLOYER_REGISTRY_TOKEN"]) == ("someone", "classic")
+
+
 def test_a_checkout_of_main_is_a_golem_devs_and_builds_golem(checkout):
     done = bootstrap(checkout, "server")
     assert done.returncode == 0, done.stderr
