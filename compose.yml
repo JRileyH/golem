@@ -26,7 +26,9 @@ services:
       GOLEM_EFFORT: ${GOLEM_EFFORT:-high}
       GOLEM_WEB_PASSWORD: ${GOLEM_WEB_PASSWORD:?set GOLEM_WEB_PASSWORD in .env}
       CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
-      GH_TOKEN: ${GOLEM_GITHUB_TOKEN:-}  # workers' token; gh and git (via gh) read GH_TOKEN
+      # The old way, for a box without a GitHub App yet (Settings, Connect GitHub): golem's own gh
+      # and git calls use it until one is connected. Runs never get it in their environment.
+      GH_TOKEN: ${GOLEM_GITHUB_TOKEN:-}
       GITHUB_ORG: ${GITHUB_ORG:?set GITHUB_ORG in .env}
       DEPLOYER_URL: http://deployer:8000
       DEPLOYER_SECRET: ${DEPLOYER_SECRET:?set DEPLOYER_SECRET in .env}
@@ -50,7 +52,7 @@ services:
       DEPLOYER_SECRET: ${DEPLOYER_SECRET}
       DEPLOYER_ADMIN_SECRET: ${DEPLOYER_ADMIN_SECRET:-}
       DEPLOYER_GIT_SOURCE: ${DEPLOYER_GIT_SOURCE:-github}
-      DEPLOYER_GITHUB_TOKEN: ${DEPLOYER_GITHUB_TOKEN:-}
+      DEPLOYER_GITHUB_TOKEN: ${DEPLOYER_GITHUB_TOKEN:-}  # the old way too: the App, once connected, reads GitHub instead
       DEPLOYER_REGISTRY_USER: ${DEPLOYER_REGISTRY_USER:-}
       DEPLOYER_REGISTRY_TOKEN: ${DEPLOYER_REGISTRY_TOKEN:-}
       DEPLOYER_REQUIRE_CHECKS: ${DEPLOYER_REQUIRE_CHECKS:-true}

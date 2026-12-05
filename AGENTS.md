@@ -33,7 +33,7 @@ its first lines (`step.md` for every agent block); keep those in step with this.
 | `deployer/` | Python service, Dockerfile and tests. The only container with the Docker socket. |
 | `traefik/` | Traefik static config: `server.yml`, and `http.yml` for `compose.http.yml` |
 | `workflows/`, `skills/`, `prompts/` | Process files baked read-only into the golem image: golem's workflows (read from these files: change one here, with its tests), the skills workers read, and the prompts golem fills in |
-| `install.sh` | A fresh Linux box to a running golem in one command (`curl … \| sudo bash`): Docker (installed on Ubuntu or Debian, checked elsewhere), the clone, the tokens checked, bootstrap, up |
+| `install.sh` | A fresh Linux box to a running golem in one command (`curl … \| sudo bash`): Docker (installed on Ubuntu or Debian, checked elsewhere), the clone, the org and registry token checked, bootstrap, up (GitHub itself is connected from Settings afterwards) |
 | `bin/bootstrap.sh` | Fills in `.env` for the box: secrets, the channel's images, the compose files. Every install and upgrade runs it |
 | `docs/` | Runbooks, and `docs/ux/`: the web app's UX book (every page, part and feature by name, and the site map) |
 
@@ -43,7 +43,9 @@ its first lines (`step.md` for every agent block); keep those in step with this.
   deny-list. Every rule has a fixture in `deployer/tests/fixtures/` and a test
   asserting its exact rejection reason. A new rule without a test isn't done.
 - Never print, log or commit secrets. Secrets live in `.env` (git-ignored);
-  document new variables in `.env.example`.
+  document new variables in `.env.example`. The box's GitHub App's key lives in the
+  deployer alone, and the tokens made from it are never logged or stored: golem keeps
+  them in memory, and the one a run reads is a read-only one in its job's scratch directory.
 - golem runs on any box with a public IP. It takes ports 80 and 443 unless
   `EDGE_PORT` puts it behind a reverse proxy the box already has
   (`docs/behind-a-proxy.md`). It assumes nothing about the host beyond Docker, and

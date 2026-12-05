@@ -6,12 +6,13 @@
 # On Ubuntu or Debian it installs git and Docker if they're missing. Anywhere else, install
 # git, curl, openssl and Docker with its compose plugin first, and start Docker; it checks.
 # Then it clones golem (the stable channel), asks for
-# what only you can give it, checks your tokens with GitHub, starts golem and waits until
+# what only you can give it, checks it with GitHub, starts golem and waits until
 # it's healthy. Safe to run again: it keeps what's in .env and asks only for what's missing.
 #
 # Have these ready first (docs/runbook.md, "0. Before you start"):
 #   - a domain whose wildcard record (*.<domain>) points at this box, and ports 80 and 443 open
-#   - a GitHub org for the projects, and three tokens for it (two fine-grained, one classic)
+#   - a GitHub org for the projects, and one classic token for its images (GitHub itself you
+#     connect afterwards, from golem's Settings: it makes an App of its own on the org)
 #   - a Claude Code token: `claude setup-token` on any machine you're signed in on
 #
 # To answer nothing, give the values in the environment instead, after sudo:
@@ -130,12 +131,15 @@ ask() {
   put "$key" "$value"
 }
 
-say "Settings (kept in $dir/.env; docs/runbook.md says what each token needs)"
+say "Settings (kept in $dir/.env; docs/runbook.md says what each is)"
 ask BASE_DOMAIN "Your domain, whose *.<domain> points at this box (example.com)"
 ask GITHUB_ORG "The GitHub org for golem's projects"
 ask CLAUDE_CODE_OAUTH_TOKEN "Claude Code token (from 'claude setup-token')" secret
-ask GOLEM_GITHUB_TOKEN "Workers' token (fine-grained, the org: repo creation; Contents, PRs, Issues, Workflows read/write; Actions read)" secret
-ask DEPLOYER_GITHUB_TOKEN "Deployer's token (fine-grained, the org: Contents and Actions read-only)" secret
+# Not asked for: golem's GitHub App, connected from Settings once it's up, does what these two
+# tokens did. A box that has them (the environment, or .env from before) keeps using them until then.
+for key in GOLEM_GITHUB_TOKEN DEPLOYER_GITHUB_TOKEN; do
+  [[ -z ${!key:-} ]] || put "$key" "${!key}"
+done
 ask DEPLOYER_REGISTRY_USER "Your GitHub username (who owns the classic token)"
 ask DEPLOYER_REGISTRY_TOKEN "Registry token (classic, only read:packages)" secret
 [[ -z ${EDGE_PORT:-} ]] || put EDGE_PORT "$EDGE_PORT"
@@ -159,13 +163,18 @@ github() {  # an API call's HTTP status, with a token
 }
 
 if [[ ${GOLEM_SKIP_CHECKS:-} != 1 ]]; then
-  say "Checking the tokens with GitHub"
+  say "Checking the org and the token with GitHub"
   org=$(get GITHUB_ORG)
-  for key in GOLEM_GITHUB_TOKEN DEPLOYER_GITHUB_TOKEN; do
+  case $(curl -s -o /dev/null -w '%{http_code}' -H "Accept: application/vnd.github+json" "https://api.github.com/orgs/$org") in
+    200) ;;
+    404) die "GitHub has no org called $org (GITHUB_ORG): golem's projects live in an org, not a personal account" ;;
+    *) warn "couldn't check $org with GitHub; carrying on" ;;
+  esac
+  for key in GOLEM_GITHUB_TOKEN DEPLOYER_GITHUB_TOKEN; do  # the old way, if the box has them
+    [[ -n $(get "$key") ]] || continue
     case $(github "$(get "$key")" "/users/$org") in
       200) ;;
-      401) die "$key isn't a working token (GitHub said 401): make it again, or fix it in .env and run this again" ;;
-      404) die "GitHub has no org or user called $org (GITHUB_ORG)" ;;
+      401) die "$key isn't a working token (GitHub said 401): take it out of .env (golem's GitHub App replaces it) or fix it, and run this again" ;;
       *) warn "couldn't check $key with GitHub; carrying on" ;;
     esac
   done
@@ -221,8 +230,10 @@ if [[ -n $made_password ]]; then
   echo
 fi
 cat << EOF
-Next: open it on your phone, add it to the Home Screen, and under Settings sign in and turn on
-notifications. It follows the $channel channel: Settings → golem upgrades it, by hand or
-automatically. The first certificate can take a minute after DNS reaches this box.
+Next: open it, and under Settings sign in, then Connect GitHub: golem makes a GitHub App of
+its own on $(get GITHUB_ORG) (Create there, then Install for all repositories). Nothing can be
+built until it's connected. On your phone, add golem to the Home Screen and turn on notifications.
+It follows the $channel channel: Settings → golem upgrades it, by hand or automatically. The
+first certificate can take a minute after DNS reaches this box.
 Everything else, from adopting projects to starting over: $dir/docs/runbook.md
 EOF

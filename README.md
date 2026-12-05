@@ -231,7 +231,7 @@ phone.
   address and repo (golem moves the code; the old repo stays for you to delete).
   Deleting (type its slug to confirm) takes it all: the site and its data, the
   checkout, the job history and logs. The repo stays on GitHub for you to delete
-  (golem's token can't). To delete every project at once, run `bin/nuke.sh`
+  (nothing golem holds can). To delete every project at once, run `bin/nuke.sh`
   on the box ("Starting over" in `docs/runbook.md`).
 - **Projects page:** `https://projects.<your domain>`, public: a card for each
   live project with a screenshot, its tag, a tagline, a description and a
@@ -292,7 +292,7 @@ GitHub and deploys are pretended.
 
 ## On a server
 
-With a domain pointed at the box, a GitHub org and its tokens ready (`docs/runbook.md`,
+With a domain pointed at the box, a GitHub org and a registry token ready (`docs/runbook.md`,
 step 0), on a fresh Linux box (on anything but Ubuntu or Debian, with git, curl, openssl and
 Docker's compose plugin installed first):
 

@@ -25,7 +25,9 @@ This runs alongside the Architect's hands-on workflow, not instead of it. Projec
 
 **DNS.** A wildcard record for `*.<domain>` points at the box (or the proxy in front of it), so new subdomains need no DNS changes. Any DNS provider: golem's certificates use Let's Encrypt's HTTP challenge, one per host. Behind a proxy, the proxy holds a wildcard certificate instead.
 
-**GitHub.** An org (`GITHUB_ORG`, free plan is fine) holds the agent-built project repos. The golem repo itself lives elsewhere (the Architect's personal account), so tokens scoped to the org can't reach it. Free orgs get no branch protection on private repos and 2,000 Actions minutes a month.
+**GitHub.** An org (`GITHUB_ORG`, free plan is fine) holds the agent-built project repos. The golem repo itself lives elsewhere (the Architect's personal account), so nothing scoped to the org can reach it. Free orgs get no branch protection on private repos and 2,000 Actions minutes a month.
+
+**The box's GitHub App.** golem works on GitHub as an App of the box's own, private to the org, which the Architect makes from Settings (Connect GitHub: a manifest posted to GitHub, Create there, then Install for all repositories) rather than as tokens by hand. Its private key lives in the deployer alone (`deployer/github_app.py`, a file on its volume): workers run inside golem's container as golem's user, so a key golem held would be a key every run could read. The deployer makes 1-hour tokens from it, each for one project's repo: one that can write (contents, PRs, issues, workflows, Actions) for golem's own `gh` and `git` calls, given to each call alone and never kept in golem's environment (`tokens.py`, `workspace.py`); one that can only read for an agent run, in a file in the job's scratch directory that golem writes again every twenty minutes (a run outlasts a token); and its own read for deploys. Asking for a token takes the admin secret, which workers never get. Creating a repo is also the right to delete one, so the deployer creates repos itself, with a token it revokes straight after, and nothing golem holds can delete a repo. A box set up before the App keeps using `GOLEM_GITHUB_TOKEN` and `DEPLOYER_GITHUB_TOKEN` until one is connected.
 
 **The Architect's laptop.** Used for local mode.
 
@@ -81,7 +83,7 @@ Routing is then derived from the slug alone, and agents have no way to claim a h
 golem/
   compose.yml          the stack for a server
   compose.http.yml     override when EDGE_PORT is set: plain HTTP (own proxy, local mode)
-  .env.example         base domain, harness and GitHub tokens
+  .env.example         base domain, harness and the registry token
   AGENTS.md            how to work on this repo (CLAUDE.md points here)
   golem/              Python service + Dockerfile (also the worker image)
   deployer/            Python service + Dockerfile + tests
@@ -114,12 +116,16 @@ The deployer is the only door from agents to Docker. Assume anything calling it 
 | `GET /logs?slug=&service=&tail=` | Container logs, for agents debugging failed deploys |
 | `GET /version` | golem's own version: the commit running, what GitHub has on the box's channel (`?fetch=1`), the last upgrade |
 | `POST /upgrade` | Admin secret only. Fast-forward golem's checkout to its channel on GitHub, bootstrap, pull (or on a golem dev's box, build) and restart the stack from a helper container, roll back if it isn't healthy |
+| `GET /github` | The box's GitHub App: connected or not, installed on the org or not, what it lacks (`?fresh=1` asks GitHub again) |
+| `POST /github/connect`, `/github/disconnect` | Admin secret only. Trade GitHub's one-time code for the App and keep its key; forget it |
+| `POST /github/token` | Admin secret only. A 1-hour token for one project's repo, `read` or `write` |
+| `POST /github/repo` | Admin secret only. Create `<org>/<slug>`, private |
 
 Data is deleted only when the Architect asks (deleting a project in the web app, `bin/nuke.sh`): `/delete` needs a second secret that golem holds and workers never get. `/upgrade` needs it too: the Architect presses "Upgrade now" in the web app, or turns on automatic upgrades. The deployer mounts golem's checkout at its host path for it, and reads golem's repo, which is public, with no token.
 
 **Channels and golem devs.** A box follows the branch its checkout is on. `stable` and `edge` run images GitHub Actions built (`.github/workflows/images.yml`): every push to `main` is tested, built for amd64 and arm64, pushed to `ghcr.io/<owner>/golem` and `golem-deployer` tagged with its commit, and only then does the `edge` branch move to it; `promote.yml` (`just promote`) tags a commit edge has had `stable` and moves the `stable` branch, with no rebuild. `bin/bootstrap.sh` names the checkout's commit's images in `.env`, so a checkout and what it runs always match, and an upgrade is a fast-forward and a pull. A golem dev's box (`GOLEM_DEV=true`: whoever maintains the repo it was cloned from, a fork being its own) builds golem from its checkout instead (`compose.dev.yml`), may follow `main`, and has the dev features: triage of the reports about golem into fixes, and `Golem-Fix` trailers. Everyone else contributes to golem the usual way, with issues and pull requests.
 
-**Deploys come from pushed commits only.** The deployer fetches the compose file from GitHub itself with a read-only org token, never from the agent workspace, so nothing uncommitted can reach production. It also requires every check run on that commit to have passed. A project with fewer checks (at minimum, the image build) simply passes sooner, so no mode flag is needed or trusted.
+**Deploys come from pushed commits only.** The deployer fetches the compose file from GitHub itself with a read-only token of its own making (the box's GitHub App, below), never from the agent workspace, so nothing uncommitted can reach production. It also requires every check run on that commit to have passed. A project with fewer checks (at minimum, the image build) simply passes sooner, so no mode flag is needed or trusted.
 
 **Validation: allow-list, not deny-list.** Reject anything not explicitly allowed, with a reason the agent can act on.
 
@@ -233,7 +239,7 @@ The host is the Architect's: don't change its Docker daemon config, packages or 
 **Only the Architect can:**
 
 - Create the `golem` repo in their personal account (or authorize `gh` to).
-- Create the GitHub tokens for the org: read-only ones for the deployer, and the workers' token (create repos, write contents, issues and PRs). See `docs/runbook.md`.
+- Create the registry token for the org's images, and connect GitHub from Settings once golem is up (it makes its own GitHub App on the org). See `docs/runbook.md`.
 - Sign in to Claude Code inside the golem container.
 - Add the web app to their phone's home screen and confirm push notifications.
 - Approve every action on the server.

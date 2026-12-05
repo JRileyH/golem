@@ -53,27 +53,27 @@ proxy, make the record DNS-only: Let's Encrypt must reach the box on port 80.
 Behind a home router, forward 80 and 443 to it. Check from anywhere:
 `python3 -c "import socket; print(socket.gethostbyname('x.<your domain>'))"`.
 
-**A GitHub org** for the project repos (`GITHUB_ORG`), and tokens for it
+**A GitHub org** for the project repos (`GITHUB_ORG`): an org, not a personal
+account, and one you own (you'll create a GitHub App on it in step 6, from
+golem's Settings, in two taps). One token is still made by hand
 (GitHub → Settings → Developer settings):
 
-1. **Fine-grained token** for the deployer: resource owner your org, all
-   repositories, **Contents: Read-only** and **Actions: Read-only** (Metadata
-   is added automatically). Actions, not Checks: fine-grained tokens don't
-   offer Checks, so the deployer reads workflow runs. Goes in `DEPLOYER_GITHUB_TOKEN`.
-2. **Classic token** with only **`read:packages`**: ghcr.io doesn't accept
-   fine-grained tokens. Goes in `DEPLOYER_REGISTRY_TOKEN`, with your GitHub
-   username in `DEPLOYER_REGISTRY_USER`.
-3. **Fine-grained token** for the workers: your org, all repositories,
-   repository creation plus Contents, Pull requests, Issues and Workflows read
-   and write, and Actions read-only (golem reads CI on PRs and main itself
-   before merging and deploying). Goes in `GOLEM_GITHUB_TOKEN`.
+- **Classic token** with only **`read:packages`**: ghcr.io doesn't accept
+  fine-grained tokens, or a GitHub App's. Goes in `DEPLOYER_REGISTRY_TOKEN`,
+  with your GitHub username in `DEPLOYER_REGISTRY_USER`.
 
 golem's own repo is public: installing and upgrading it takes no token.
+
+A box set up before golem had its App has two more tokens in `.env`,
+`GOLEM_GITHUB_TOKEN` and `DEPLOYER_GITHUB_TOKEN`. They keep working until you
+connect GitHub in Settings; after that nothing reads them, and you can take
+them out of `.env` and delete them on GitHub.
 
 **hello on GitHub (optional, to prove hosting before any job):** `<org>/hello`
 has the contents of `examples/hello` on `main`, with `your-org` replaced by your
 org in `deploy/compose.yml`; its `build` workflow is green, and the package
-`ghcr.io/<org>/hello` exists. Note the commit sha.
+`ghcr.io/<org>/hello` exists. Note the commit sha. Deploying it (step 5) comes
+after connecting GitHub (step 6): the deployer reads the repo with the App.
 
 **A Claude Code token:** `claude setup-token` on any machine where you're signed in to
 Claude Code (a one-year token for your subscription). Goes in `CLAUDE_CODE_OAUTH_TOKEN`.
@@ -90,8 +90,8 @@ It does steps 1 to 4 below: installs git and Docker if they're missing (on Ubunt
 anywhere else, install git, curl, openssl and Docker with its compose plugin first, and start
 Docker: it checks, and names what's missing), clones golem's stable
 channel into `~/golem` (yours, not root's), asks for the domain, the org and the tokens (or
-takes them from the environment: the top of `install.sh` says how), checks the tokens with
-GitHub, runs bootstrap, starts golem, waits for it to be healthy, and checks Claude Code runs
+takes them from the environment: the top of `install.sh` says how), checks the org and the
+token with GitHub, runs bootstrap, starts golem, waits for it to be healthy, and checks Claude Code runs
 on your token. It makes a web password if you don't give one, and shows it once. Then go on
 to step 6. Run it again any time: it keeps what's in `.env` and asks only for what's missing.
 `GOLEM_CHANNEL=edge` before `bash` follows edge instead.
@@ -115,7 +115,7 @@ soon as its images are built (see [Channels](#channels)). A golem dev clones `ma
 bin/bootstrap.sh server     # creates .env, generates the secrets it can
 nano .env                   # fill in what it lists: BASE_DOMAIN, GITHUB_ORG,
                             # CLAUDE_CODE_OAUTH_TOKEN, GOLEM_WEB_PASSWORD
-                            # and the tokens above
+                            # and the registry token above
 bin/bootstrap.sh server     # should end with "ok" and nothing left to fill in
 ```
 
@@ -153,6 +153,8 @@ just claude-check                                                               
 
 ## 5. Deploy hello (optional)
 
+After step 6's Connect GitHub: until then the deployer has nothing to read the repo with.
+
 ```sh
 just deploy hello <sha>       # the sha from step 0
 curl -sS https://hello.<your domain>/ | grep '<h1>'
@@ -161,12 +163,31 @@ curl -sS https://hello.<your domain>/ | grep '<h1>'
 A deploy with failing or pending checks is refused with the workflow names; a
 compose file that breaks a rule is refused with the rule.
 
-## 6. The web app and push notifications
+## 6. The web app, GitHub and push notifications
 
-On the phone, open `https://golem.<your domain>`, add it to the Home Screen
-(Share, then Add to Home Screen) and open it from there. Under Settings, sign in
-with `GOLEM_WEB_PASSWORD` (tick "Keep me signed in"), then "Turn on for this
-device" and "Send a test": the phone should show a notification from golem.
+Open `https://golem.<your domain>` and, under Settings, sign in with
+`GOLEM_WEB_PASSWORD` (tick "Keep me signed in").
+
+**Connect GitHub** (Settings → GitHub), signed in to GitHub as an owner of the org:
+
+1. **Connect GitHub** opens GitHub with an App filled in: its name (after your
+   domain; change it if GitHub says it's taken) and what it may do. Tap
+   **Create GitHub App**.
+2. GitHub comes back to golem, which goes straight on to the App's install
+   page: pick the org, **All repositories**, **Install**.
+3. GitHub comes back to Settings, which says "connected, and installed". If it
+   says what the App lacks instead, fix that on GitHub and tap **Check again**.
+
+The App belongs to your org and only it can install it. Its key is kept by the
+deployer, in its own volume, and never by golem or its workers: each step of a
+job gets a token for its one project's repo that lasts an hour, and agent runs
+get one that can only read. Until GitHub is connected, Now says so and nothing
+can be built. **Disconnect** has the deployer forget the key; delete the App
+itself on GitHub (the org's Settings → Developer settings → GitHub Apps).
+
+On the phone, add golem to the Home Screen (Share, then Add to Home Screen) and
+open it from there. Under Settings, "Turn on for this device" and "Send a
+test": the phone should show a notification from golem.
 
 If golem rebuilt projects from the org, its news (on top of Now) says which, and
 which came back up. Then start a small project with + New project: name it and
@@ -370,7 +391,7 @@ logs, activity), every other site the deployer has (`hello` too; redeploy it
 with `just deploy hello <sha>` if you want it back), and golem's lessons, and
 starts golem again. The stack, golem's news, the reports about golem and its
 proposals for itself, and `.env` stay. GitHub repos stay too, until you delete them in your org's
-repositories on GitHub (golem's token can't). Nothing brings them back on its
+repositories on GitHub (nothing golem holds can). Nothing brings them back on its
 own; adopting one brings it back, with its past jobs. If something can't be
 deleted it says so; running it again retries.
 

@@ -185,7 +185,8 @@ for key in CLAUDE_CODE_OAUTH_TOKEN GOLEM_WEB_PASSWORD; do
   [[ -n $(get "$key") ]] || missing+=("$key")
 done
 if [[ $mode == server ]]; then
-  for key in BASE_DOMAIN GITHUB_ORG GOLEM_GITHUB_TOKEN DEPLOYER_GITHUB_TOKEN DEPLOYER_REGISTRY_USER DEPLOYER_REGISTRY_TOKEN; do
+  # Not GOLEM_GITHUB_TOKEN or DEPLOYER_GITHUB_TOKEN: golem's GitHub App, connected from Settings, replaces them.
+  for key in BASE_DOMAIN GITHUB_ORG DEPLOYER_REGISTRY_USER DEPLOYER_REGISTRY_TOKEN; do
     [[ -n $(get "$key") ]] || missing+=("$key")
   done
 fi
