@@ -58,9 +58,13 @@ class FakeDocker(compose.Docker):
         self.strangers: list[str] = []  # names a load restores beyond those the file's manifest.json states
         self.load_fails = False
         self.keeps = True  # whether a loaded image is there afterwards
+        self.in_use: set[str] = set()  # names Docker won't remove: a container runs the image
+        self.same: dict[str, str] = {}  # names that are one image: name -> the id they share
+        self.sizes: dict[str, int] = {}  # bytes, by id; 100 MB for any other
+        self.images_fail = False
 
     def image_id(self, name):
-        return f"sha256:{name}" if self.held is None or name in self.held else ""
+        return self.same.get(name, f"sha256:{name}") if self.held is None or name in self.held else ""
 
     def load(self, path):
         """As Docker's classic store loads a file: by its manifest.json."""
@@ -75,8 +79,25 @@ class FakeDocker(compose.Docker):
 
     def remove_image(self, name):
         self.calls.append(("rmi", name))
+        if name in self.in_use:  # Docker refuses, unforced, for an image a container uses
+            return False
         if self.held is not None:
             self.held.discard(name)
+        return True
+
+    def images(self):
+        """A row per name held, as docker image ls gives them. Two names may be one image (self.same)."""
+        if self.images_fail:
+            raise compose.ComposeError("images", "Cannot connect to the Docker daemon")
+        rows = []
+        for name in sorted(self.held or ()):
+            repo, at, digest = name.partition("@")
+            repo, _, tag = repo.rpartition(":") if not at else (repo, "", "<none>")
+            rows.append({"repo": repo, "tag": tag, "digest": digest or "<none>", "id": self.image_id(name)})
+        return rows
+
+    def image_sizes(self, ids):
+        return {image: self.sizes.get(image, 100 * 2**20) for image in ids}
 
     def up(self, slug, text, override):
         self.calls.append(("up", slug, override))

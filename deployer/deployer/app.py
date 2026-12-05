@@ -3,7 +3,8 @@
 /delete destroys data and /upgrade rebuilds golem from GitHub (upgrade.py), so they need a
 second secret that only golem holds: workers call the API with the first one and never see
 the admin secret. The same goes for everything under /github but the status: connecting the
-box's GitHub App, and asking for a token or a repo made with it (github_app.py).
+box's GitHub App, and asking for a token or a repo made with it (github_app.py). And for
+/images/keep, how many of a project's releases have their images kept (images.py).
 """
 
 from __future__ import annotations
@@ -121,6 +122,24 @@ def create_app(
         fields = {"slug": _short(data["slug"])}
         return await handle(request, "delete", lambda: deployer.delete(data["slug"]), fields, mutates=True, auth=auth)
 
+    async def images(request: Request) -> JSONResponse:
+        """How many of each project's releases have their images kept, and what the kept images weigh."""
+        return await handle(request, "images", deployer.image_usage, {}, mutates=False)
+
+    async def images_keep(request: Request) -> JSONResponse:
+        """Set how many are kept. The Architect's to set, so the admin secret: a worker could
+        otherwise fill the disk, or have every release but the live one dropped."""
+        if not admin_secret:  # never compare against an empty secret
+            audit.write("images-keep", "refused", reason="no admin secret")
+            return JSONResponse({"ok": False, "reasons": ["images-keep is off: DEPLOYER_ADMIN_SECRET is not set"]}, 403)
+        auth = (ADMIN_SECRET_HEADER, admin_secret)
+        try:
+            data = await body(request, {"keep"})
+        except Rejected as e:
+            return await handle(request, "images-keep", _raise(e), {}, mutates=True, auth=auth)
+        fields = {"keep": _short(data["keep"] if isinstance(data["keep"], int) else str(data["keep"]))}
+        return await handle(request, "images-keep", lambda: deployer.images.set_keep(data["keep"]), fields, mutates=True, auth=auth)
+
     async def variant(request: Request) -> JSONResponse:
         """A PR's commit as one of the project's variants, on a copy of its data (deploy.py)."""
         try:
@@ -220,6 +239,8 @@ def create_app(
             Route("/variant/stop", variant_stop, methods=["POST"]),
             Route("/variants", variants, methods=["GET"]),
             Route("/status", status, methods=["GET"]),
+            Route("/images", images, methods=["GET"]),
+            Route("/images/keep", images_keep, methods=["POST"]),
             Route("/logs", logs, methods=["GET"]),
             Route("/version", version, methods=["GET"]),
             Route("/upgrade", upgrade, methods=["POST"]),

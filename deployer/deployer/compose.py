@@ -224,9 +224,28 @@ class Docker:
         said = "Loaded image: "
         return [line[len(said) :].strip() for line in result.stdout.splitlines() if line.startswith(said)]
 
-    def remove_image(self, name: str) -> None:
-        """Take a name, or an id, off an image; the image goes when it was its last. One a container uses stays."""
-        _docker("image", "rm", name)
+    def remove_image(self, name: str) -> bool:
+        """Take a name off an image; the image goes, and its disk space comes back, when that was
+        its last name. Never forced: Docker refuses for an image a container uses, and it stays.
+        Whether the name went."""
+        return _docker("image", "rm", name).returncode == 0
+
+    def images(self) -> list[dict]:
+        """Every image Docker holds, a row for each name it has: repo, tag, digest and id. An
+        image with no tag has the tag `<none>`."""
+        result = _docker("image", "ls", "--no-trunc", "--digests", "--format", "{{json .}}")
+        self._check("images", result)
+        rows = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
+        return [{"repo": r.get("Repository", ""), "tag": r.get("Tag", ""), "digest": r.get("Digest", ""), "id": r.get("ID", "")} for r in rows]
+
+    def image_sizes(self, ids: list[str]) -> dict[str, int]:
+        """The size in bytes of each image, by id. One Docker no longer holds is left out."""
+        sizes = {}
+        for image in ids:  # one at a time: a missing image fails only its own answer
+            result = _docker("image", "inspect", "--format", "{{.Size}}", image)
+            if result.returncode == 0 and result.stdout.strip().isdigit():
+                sizes[image] = int(result.stdout.strip())
+        return sizes
 
     def down(self, slug: str, volumes: bool = False) -> None:
         # Data goes only with volumes=True, from /delete. Every volume a project can declare

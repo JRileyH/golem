@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
@@ -63,7 +64,7 @@ class Deployer:
         # Each variant's deploy files in a directory of its own: /projects lists only the projects'.
         self.variants = variants or compose.Docker(docker.projects_dir.parent / "variants", docker.pull_policy, compose.VARIANT_PREFIX)
         # A project's own images, fetched from its commit's build when Docker lacks them.
-        self.images = images or Store(source, docker, settings.data_dir / "images", settings.image_max_mb)
+        self.images = images or Store(source, docker, settings.data_dir / "images", settings.image_max_mb, settings.org)
 
     def fetch(self, slug: str, sha: str) -> str:
         """The compose file at a pushed commit, for a valid slug and sha."""
@@ -103,7 +104,26 @@ class Deployer:
         if problem:
             raise DeployFailed(f"{self.url(slug)} did not respond: {problem}", self.docker.logs(slug, None, 50))
         self.record_release(slug, sha, override)
-        return {"url": self.url(slug), "sha": sha, **({"image": image} if image else {})}
+        pruned = self.prune(slug)
+        return {"url": self.url(slug), "sha": sha, **({"image": image} if image else {}), **({"pruned": pruned} if pruned else {})}
+
+    def prune(self, slug: str) -> list[str]:
+        """After a good deploy: the project's images go from Docker, but for those of its latest
+        releases (as many as are kept, the live one first) and of its running previews. Never
+        the deploy's failure: what couldn't be removed is still there next time."""
+        commits: list[str] = []
+        for release in reversed(self.releases(slug)):
+            if release["sha"] not in commits:
+                commits.append(release["sha"])
+        keep = set(commits[: self.images.keep])
+        keep |= {found["sha"] for found in self.list_variants()["variants"] if found["slug"] == slug and found["sha"]}
+        try:
+            return self.images.prune(slug, keep)
+        except (compose.ComposeError, OSError, ValueError, subprocess.SubprocessError):
+            return []
+
+    def image_usage(self) -> dict:
+        return self.images.usage(self.projects()["projects"])
 
     def record_release(self, slug: str, sha: str, override: dict) -> None:
         """A good live deploy, remembered: its commit, when, and Docker's id for each image the
@@ -233,6 +253,10 @@ class Deployer:
             raise DeployFailed(str(e), e.output) from None
         self.route_path(slug).unlink(missing_ok=True)
         shutil.rmtree(self.docker.dir(slug))
+        try:  # its images go too: nothing is left to run them
+            self.images.prune(slug, set())
+        except (compose.ComposeError, OSError, ValueError, subprocess.SubprocessError):
+            pass
         return {"deleted": slug}
 
     def projects(self) -> dict:

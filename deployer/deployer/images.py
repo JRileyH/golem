@@ -46,6 +46,25 @@ FULL_NAME = "io.containerd.image.name"
 REF_NAME = "org.opencontainers.image.ref.name"
 HOW = "build it with outputs: type=docker"
 CHUNK = 2**20
+# How many of a project's releases have their images kept in Docker, the live one included.
+KEEP_DEFAULT, KEEP_MIN, KEEP_MAX = 3, 1, 20
+KEEP_REASON = f"keep must be a whole number from {KEEP_MIN} to {KEEP_MAX}"
+GOLEMS_OWN = frozenset({"golem", "golem-deployer"})  # golem's own images on ghcr.io: never a project's
+DIGEST_RE = re.compile(r"sha256:[a-f0-9]{64}")
+
+
+def project_of(repo: str, org: str) -> str:
+    """The project an image is, by its repository: golem.local/<slug> and golem.local/<slug>/<name>,
+    or, from before, ghcr.io/<org>/<slug> and anything under it. "" for every other image on the
+    box: official ones, golem's own, anyone else's."""
+    own = OWN_IMAGE_RE.fullmatch(repo)
+    if own and not own["pin"]:
+        return own["slug"]
+    old = f"ghcr.io/{org}/"
+    if org and repo.startswith(old):
+        slug = repo[len(old) :].split("/")[0]
+        return "" if slug in GOLEMS_OWN else slug
+    return ""
 
 
 def allowed(slug: str) -> str:
@@ -176,11 +195,62 @@ class Store:
     lacks. Nothing here is kept as a file: an artifact is downloaded into a folder of the
     deployer's own, checked, loaded into Docker and deleted, whatever happens."""
 
-    def __init__(self, source: Source, docker: compose.Docker, folder: Path, max_mb: int = MAX_MB):
+    def __init__(self, source: Source, docker: compose.Docker, folder: Path, max_mb: int = MAX_MB, org: str = ""):
         self.source = source
         self.docker = docker
         self.folder = folder
         self.max_bytes = max_mb * 2**20
+        self.org = org
+        self.keep_path = folder.with_suffix(".json")  # beside the downloads' folder, not in it: sweep() empties that
+
+    @property
+    def keep(self) -> int:
+        """How many of each project's releases have their images kept."""
+        try:
+            value = json.loads(self.keep_path.read_text())["keep"]
+        except (OSError, ValueError, KeyError, TypeError):
+            return KEEP_DEFAULT
+        return value if isinstance(value, int) and KEEP_MIN <= value <= KEEP_MAX else KEEP_DEFAULT
+
+    def set_keep(self, value: object) -> dict:
+        """Set by the Architect in Settings, with the admin secret: no worker can. It takes
+        effect at each project's next deploy."""
+        if isinstance(value, bool) or not isinstance(value, int) or not KEEP_MIN <= value <= KEEP_MAX:
+            raise Rejected([KEEP_REASON])
+        compose.write_atomic(self.keep_path, json.dumps({"keep": value}))
+        return {"keep": value}
+
+    def prune(self, slug: str, keep: set[str]) -> list[str]:
+        """Take from Docker every image of project `slug` whose tag is not one of the commits in
+        `keep`: old releases, and whatever the project piled up on ghcr.io before. By name, never
+        by id and never forced: an image two commits share stays while one of them is kept, and
+        Docker refuses for one a container uses. No other project's image is looked at. The
+        names that went."""
+        removed = []
+        for row in self.docker.images():
+            if project_of(row["repo"], self.org) != slug or row["tag"] in keep:
+                continue
+            if row["tag"] and row["tag"] != "<none>":
+                name = f"{row['repo']}:{row['tag']}"
+            elif DIGEST_RE.fullmatch(row["digest"]):  # pulled, and its tag since moved on
+                name = f"{row['repo']}@{row['digest']}"
+            else:
+                continue
+            if self.docker.remove_image(name):
+                removed.append(name)
+        return removed
+
+    def usage(self, slugs: list[str]) -> dict:
+        """What is kept, and about what it weighs: each project's images in Docker and their
+        size. About: images that share layers are counted in full."""
+        ids: dict[str, set[str]] = {slug: set() for slug in slugs}
+        for row in self.docker.images():
+            slug = project_of(row["repo"], self.org)
+            if slug in ids and row["id"]:
+                ids[slug].add(row["id"])
+        sizes = self.docker.image_sizes(sorted({image for found in ids.values() for image in found}))
+        projects = [{"slug": slug, "images": len(found), "bytes": sum(sizes.get(image, 0) for image in found)} for slug, found in ids.items()]
+        return {"keep": self.keep, "min": KEEP_MIN, "max": KEEP_MAX, "projects": projects, "bytes": sum(p["bytes"] for p in projects)}
 
     def sweep(self) -> None:
         """Delete what a deployer stopped mid-download left behind. At startup."""
