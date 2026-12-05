@@ -77,6 +77,22 @@ class FakeDeployer:
         self.wanted = {"administration": "write", "contents": "write", "pull_requests": "write", "issues": "write",
                        "workflows": "write", "actions": "write"}  # what the real one says the App should ask for
         self.asked_fresh = 0  # times its status was asked for afresh
+        self.keep = 3  # how many of a project's releases have their images kept
+        self.kept: list[dict] = []  # what /images says each project holds: {slug, images, bytes}
+        self.images_fail = ""  # set to make its images calls fail with this reason
+        self.images_asked = 0
+
+    async def images(self) -> dict:
+        self.images_asked += 1
+        if self.images_fail:
+            raise DeployerError(self.images_fail)
+        return {"keep": self.keep, "min": 1, "max": 20, "projects": list(self.kept), "bytes": sum(p["bytes"] for p in self.kept)}
+
+    async def images_keep(self, keep: int) -> dict:
+        if self.images_fail:
+            raise DeployerError(self.images_fail)
+        self.keep = keep
+        return {"keep": keep}
 
     async def github(self, fresh: bool = False) -> dict:
         self.asked_fresh += bool(fresh)

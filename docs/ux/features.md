@@ -76,6 +76,7 @@ Place names are from the [vocabulary](README.md#vocabulary).
 | F32 | **golem's news** | Now (conditions + latest 5) |
 | F33 | **Version and upgrades** | golem Settings → golem; the Dot on Settings; Now's news "Upgrading golem…" |
 | F43 | **GitHub connection** (the box's own GitHub App) | golem Settings → GitHub (connect, install, what it lacks, disconnect); Now's news while nothing is connected or the App needs something |
+| F44 | **Images kept per project** (how many of each project's releases keep their image on the box, and the disk they use) | golem Settings → Images |
 
 ## Projects themselves
 

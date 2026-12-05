@@ -4,11 +4,11 @@ golem as a whole, in three **Settings tabs** (U40), each lighting the Main nav's
 
 | Tab | Route | Code |
 | --- | --- | --- |
-| **General** | `/settings` · no Back link · regions: work, golem | `web.settings_page` → `home.general`, `home.github_card` |
+| **General** | `/settings` · no Back link · regions: work, golem | `web.settings_page` → `home.general`, `home.github_card`, `home.images_card` |
 | **Modes** | `/settings/modes` · no Back link | `web.modes_page` → `home.modes_tab` |
 | **Tags** | `/settings/tags` · no Back link | `web.tags_page` → `home.tags_card` |
 
-A mode's own page is [mode.md](mode.md). Built 2026-11-29 (U20, U21, U40, U42); the GitHub card 2026-12-05.
+A mode's own page is [mode.md](mode.md). Built 2026-11-29 (U20, U21, U40, U42); the GitHub and Images cards 2026-12-05.
 
 ## Today: General
 
@@ -23,12 +23,17 @@ A mode's own page is [mode.md](mode.md). Built 2026-11-29 (U20, U21, U40, U42); 
 │ │ GitHub App   Not connected…         [Connect GitHub] │ │
 │ │ ▸ How it works                                       │ │
 │ └──────────────────────────────────────────────────────┘ │
-│ ┌ Work ────────────────────────────────────────────────┐ │ 3  the Banner's "Settings" link lands here
+│ ┌ Images ──────────────────────────────────────────────┐ │ 3
+│ │ Images kept per project              [3 ▾]           │ │
+│ │ Disk they use      About 1.2 GB: 7 images of 3 projects │ │
+│ │ ▸ How it works                                       │ │
+│ └──────────────────────────────────────────────────────┘ │
+│ ┌ Work ────────────────────────────────────────────────┐ │ 4  the Banner's "Settings" link lands here
 │ │ All work            Running          [Pause all]     │ │
 │ │ Parallel workers                     [1 ▾]           │ │
 │ │ ▸ How it works                                       │ │
 │ └──────────────────────────────────────────────────────┘ │
-│ ┌ golem ───────────────────────────────────────────────┐ │ 4
+│ ┌ golem ───────────────────────────────────────────────┐ │ 5
 │ │ Version   abc1234 on stable, up to date [Check now]  │ │
 │ │ Upgrade                              [Upgrade now]   │ │  only when behind
 │ │ Upgrade automatically                [Off]           │ │
@@ -37,7 +42,7 @@ A mode's own page is [mode.md](mode.md). Built 2026-11-29 (U20, U21, U40, U42); 
 └──────────────────────────────────────────────────────────┘
 ```
 
-Signed out, the sign-in card replaces all four groups.
+Signed out, the sign-in card replaces all five groups.
 
 The **GitHub** card is the box's GitHub App (`github.py`): the App golem works on GitHub as, made
 from here rather than as tokens by hand. It isn't a region: a refresh never swaps its form.
@@ -66,6 +71,12 @@ GitHub's new-App page for the org) → Create GitHub App there → GitHub return
 which hands the code to the deployer and goes on to GitHub's install page → Install there → GitHub
 returns to `/github/installed`, which comes back to this card with a Toast. While nothing is
 connected and golem has no token variable either, Now's news says so.
+
+The **Images** card is about the projects' own images on this box: each is built by the project's
+CI on GitHub and fetched when it deploys, and the deployer keeps those of a project's latest
+releases. The number is the deployer's, set from here (only golem can: no worker). Like the GitHub
+card it isn't a region, so a refresh never swaps its select; it asks the deployer when the page is
+opened. When the deployer can't be asked, or there is none, its one row says so.
 
 ## Today: Modes
 
@@ -103,6 +114,8 @@ connected and golem has no token variable either, Now's news says so.
 | General | **GitHub** → Install | Only while the App isn't installed on the org: Install on <org> (a link to GitHub), Check again | a link; `github-check` |
 | General | **GitHub** → To fix | Only while an installed App lacks something (a permission, all repositories, or it's suspended): what to do on GitHub, and Check again | `github-check` |
 | General | **GitHub** → Disconnect | Disconnect (asks first): the deployer forgets the App's key; the Toast says where to delete the App on GitHub. "How it works" says where the key lives | `github-disconnect` |
+| General | **Images** → Images kept per project | 1…20 (3 to start): how many of each project's latest releases have their images kept on the box, the live one included. Saves on change; older images go at each project's next deploy | `images-keep` |
+| General | **Images** → Disk they use | About how much disk the projects' images take, and how many there are. "How it works" says where images come from and what happens to one that's gone | none |
 | General | **Work** → All work | Pause all / Resume all | `pause-all`/`resume-all` |
 | General | **Work** → Parallel workers | 1…MAX; the hint warns when memory is tight; "How it works" has the memory note | `workers` |
 | General | **golem** → Version | Check now; the hint says what's running, on which channel (stable, edge, or a golem dev's main: the checkout's branch), and how far behind | `check-version` |

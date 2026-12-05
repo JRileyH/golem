@@ -12,6 +12,7 @@ from html import escape
 
 from . import github, modes, pwa
 from .pages import _hidden, action_form, region, select_form, setting_row, settings_card, signin_card
+from .deployer_client import KEEP_MAX, KEEP_MIN
 from .store import MAX_WORKERS, Tag
 from .upgrade import SHOWN, Upgrades
 
@@ -24,10 +25,10 @@ HARNESS = {"claude": "Claude Code", "opencode": "OpenCode"}
 # --- General ---------------------------------------------------------------------------
 
 
-def general(signed_in: bool, work: str, version: str, github: str = "") -> str:
-    """The General tab: this device, GitHub, then what refreshes on its own (`work`, `version`:
-    their parts, so a refresh never touches the notifications row and its buttons, or the GitHub
-    card's form)."""
+def general(signed_in: bool, work: str, version: str, github: str = "", images: str = "") -> str:
+    """The General tab: this device, GitHub, images, then what refreshes on its own (`work`,
+    `version`: their parts, so a refresh never touches the notifications row and its buttons, the
+    GitHub card's form, or the Images card's select)."""
     if not signed_in:
         return signin_card("/settings")
     device = setting_row(
@@ -35,7 +36,7 @@ def general(signed_in: bool, work: str, version: str, github: str = "") -> str:
         "<form method=post action=/logout class=inline><input type=hidden name=back value=/settings><button>Sign out</button></form>",
         "On this device. Sign out to stop it changing things.",
     ) + pwa.panel()
-    return settings_card("This device", device, id="device") + github + region("work", work) + region("golem", version)
+    return settings_card("This device", device, id="device") + github + images + region("work", work) + region("golem", version)
 
 
 GITHUB_HOW = (
@@ -81,6 +82,40 @@ def github_card(status: dict, create_url: str, manifest: str, has_token: bool) -
         "golem forgets the App's key. The App stays on GitHub until you delete it there.",
     )
     return settings_card("GitHub", rows, GITHUB_HOW, id="github")
+
+
+IMAGES_HOW = (
+    "<p>Each project's image is built by its CI on GitHub and fetched to this box when the project deploys. The images "
+    "of a project's latest releases stay on the box, so going back to one needs nothing built or downloaded. Older ones "
+    "are removed after each deploy, which frees their disk space.</p>"
+    "<p>A release whose image is gone can still be deployed: golem runs its build again first. A preview's image stays "
+    "while the preview is up. The size is about right: images that share layers are counted in full.</p>"
+)
+
+
+def images_card(usage: dict) -> str:
+    """How many of each project's releases have their images kept on the box, and about what the
+    kept images weigh (the deployer's /images; `usage` has `error` when it couldn't be asked)."""
+    label = "Images kept per project"
+    if usage.get("error"):
+        return settings_card("Images", setting_row(label, "", f"Couldn't ask the deployer: {usage['error']}"), id="images")
+    if not usage.get("enabled", True):
+        return settings_card("Images", setting_row(label, "", "Off: this golem runs without a deployer."), id="images")
+    keep, low, high = int(usage.get("keep", 3)), int(usage.get("min", KEEP_MIN)), int(usage.get("max", KEEP_MAX))
+    options = "".join(f"<option{' selected' if n == keep else ''}>{n}</option>" for n in range(low, high + 1))
+    pick = (
+        f"<form method=post action=/act class=inline>{_hidden(action='images-keep', back='/settings#images')}"
+        f"<select id=images-keep name=value aria-label='{label}' onchange='this.form.submit()'>{options}</select></form>"
+    )
+    kept = "Only the live release's image stays on this box." if keep == 1 else f"The images of each project's latest {keep} releases stay on this box, the live one included."
+    holding = [p for p in usage.get("projects") or [] if p.get("images")]
+    if holding:
+        count = sum(int(p["images"]) for p in holding)
+        weigh = f"About {_size(int(usage.get('bytes', 0)))}: {count} image{'s' if count != 1 else ''} of {len(holding)} project{'s' if len(holding) != 1 else ''}."
+    else:
+        weigh = "No project's image is on this box yet."
+    rows = setting_row(label, pick, f"{kept} Older ones go at a project's next deploy.") + setting_row("Disk they use", "", weigh)
+    return settings_card("Images", rows, IMAGES_HOW, id="images")
 
 
 def work_card(paused: bool, workers: int, memory: int | None) -> str:

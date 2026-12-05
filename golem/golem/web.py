@@ -363,12 +363,17 @@ def create_app(
         signed = signed_in(request)
         work = home.work_card(scheduler.paused, scheduler.workers, config.memory_cap()) if signed else ""
         version = home.version_card(scheduler.upgrades) if signed else ""
-        card = ""
+        card = images = ""
         if signed and "parts" not in request.query_params:  # a refresh of the page's regions doesn't ask the deployer
             status = await github.status()
             card = home.github_card(status, create_url(settings.org, make_state(auth.key(), time.time())),
                                     manifest_json(settings, status.get("wanted") or {}), github.has_token)  # fmt: skip
-        return respond(request, "Settings", home.general(signed, work, version, card), signed, here="settings", subnav=settings_tabs("general"),
+            try:
+                usage = await scheduler.deployer.images()
+            except DeployerError as e:
+                usage = {"error": str(e)}
+            images = home.images_card(usage)
+        return respond(request, "Settings", home.general(signed, work, version, card, images), signed, here="settings", subnav=settings_tabs("general"),
                        parts={"work": work, "golem": version})  # fmt: skip
 
     def to_settings(message: str) -> RedirectResponse:
@@ -1030,6 +1035,8 @@ def create_app(
                     message = control.pause_all(action == "pause-all")
                 case "workers":
                     message = control.workers(value)
+                case "images-keep":
+                    message = await control.images_keep(value)
                 case "kill":
                     message = await control.kill(job)
                 case "report-step":

@@ -15,6 +15,7 @@ DEPLOY_TIMEOUT = 900  # fetching the commit's image from GitHub, pulling the oth
 # The deployer's codes for a commit whose image is neither on GitHub nor on the box (its
 # artifact lasts a day; a kept image exists only where it was fetched): the build can make it again.
 IMAGE_GONE = frozenset({"image-missing", "image-expired"})
+KEEP_MIN, KEEP_MAX = 1, 20  # how many of a project's releases may have their images kept (deployer/images.py)
 UPGRADE_TIMEOUT = 600  # fetching, fast-forwarding and bootstrap.sh; the rebuild happens after it answers
 
 
@@ -50,6 +51,8 @@ class Deployer(Protocol):
     async def github_disconnect(self) -> dict: ...
     async def github_token(self, slug: str, access: str) -> dict: ...
     async def github_repo(self, slug: str, description: str) -> dict: ...
+    async def images(self) -> dict: ...
+    async def images_keep(self, keep: int) -> dict: ...
 
 
 class DeployerClient:
@@ -197,6 +200,21 @@ class DeployerClient:
         """Have the deployer create <org>/<slug>, private: {repo, url}."""
         return await self._github("/github/repo", {"slug": slug, "description": description})
 
+    async def images(self) -> dict:
+        """How many of each project's releases have their images kept on the box, and about what
+        the kept images weigh: {keep, min, max, projects: [{slug, images, bytes}], bytes}."""
+        try:
+            r = await self.client.get("/images")
+        except httpx.HTTPError as e:
+            raise DeployerError(f"the deployer didn't answer ({type(e).__name__})") from None
+        if r.status_code != 200:
+            raise DeployerError(_problem(r))
+        return {k: v for k, v in r.json().items() if k != "ok"}
+
+    async def images_keep(self, keep: int) -> dict:
+        """Set how many are kept. The Architect's to set: it takes the admin secret, which no worker holds."""
+        return await self._github("/images/keep", {"keep": keep})
+
     async def _github(self, path: str, data: dict | None) -> dict:
         try:
             r = await self.client.post(path, json=data, headers={"X-Deployer-Admin-Secret": self.admin_secret})
@@ -258,6 +276,12 @@ class OfflineDeployer:
         raise NotConnected("there's no GitHub with HARNESS=fake")
 
     async def github_repo(self, slug: str, description: str) -> dict:
+        raise DeployerError("there's no deployer with HARNESS=fake")
+
+    async def images(self) -> dict:
+        return {"enabled": False}
+
+    async def images_keep(self, keep: int) -> dict:
         raise DeployerError("there's no deployer with HARNESS=fake")
 
 

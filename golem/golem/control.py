@@ -34,6 +34,7 @@ from dataclasses import replace
 from . import insights, modes, options, plan, shipments, stepreport, triage, upkeep
 from .proposals import LENSES, WAITING, kinds
 from .scheduler import Outcome, Scheduler
+from .deployer_client import KEEP_MAX, KEEP_MIN
 from .store import ACTIVE, CHANGES_AT_ONCE, EFFORTS, EVERY, INTERNAL, MAX_WORKERS, MODELS, TRIAGE, UPKEEPS, Job, Project, Step, Store, Tag
 
 SKIPPED = "Skipped."  # a step the Architect skipped: its summary
@@ -195,6 +196,16 @@ class Control:
         if int(value) < running:
             return f"Up to {value} at once: the {running} steps running now finish first."
         return "One step at a time." if value == "1" else f"Up to {value} steps at once, across projects."
+
+    async def images_keep(self, value: str) -> str:
+        """How many of each project's releases have their images kept on the box. The deployer
+        holds the number, and takes it only from golem (the admin secret)."""
+        if not value.isdigit() or not KEEP_MIN <= int(value) <= KEEP_MAX:
+            raise ControlError(f"Pick {KEEP_MIN} to {KEEP_MAX} images.")
+        keep = (await self.scheduler.deployer.images_keep(int(value)))["keep"]
+        if keep == 1:
+            return "Each project keeps only its live release's image, from its next deploy."
+        return f"Each project keeps the images of its latest {keep} releases, from its next deploy."
 
     async def kill(self, job_id: int) -> str:
         job, project = self._job(job_id)
