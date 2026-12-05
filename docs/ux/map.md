@@ -91,6 +91,8 @@ where the Back link goes when there's nowhere to go back to.
 | `/trials/{trial_id:int}` | the Trial page under its project | old links |
 | `/trials/{trial_id:int}/view/{which}` | the project's live site, with a cookie set to show arm A, arm B or live | Trial page: "View A ↗", "The live site ↗" |
 | `/staged/{job_id:int}/view` | the project's live site, with a cookie set to show the staged change | the Staged Ask card's "See it ↗"; the Staged tab |
+| `/github/created` | GitHub's page to install the box's App, once the deployer has the App; golem Settings → GitHub with why not, otherwise | nothing in golem: GitHub sends the Architect back here after Connect GitHub |
+| `/github/installed` | golem Settings → GitHub, saying what the App still lacks | nothing in golem: GitHub sends the Architect back here after installing the App |
 
 ### Form posts (P)
 

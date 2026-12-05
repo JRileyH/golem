@@ -11,6 +11,7 @@ import uvicorn
 from .bot import Bot
 from .config import Settings
 from .deployer_client import DeployerClient, OfflineDeployer
+from .github import GitHub
 from .harness import ClaudeHarness, FakeHarness
 from .opencode import OpenCodeHarness
 from .prompts import Prompts
@@ -55,7 +56,9 @@ async def main() -> None:
     scheduler = Scheduler(settings, store, chat, harness, workspace, prompts, deploys, agents)
     bot = Bot(settings, store, chat, scheduler, harness, workspace, prompts, deployer)
 
-    app = create_app(settings, store, scheduler, bot, push)
+    # With the fake harness there's no deployer to hold an App: Settings says GitHub is off.
+    github = GitHub(settings, deploys, tokens, bool(os.environ.get("GH_TOKEN")))
+    app = create_app(settings, store, scheduler, bot, push, github)
     server = uvicorn.Server(uvicorn.Config(app, host="0.0.0.0", port=8000, access_log=False))
     app.state.events.stopping = lambda: server.should_exit  # open pages' streams end, so a restart needn't wait on them
     log.info("started: the web app is at %s", settings.url("golem"))

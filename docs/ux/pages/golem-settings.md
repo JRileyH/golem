@@ -4,11 +4,11 @@ golem as a whole, in three **Settings tabs** (U40), each lighting the Main nav's
 
 | Tab | Route | Code |
 | --- | --- | --- |
-| **General** | `/settings` · no Back link · regions: work, golem | `web.settings_page` → `home.general` |
+| **General** | `/settings` · no Back link · regions: work, golem | `web.settings_page` → `home.general`, `home.github_card` |
 | **Modes** | `/settings/modes` · no Back link | `web.modes_page` → `home.modes_tab` |
 | **Tags** | `/settings/tags` · no Back link | `web.tags_page` → `home.tags_card` |
 
-A mode's own page is [mode.md](mode.md). Built 2026-11-29 (U20, U21, U40, U42).
+A mode's own page is [mode.md](mode.md). Built 2026-11-29 (U20, U21, U40, U42); the GitHub card 2026-12-05.
 
 ## Today: General
 
@@ -19,12 +19,16 @@ A mode's own page is [mode.md](mode.md). Built 2026-11-29 (U20, U21, U40, U42).
 │ │ Signed in                            [Sign out]      │ │
 │ │ Notifications       Off              [Turn on]       │ │
 │ └──────────────────────────────────────────────────────┘ │
-│ ┌ Work ────────────────────────────────────────────────┐ │ 2  the Banner's "Settings" link lands here
+│ ┌ GitHub ──────────────────────────────────────────────┐ │ 2  one of four states, below
+│ │ GitHub App   Not connected…         [Connect GitHub] │ │
+│ │ ▸ How it works                                       │ │
+│ └──────────────────────────────────────────────────────┘ │
+│ ┌ Work ────────────────────────────────────────────────┐ │ 3  the Banner's "Settings" link lands here
 │ │ All work            Running          [Pause all]     │ │
 │ │ Parallel workers                     [1 ▾]           │ │
 │ │ ▸ How it works                                       │ │
 │ └──────────────────────────────────────────────────────┘ │
-│ ┌ golem ───────────────────────────────────────────────┐ │ 3
+│ ┌ golem ───────────────────────────────────────────────┐ │ 4
 │ │ Version   abc1234 on stable, up to date [Check now]  │ │
 │ │ Upgrade                              [Upgrade now]   │ │  only when behind
 │ │ Upgrade automatically                [Off]           │ │
@@ -33,7 +37,35 @@ A mode's own page is [mode.md](mode.md). Built 2026-11-29 (U20, U21, U40, U42).
 └──────────────────────────────────────────────────────────┘
 ```
 
-Signed out, the sign-in card replaces all three groups.
+Signed out, the sign-in card replaces all four groups.
+
+The **GitHub** card is the box's GitHub App (`github.py`): the App golem works on GitHub as, made
+from here rather than as tokens by hand. It isn't a region: a refresh never swaps its form.
+
+```
+Not connected                                          Made, not installed
+┌ GitHub ─────────────────────────────────────────┐    ┌ GitHub ─────────────────────────────────────────┐
+│ GitHub App                     [Connect GitHub] │    │ GitHub App                        On GitHub ↗   │
+│ Not connected. golem makes an App of its own…   │    │ golem-box-dev: made, not installed on org yet.  │
+│ ▸ How it works                                  │    │ Install        [Install on org] [Check again]   │
+└─────────────────────────────────────────────────┘    │ Choose All repositories…                        │
+                                                       │ Disconnect                       [Disconnect]   │
+Connected (and "To fix" only when it lacks something)  │ ▸ How it works                                  │
+┌ GitHub ─────────────────────────────────────────┐    └─────────────────────────────────────────────────┘
+│ GitHub App                        On GitHub ↗   │
+│ golem-box-dev: connected, and installed on org. │    Off (no deployer), or the deployer can't be asked
+│ To fix                           [Check again]  │    ┌ GitHub ─────────────────────────────────────────┐
+│ It lacks workflows: approve its permissions…    │    │ GitHub App                                      │
+│ Disconnect                       [Disconnect]   │    │ Off: this golem runs without GitHub.            │
+│ ▸ How it works                                  │    └─────────────────────────────────────────────────┘
+└─────────────────────────────────────────────────┘
+```
+
+Connecting is three taps, two of them on GitHub: **Connect GitHub** here (posts the App's manifest to
+GitHub's new-App page for the org) → Create GitHub App there → GitHub returns to `/github/created`,
+which hands the code to the deployer and goes on to GitHub's install page → Install there → GitHub
+returns to `/github/installed`, which comes back to this card with a Toast. While nothing is
+connected and golem has no token variable either, Now's news says so.
 
 ## Today: Modes
 
@@ -67,6 +99,10 @@ Signed out, the sign-in card replaces all three groups.
 | --- | --- | --- | --- |
 | General | **This device** → Signed in | Sign out | `POST /logout` |
 | General | **This device** → Notifications | Turn on, Send a test, Turn off; the row's hint says whether it's on (plus an iPhone tip). Not a region, so a refresh never swaps its buttons | `/push/…` from the page's script (pwa.CLIENT) |
+| General | **GitHub** → GitHub App | Not connected: Connect GitHub (a form posted to github.com, with a `state` only a signed-in page here can make). Connected: the App's name, and a link to it on GitHub | a post to GitHub; back at `/github/created` |
+| General | **GitHub** → Install | Only while the App isn't installed on the org: Install on <org> (a link to GitHub), Check again | a link; `github-check` |
+| General | **GitHub** → To fix | Only while an installed App lacks something (a permission, all repositories, or it's suspended): what to do on GitHub, and Check again | `github-check` |
+| General | **GitHub** → Disconnect | Disconnect (asks first): the deployer forgets the App's key; the Toast says where to delete the App on GitHub. "How it works" says where the key lives | `github-disconnect` |
 | General | **Work** → All work | Pause all / Resume all | `pause-all`/`resume-all` |
 | General | **Work** → Parallel workers | 1…MAX; the hint warns when memory is tight; "How it works" has the memory note | `workers` |
 | General | **golem** → Version | Check now; the hint says what's running, on which channel (stable, edge, or a golem dev's main: the checkout's branch), and how far behind | `check-version` |
@@ -79,4 +115,5 @@ Signed out, the sign-in card replaces all three groups.
 ## How you get here
 
 The Main nav (General), the Settings tabs, the Banner (to General → Work), the New project
-redirect when signed out, and "The tags ›" in Project settings (to Tags).
+redirect when signed out, "The tags ›" in Project settings (to Tags), and GitHub's two returns
+(`/github/created`, `/github/installed`, to General → GitHub).

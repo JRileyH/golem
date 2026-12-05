@@ -74,10 +74,16 @@ class FakeDeployer:
         self.clock = time.time  # what its tokens' expiry is counted from
         self.repos: list[tuple[str, str]] = []  # (slug, description) of each repo it created
         self.github_fails = ""  # set to make its GitHub calls fail with this reason
+        self.wanted = {"administration": "write", "contents": "write", "pull_requests": "write", "issues": "write",
+                       "workflows": "write", "actions": "write"}  # what the real one says the App should ask for
+        self.asked_fresh = 0  # times its status was asked for afresh
 
     async def github(self, fresh: bool = False) -> dict:
+        self.asked_fresh += bool(fresh)
+        if self.github_fails:
+            raise DeployerError(self.github_fails)
         if not self.app:
-            return {"enabled": True, "connected": False, "org": "unlaunched"}
+            return {"enabled": True, "connected": False, "org": "unlaunched", "wanted": dict(self.wanted)}
         return {"enabled": True, "connected": True, "org": "unlaunched", **self.app}
 
     async def github_connect(self, code: str) -> dict:

@@ -254,6 +254,7 @@ Every `/act` post. Each control names its `action`, and each action is handled i
 | `staged-promote`, `staged-drop` | Staged Ask card; Staged tab; Widget: Staged tab |
 | `rename`, `project-slug`, `project-delete` | Project settings: Name and address, Delete |
 | `upgrade`, `check-version`, `auto-upgrade` | golem Settings: golem (version) |
+| `github-check`, `github-disconnect` | golem Settings: GitHub |
 | `triage`, `triage-mode` | Reports: Triage |
 
 ## Built in the rebuild (2026-11-29)

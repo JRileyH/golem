@@ -75,6 +75,7 @@ Place names are from the [vocabulary](README.md#vocabulary).
 | F31 | **Insights** (time to live, what to fix next) | Insights: Time to live, Fix next (each → Report to triage), Where a change's time goes, How much each part varies, Usage |
 | F32 | **golem's news** | Now (conditions + latest 5) |
 | F33 | **Version and upgrades** | golem Settings → golem; the Dot on Settings; Now's news "Upgrading golem…" |
+| F43 | **GitHub connection** (the box's own GitHub App) | golem Settings → GitHub (connect, install, what it lacks, disconnect); Now's news while nothing is connected or the App needs something |
 
 ## Projects themselves
 

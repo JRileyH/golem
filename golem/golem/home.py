@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from html import escape
 
-from . import modes, pwa
+from . import github, modes, pwa
 from .pages import _hidden, action_form, region, select_form, setting_row, settings_card, signin_card
 from .store import MAX_WORKERS, Tag
 from .upgrade import SHOWN, Upgrades
@@ -24,9 +24,10 @@ HARNESS = {"claude": "Claude Code", "opencode": "OpenCode"}
 # --- General ---------------------------------------------------------------------------
 
 
-def general(signed_in: bool, work: str, version: str) -> str:
-    """The General tab: this device, then what refreshes on its own (`work`, `version`: their
-    parts, so a refresh never touches the notifications row and its buttons)."""
+def general(signed_in: bool, work: str, version: str, github: str = "") -> str:
+    """The General tab: this device, GitHub, then what refreshes on its own (`work`, `version`:
+    their parts, so a refresh never touches the notifications row and its buttons, or the GitHub
+    card's form)."""
     if not signed_in:
         return signin_card("/settings")
     device = setting_row(
@@ -34,7 +35,52 @@ def general(signed_in: bool, work: str, version: str) -> str:
         "<form method=post action=/logout class=inline><input type=hidden name=back value=/settings><button>Sign out</button></form>",
         "On this device. Sign out to stop it changing things.",
     ) + pwa.panel()
-    return settings_card("This device", device, id="device") + region("work", work) + region("golem", version)
+    return settings_card("This device", device, id="device") + github + region("work", work) + region("golem", version)
+
+
+GITHUB_HOW = (
+    "<p>golem works on GitHub as an App of its own, which belongs to your org and only it can install. Connect GitHub "
+    "opens GitHub with the App filled in: tap Create GitHub App there, then install it on the org for all repositories.</p>"
+    "<p>The App's key is kept by the deployer, never by golem or its workers. Each step gets a token for its one "
+    "project's repo that lasts an hour, and agent runs get one that can only read.</p>"
+)
+
+
+def github_card(status: dict, create_url: str, manifest: str, has_token: bool) -> str:
+    """The box's GitHub App (github.py): connecting one, then what it lacks, and disconnecting it.
+    `create_url` and `manifest` are where and what Connect GitHub posts to GitHub."""
+    back = "/settings#github"
+    if status.get("error"):
+        return settings_card("GitHub", setting_row("GitHub App", "", f"Couldn't ask the deployer: {status['error']}"), id="github")
+    if not status.get("enabled", True):
+        return settings_card("GitHub", setting_row("GitHub App", "", "Off: this golem runs without GitHub."), id="github")
+    org = str(status.get("org", ""))
+    if not status.get("connected"):
+        until = "Until then golem uses GOLEM_GITHUB_TOKEN." if has_token else "Until then golem can't reach GitHub."
+        connect = (
+            f"<form method=post action='{escape(create_url)}' class=inline>"
+            f"<input type=hidden name=manifest value='{escape(manifest)}'><button class=primary>Connect GitHub</button></form>"
+        )
+        rows = setting_row("GitHub App", connect, f"Not connected. golem makes an App of its own on GitHub for {org}. {until}")
+        return settings_card("GitHub", rows, GITHUB_HOW, id="github")
+    name, url = str(status.get("name", "")), str(status.get("url", ""))
+    link = f"<a href='{escape(url)}' target=_blank rel=noopener>On GitHub ↗</a>" if url.startswith("https://github.com/") else ""
+    wrong = github.problems(status)
+    if not status.get("installed"):
+        rows = setting_row("GitHub App", link, f"{name}: made, not installed on {org} yet.")
+        install = f"<a class=button href='{escape(str(status.get('install_url', '')))}'>Install on {escape(org)}</a>"
+        rows += setting_row("Install", install + action_form("github-check", "Check again", back=back), "Choose All repositories, so every new project's repo is covered.")
+    else:
+        rows = setting_row("GitHub App", link, f"{name}: connected, and installed on {org}." if not wrong else f"{name}: installed on {org}.")
+        if wrong:
+            rows += setting_row("To fix", action_form("github-check", "Check again", back=back), " ".join(wrong))
+    rows += setting_row(
+        "Disconnect",
+        action_form("github-disconnect", "Disconnect", back=back, danger=True,
+                    confirm="Disconnect GitHub? golem forgets the App's key, and can't reach its repos until one is connected again."),  # fmt: skip
+        "golem forgets the App's key. The App stays on GitHub until you delete it there.",
+    )
+    return settings_card("GitHub", rows, GITHUB_HOW, id="github")
 
 
 def work_card(paused: bool, workers: int, memory: int | None) -> str:

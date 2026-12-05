@@ -45,7 +45,9 @@ from . import insightspage, jobhistory, memorypage, modes, newproject, pointing,
 from .cards import fallback
 from .config import Settings
 from .control import Control, ControlError
+from .deployer_client import DeployerError
 from .events import Events
+from .github import GitHub, create_url, make_state, manifest_json, problems, state_ok
 from .glance import Glance, merged
 from .live import LiveRuns
 from .pages import LaneData, NavProject, SheetData
@@ -110,9 +112,11 @@ class Auth:
 
 
 def create_app(
-    settings: Settings, store: Store, scheduler: Scheduler, bot: Bot | None = None, push: Push | None = None
+    settings: Settings, store: Store, scheduler: Scheduler, bot: Bot | None = None, push: Push | None = None,
+    github: GitHub | None = None,
 ) -> Starlette:
     auth = Auth(settings, store)
+    github = github or GitHub(settings, scheduler.deployer)  # the box's GitHub App, as Settings shows and changes it
     push = push or Push(settings, store)
     control = Control(store, scheduler)
     live = LiveRuns()
@@ -306,9 +310,11 @@ def create_app(
     def flow_names() -> dict[str, str]:
         return {w.key: w.name for w in scheduler.library.all()}
 
-    def news() -> now_page.News:
+    async def news() -> now_page.News:
         """What's true of golem right now (paused is the page's own banner), and what it said lately."""
         conditions = []
+        if line := await github.news():
+            conditions.append(line)
         if store.get("limit_notice") == "1":
             conditions.append("Out of Claude usage: jobs are parked and retry every 30 minutes.")
         if scheduler.upgrades.holding():
@@ -327,7 +333,7 @@ def create_app(
                     waiting[p.slug] = (p, open_)
             if settings.dev and (open_ := golems_fixes()):  # golem's fixes to itself (triage.py), a golem dev's to make
                 waiting[INTERNAL] = (store.project(INTERNAL), open_)
-        body = now_page.page(active, finished, waiting, news(), flow_names(), signed, now)
+        body = now_page.page(active, finished, waiting, await news(), flow_names(), signed, now)
         return respond(request, "golem", body, signed, here="now")
 
     async def projects_list(request: Request) -> Response:
@@ -357,8 +363,40 @@ def create_app(
         signed = signed_in(request)
         work = home.work_card(scheduler.paused, scheduler.workers, config.memory_cap()) if signed else ""
         version = home.version_card(scheduler.upgrades) if signed else ""
-        return respond(request, "Settings", home.general(signed, work, version), signed, here="settings", subnav=settings_tabs("general"),
+        card = ""
+        if signed and "parts" not in request.query_params:  # a refresh of the page's regions doesn't ask the deployer
+            status = await github.status()
+            card = home.github_card(status, create_url(settings.org, make_state(auth.key(), time.time())),
+                                    manifest_json(settings, status.get("wanted") or {}), github.has_token)  # fmt: skip
+        return respond(request, "Settings", home.general(signed, work, version, card), signed, here="settings", subnav=settings_tabs("general"),
                        parts={"work": work, "golem": version})  # fmt: skip
+
+    def to_settings(message: str) -> RedirectResponse:
+        return _back({"back": "/settings#github"}, message)
+
+    async def github_created(request: Request) -> Response:
+        """Where GitHub sends the Architect back once they've created the App (github.py): with a one-time
+        code, and the state Connect GitHub sent. The code goes to the deployer, which trades it for
+        the App and keeps its key; then on to GitHub again, to install it on the org."""
+        if not signed_in(request):
+            return to_settings("Sign in, then Connect GitHub again.")
+        if not state_ok(auth.key(), request.query_params.get("state", ""), time.time()):
+            return to_settings("That didn't start from this page, or took over an hour: Connect GitHub again.")
+        try:
+            status = await github.connect(request.query_params.get("code", ""))
+        except DeployerError as e:
+            return to_settings(f"Couldn't connect GitHub: {e}")
+        install = str(status.get("install_url", ""))
+        if status.get("installed") or not install.startswith("https://github.com/"):
+            return to_settings("GitHub is connected.")
+        return RedirectResponse(install, status_code=303)
+
+    async def github_installed(request: Request) -> Response:
+        """Where GitHub sends the Architect back once they've installed the App. Nothing GitHub (or
+        anyone) puts in this address is used: the deployer asks GitHub itself what's installed."""
+        if not signed_in(request):
+            return to_settings("Sign in to see GitHub's settings.")
+        return to_settings(_github_said(await github.look_again()))
 
     async def modes_page(request: Request) -> Response:
         """golem Settings' Modes tab: every mode, and the one requests run in by default (home.py)."""
@@ -1066,9 +1104,14 @@ def create_app(
                     message = control.set_triage(value == "on")
                 case "triage-mode":
                     message = control.triage_mode(value)
+                case "github-check":
+                    message = _github_said(await github.look_again())
+                case "github-disconnect":
+                    was = await github.disconnect()
+                    message = "Disconnected." + (f" The App is still on GitHub: delete it at {was['url']}/advanced" if was.get("url") else "")
                 case _:
                     message = "Unknown action."
-        except ControlError as e:
+        except (ControlError, DeployerError) as e:
             message = str(e)
         return _back(form, message)
 
@@ -1116,6 +1159,8 @@ def create_app(
             Route("/settings/modes", modes_page),
             Route("/settings/modes/{key}", mode_page),
             Route("/settings/tags", tags_page),
+            Route("/github/created", github_created),
+            Route("/github/installed", github_installed),
             Route("/jobs/{job_id:int}", job_page),
             Route("/jobs/{job_id:int}/planned/{position:int}", planned_page),
             Route("/jobs/{job_id:int}/options/{name}", option_image),
@@ -1195,6 +1240,16 @@ def _back(form: dict[str, str], message: str) -> RedirectResponse:
     path, _, anchor = back.partition("#")
     joiner = "&" if "?" in path else "?"  # a page with a query of its own (/insights?days=7) keeps it
     return RedirectResponse(f"{path}{joiner}msg={quote(message)}" + (f"#{anchor}" if anchor else ""), status_code=303)
+
+
+def _github_said(status: dict) -> str:
+    """What looking at the box's GitHub App again found, for the toast."""
+    if status.get("error"):
+        return f"Couldn't ask the deployer: {status['error']}"
+    if not status.get("connected"):
+        return "GitHub isn't connected."
+    wrong = problems(status)
+    return "GitHub is connected: " + wrong[0][0].lower() + wrong[0][1:] if wrong else "GitHub is connected and installed."
 
 
 def _int(value: str | None) -> int:
