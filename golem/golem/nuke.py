@@ -25,6 +25,7 @@ from . import teardown
 from .config import Settings
 from .deployer_client import Deployer, DeployerClient, DeployerError
 from .store import Store
+from .tokens import Tokens
 from .workspace import GitHubWorkspace, LocalWorkspace, Workspace, WorkspaceError, remove_tree
 
 NOTHING = "Nothing to delete: golem has no projects, sites or files left."
@@ -125,7 +126,7 @@ async def main(argv: list[str]) -> int:
         if settings.harness == "fake":
             workspace = LocalWorkspace(settings.workspace_dir)
         else:
-            workspace = GitHubWorkspace(settings.workspace_dir, settings.org)
+            workspace = GitHubWorkspace(settings.workspace_dir, settings.org, Tokens(deployer, os.environ.get("GH_TOKEN", "")), deployer)
         problems = await wipe(settings, store, workspace, deployer)
     except (DeployerError, httpx.HTTPError) as e:
         print(f"Stopped: {e or type(e).__name__}", file=sys.stderr)

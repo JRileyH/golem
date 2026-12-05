@@ -994,14 +994,21 @@ class LocalWorkspace:
         return result
 
 
+GIT_ASKS_GH = "credential.https://github.com.helper"
+
+
 async def configure_git(email: str) -> None:
-    """Commit identity, and git authenticating through gh's GH_TOKEN."""
+    """Commit identity, and git asking gh for its sign-in to github.com. gh answers with whatever
+    the process asking has: GH_TOKEN for a call of golem's own (GitHubWorkspace.run), the file in
+    its GH_CONFIG_DIR for a run's (tokens.write_hosts). Written as git config rather than by
+    `gh auth setup-git`, which refuses while gh is signed in to nothing, as golem itself now is."""
     for args in (
         ("git", "config", "--global", "user.name", "golem"),
         ("git", "config", "--global", "user.email", email),
         ("git", "config", "--global", "init.defaultBranch", "main"),
-        ("gh", "auth", "setup-git"),
+        ("git", "config", "--global", "--replace-all", GIT_ASKS_GH, ""),  # empty first: no helper before gh is asked
+        ("git", "config", "--global", "--add", GIT_ASKS_GH, "!gh auth git-credential"),
     ):
         code, out = await run(*args)
         if code != 0:
-            log.warning("%s: %s", " ".join(args[:3]), out[-200:])
+            log.warning("%s: %s", " ".join(args[:4]), out[-200:])

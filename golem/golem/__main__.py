@@ -53,7 +53,8 @@ async def main() -> None:
     prompts = Prompts(settings)
     # With the fake harness there's no real code to deploy: the pretend GitHub's commits don't exist.
     deploys = OfflineDeployer(settings.project_url("{slug}")) if settings.harness == "fake" else deployer
-    scheduler = Scheduler(settings, store, chat, harness, workspace, prompts, deploys, agents)
+    scheduler = Scheduler(settings, store, chat, harness, workspace, prompts, deploys, agents,
+                          tokens=None if settings.harness == "fake" else tokens)  # fmt: skip
     bot = Bot(settings, store, chat, scheduler, harness, workspace, prompts, deployer)
 
     # With the fake harness there's no deployer to hold an App: Settings says GitHub is off.

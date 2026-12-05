@@ -55,6 +55,7 @@ from .history import records
 from .talk import STATUS, Talk
 from .upgrade import Upgrades
 from .prompts import Prompts
+from .tokens import REWRITE_EVERY, RUN_LEFT, Tokens, write_hosts
 from .store import ACTIVE, DIGEST, INTERNAL, LOOKS, MAX_WORKERS, REPORT, TRIAGE, UPKEEP, Job, Project, Proposal, Shipment, Step, Store, Trial, later, now
 from .watch import Steps, Tail, span
 from .workspace import JOB_BRANCHES, Workspace, WorkspaceError
@@ -66,6 +67,7 @@ DOING: ContextVar[tuple[int | None, int | None]] = ContextVar("doing", default=(
 WRAPUP_TURNS = 15
 FIX_TURNS = 150
 TEST_TIMEOUT = 1200  # seconds a Test block gives bin/test
+GITHUB_RETRY = 60  # seconds before a run's GitHub token that couldn't be renewed is tried again
 SCRIPT_TAIL = 4096  # bytes of a failed script's output the next agent block gets
 SURVEY_TURNS = 100  # install, run the tests, read for what it needs
 # With HARNESS=fake there's no worker to survey a repo golem adopts: its own checks still run.
@@ -95,7 +97,8 @@ HEARTBEAT_SECONDS = 20 * 60  # no news from an agent step this long: say what it
 STUCK_SECONDS = 30 * 60
 # Never handed to workers: only the Architect deleting a project deletes its data, and only the
 # Architect changes jobs in the web app.
-WORKER_ENV_DENY = frozenset({"DEPLOYER_ADMIN_SECRET", "GOLEM_WEB_PASSWORD"})
+# GH_TOKEN: a run reads GitHub with a token of its own, for its one project and read-only (give_github).
+WORKER_ENV_DENY = frozenset({"DEPLOYER_ADMIN_SECRET", "GOLEM_WEB_PASSWORD", "GH_TOKEN", "GITHUB_TOKEN"})
 # Golem's own steps whose results are posted in the project's conversation (for a pick, how the
 # Architect's reply was read). The rest (setup, push, CI, merge) show in the web app;
 # failures are always posted.
@@ -151,8 +154,10 @@ class Scheduler:
         prompts: Prompts,
         deployer: Deployer,
         agents: dict[str, Harness] | None = None,
+        tokens: Tokens | None = None,
     ):
         self.settings = settings
+        self.tokens = tokens  # each project's GitHub token (tokens.py); None where there's no GitHub (the fake harness, tests)
         self.store = store
         self.chat = chat
         self.harness = harness  # Claude Code: workers, and golem's own reading (cards, replies)
@@ -1092,6 +1097,10 @@ class Scheduler:
                 return RunResult("error", error=f"OpenCode runs a provider/model, not {chosen.model or 'nothing'}")
         log_path = self.settings.job_logs(job.id) / f"{len(self.store.runs(job.id)) + 1:03d}-{label}.jsonl.gz"
         self.settings.job_tmp(job.id).mkdir(parents=True, exist_ok=True)
+        try:
+            await self.give_github(project, job)
+        except DeployerError as e:  # before the run is started: nothing of it to finish
+            return RunResult("error", error=f"no GitHub token for the run: {e}")
         if mode.harness == "claude" and not project.vacuum:  # a vacuum's job has a Claude Code of its own (worker_env)
             self.clear_claude_config(job, current)
         run_id = self.store.start_run(job.id, label, str(chosen), str(log_path), step.id)
@@ -1118,6 +1127,7 @@ class Scheduler:
             )
         )
         monitor = asyncio.create_task(self.monitor(job, project, step, label, log_path, seen, run))
+        github = asyncio.create_task(self.keep_github(project, job))
         try:
             await asyncio.wait({run})
         except asyncio.CancelledError:
@@ -1129,6 +1139,7 @@ class Scheduler:
             raise
         finally:
             monitor.cancel()
+            github.cancel()
         if run.cancelled():  # the monitor stopped it
             result = RunResult("error", error=f"no sign of life for {STUCK_SECONDS // 60} minutes")
         elif (e := run.exception()) is not None:  # golem broke reading the run: it ends like any failed run, not left open
@@ -1933,6 +1944,10 @@ class Scheduler:
         log_path.parent.mkdir(parents=True, exist_ok=True)
         self.settings.job_tmp(job.id).mkdir(parents=True, exist_ok=True)
         await self.workspace.commit_all(project.slug, "Work left uncommitted", job=self.tree(job))
+        try:  # as a worker has it, for the script's twenty minutes at most: one writing lasts it (tokens.RUN_LEFT)
+            await self.give_github(project, job)
+        except DeployerError as e:
+            log.warning("job %s: no GitHub token for %s: %s", job.id, command, e)
         proc = await asyncio.create_subprocess_shell(
             command, cwd=self.checkout(project, job), env=self.worker_env(project, job), stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT, start_new_session=True,
@@ -2258,7 +2273,39 @@ class Scheduler:
             config = self.settings.job_claude(job.id)
             config.mkdir(parents=True, exist_ok=True)
             env["CLAUDE_CONFIG_DIR"] = str(config)
+        if self.tokens is not None:  # where its gh finds its sign-in (give_github)
+            env["GH_CONFIG_DIR"] = str(self.github_dir(job))
         return env
+
+    def github_dir(self, job: Job) -> Path:
+        """A job's runs' GH_CONFIG_DIR: in its scratch directory, so it goes when that does (tidy)."""
+        return self.settings.job_tmp(job.id) / "gh"
+
+    async def give_github(self, project: Project, job: Job) -> None:
+        """What a run of the job reads GitHub with: a token for its project's repo alone that can
+        only read (golem pushes, opens PRs and merges itself), in the file its gh signs in from.
+        Never in its environment: a run outlasts a token, and the file can be written again
+        (keep_github). With no App connected it's the token variable, as runs always had. golem's
+        own jobs have no repo, and get none. DeployerError if the deployer can't give one."""
+        if self.tokens is None:
+            return
+        token = "" if project.slug == INTERNAL else await self.tokens.get(project.slug, "read", RUN_LEFT)
+        await asyncio.to_thread(write_hosts, self.github_dir(job), token)
+
+    async def keep_github(self, project: Project, job: Job) -> None:
+        """While a run goes on, its token written again before the one it has runs out; a writing
+        that fails is tried again in a minute, while the old one still has its five to go."""
+        if self.tokens is None:
+            return
+        wait = REWRITE_EVERY
+        while True:
+            await asyncio.sleep(wait)
+            try:
+                await self.give_github(project, job)
+                wait = REWRITE_EVERY
+            except DeployerError as e:
+                log.warning("job %s: its run's GitHub token wasn't renewed: %s", job.id, e)
+                wait = GITHUB_RETRY
 
     async def tidy(self) -> None:
         """Remove the scratch directories and trees of jobs that are over. Best effort. What to keep
