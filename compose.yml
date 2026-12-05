@@ -58,6 +58,7 @@ services:
       DEPLOYER_REQUIRE_CHECKS: ${DEPLOYER_REQUIRE_CHECKS:-true}
       DEPLOYER_SERVICE_MEM_CAP_MB: ${DEPLOYER_SERVICE_MEM_CAP_MB:-512}
       DEPLOYER_PROJECT_MEM_CAP_MB: ${DEPLOYER_PROJECT_MEM_CAP_MB:-1024}
+      DEPLOYER_IMAGE_MAX_MB: ${DEPLOYER_IMAGE_MAX_MB:-2048}
       GOLEM_HOST_DIR: ${GOLEM_HOST_DIR:-}
       GOLEM_DEV: ${GOLEM_DEV:-false}  # follows main and builds golem, rather than stable or edge's images
     volumes:

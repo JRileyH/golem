@@ -60,7 +60,7 @@ def create_app(
                 result = await run_in_threadpool(op)
         except Rejected as e:
             audit.write(action, "rejected", **fields, reasons=e.reasons)
-            return JSONResponse({"ok": False, "reasons": e.reasons}, 422)
+            return JSONResponse({"ok": False, "reasons": e.reasons, **({"code": e.code} if e.code else {})}, 422)
         except DeployFailed as e:
             audit.write(action, "failed", **fields, error=e.message)
             return JSONResponse({"ok": False, "error": e.message, "logs": e.logs}, 502)

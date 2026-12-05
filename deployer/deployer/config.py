@@ -29,6 +29,7 @@ class Settings:
     admin_secret: str = ""  # for /delete and /upgrade; golem holds it, workers never do. Empty turns them off.
     golem_dir: Path | None = None  # golem's own checkout, at its host path (upgrade.py); None: upgrades off
     golem_dev: bool = False  # GOLEM_DEV: this box builds golem from its checkout and may follow main (upgrade.py)
+    image_max_mb: int = 2048  # the most a commit's image files may come to, as GitHub states them and as unpacked (images.py)
 
     @classmethod
     def from_env(cls, env: dict[str, str] = os.environ) -> Settings:
@@ -80,4 +81,5 @@ class Settings:
             admin_secret=admin_secret,
             golem_dir=Path(env["GOLEM_HOST_DIR"]) if env.get("GOLEM_HOST_DIR") else None,
             golem_dev=env.get("GOLEM_DEV", "false").lower() == "true",
+            image_max_mb=int(env.get("DEPLOYER_IMAGE_MAX_MB", "") or "2048"),
         )

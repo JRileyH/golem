@@ -21,6 +21,7 @@ import httpx
 
 from . import compose
 from .config import Settings
+from .images import Store
 from .source import Source
 from .validate import VOLUME_NAME_RE, Rejected, check_sha, check_slug, check_variant, validate_compose
 
@@ -52,6 +53,7 @@ class Deployer:
         docker: compose.Docker,
         verify: Callable[..., str | None] | None = None,
         variants: compose.Docker | None = None,
+        images: Store | None = None,
     ):
         self.settings = settings
         self.source = source
@@ -59,6 +61,8 @@ class Deployer:
         self.verify = verify or self.verify_through_traefik  # (slug, cookie="") -> the problem, or None
         # Each variant's deploy files in a directory of its own: /projects lists only the projects'.
         self.variants = variants or compose.Docker(docker.projects_dir.parent / "variants", docker.pull_policy, compose.VARIANT_PREFIX)
+        # A project's own images, fetched from its commit's build when Docker lacks them.
+        self.images = images or Store(source, docker, settings.data_dir / "images", settings.image_max_mb)
 
     def fetch(self, slug: str, sha: str) -> str:
         """The compose file at a pushed commit, for a valid slug and sha."""
@@ -80,6 +84,7 @@ class Deployer:
             if failing:
                 raise Rejected([f"checks have not all passed on {sha[:7]}: {', '.join(failing)}"])
         project = validate_compose(text, slug, self.settings.policy)
+        image = self.images.ensure(slug, sha, project)
 
         try:
             self.docker.up(slug, text, compose.override(slug, sha, self.settings.org, project))
@@ -95,7 +100,7 @@ class Deployer:
         problem = self.verify(slug)
         if problem:
             raise DeployFailed(f"{self.url(slug)} did not respond: {problem}", self.docker.logs(slug, None, 50))
-        return {"url": self.url(slug), "sha": sha}
+        return {"url": self.url(slug), "sha": sha, **({"image": image} if image else {})}
 
     def deploy_variant(self, slug: str, variant: str, sha: str) -> dict:
         """A commit of the project (a PR's, its checks passed) as one of its variants: at its own
@@ -110,6 +115,7 @@ class Deployer:
         bad = [v for v in project.volumes if not VOLUME_NAME_RE.fullmatch(v)]
         if bad:
             raise Rejected([f"volume names must match ^{VOLUME_NAME_RE.pattern}$: {', '.join(bad)}"])
+        image = self.images.ensure(slug, sha, project)
         key, v = compose.variant_key(slug, variant), self.variants
         override = compose.override(slug, sha, self.settings.org, project, variant)
         previous = self.load_variant(slug, variant)
@@ -133,7 +139,8 @@ class Deployer:
         problem = self.verify(slug, f"{compose.cookie_name(slug)}={variant}")
         if problem:
             raise DeployFailed(f"{self.url(slug)} with its cookie did not respond: {problem}", v.logs(key, None, 50))
-        return {"url": self.url(slug), "sha": sha, "variant": variant, "cookie": compose.cookie_name(slug), "copied": copied}
+        result = {"url": self.url(slug), "sha": sha, "variant": variant, "cookie": compose.cookie_name(slug), "copied": copied}
+        return {**result, **({"image": image} if image else {})}
 
     def copy_data(self, slug: str, key: str, volumes: tuple[str, ...]) -> list[str]:
         """Each of the project's volumes the variant declares too, copied into the variant's, with

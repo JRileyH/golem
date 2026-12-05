@@ -104,11 +104,13 @@ HINTS = {
 
 
 class Rejected(Exception):
-    """A request the deployer refuses. `reasons` are written for the agent."""
+    """A request the deployer refuses. `reasons` are written for the agent. `code`, when there
+    is one, names the kind of refusal for golem to act on (an image to build again)."""
 
-    def __init__(self, reasons: list[str]):
+    def __init__(self, reasons: list[str], code: str = ""):
         super().__init__("; ".join(reasons))
         self.reasons = reasons
+        self.code = code
 
 
 @dataclass(frozen=True)

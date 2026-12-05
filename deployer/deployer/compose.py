@@ -212,6 +212,22 @@ class Docker:
         )  # fmt: skip
         self._check("copy", result)
 
+    def image_id(self, name: str) -> str:
+        """The id of the image Docker holds under `name`, or "" if it holds none."""
+        result = _docker("image", "inspect", "--format", "{{.Id}}", name)
+        return result.stdout.strip() if result.returncode == 0 else ""
+
+    def load(self, path: Path) -> list[str]:
+        """Load an image file (checked first: images.py). The names Docker says it loaded."""
+        result = _docker("load", "--input", str(path))
+        self._check("load", result)
+        said = "Loaded image: "
+        return [line[len(said) :].strip() for line in result.stdout.splitlines() if line.startswith(said)]
+
+    def remove_image(self, name: str) -> None:
+        """Take a name, or an id, off an image; the image goes when it was its last. One a container uses stays."""
+        _docker("image", "rm", name)
+
     def down(self, slug: str, volumes: bool = False) -> None:
         # Data goes only with volumes=True, from /delete. Every volume a project can declare
         # has no options (validate.py), so they are all golem-<slug>_* and nobody else's.

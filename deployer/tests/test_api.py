@@ -1,5 +1,6 @@
 import json
 import subprocess
+import tarfile
 from dataclasses import replace
 from pathlib import Path
 
@@ -13,7 +14,7 @@ from deployer.app import create_app
 from deployer.audit import Audit
 from deployer.config import Settings
 from deployer.deploy import Deployer
-from deployer.source import Fixed, GitHubError, GitHubSource
+from deployer.source import IMAGE_MISSING, NO_IMAGE, Fixed, GitHubError, GitHubSource
 from deployer.validate import Policy, Project, Rejected, validate_compose
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -25,9 +26,19 @@ ADMIN = {"X-Deployer-Admin-Secret": ADMIN_SECRET}
 
 
 class FakeSource:
-    def __init__(self, text: str, failing: list[str] | None = None):
+    def __init__(self, text: str, failing: list[str] | None = None, artifact: bytes | None = None):
         self.text = text
         self.failing = failing or []
+        self.artifact = artifact  # the zip the commit's build uploaded, if it uploaded one
+        self.refusal: Exception | None = None  # what looking for the artifact raises instead
+        self.fetched: list[tuple[str, str]] = []  # each download: (slug, sha)
+
+    def fetch_image(self, slug, sha, target, max_bytes):
+        self.fetched.append((slug, sha))
+        if self.refusal or self.artifact is None:
+            raise self.refusal or Rejected([NO_IMAGE], IMAGE_MISSING)
+        target.write_bytes(self.artifact)
+        return {"id": 1, "bytes": len(self.artifact)}
 
     def compose_file(self, slug, sha):
         # Each project's repo names its own image: the one text stands in for every project's file.
@@ -43,6 +54,29 @@ class FakeDocker(compose.Docker):
         self.calls = [] if calls is None else calls  # a project's and its variants', in one order
         self.volumes = set() if volumes is None else volumes  # the Docker volumes there are, by name
         self.copy_fails = False
+        self.held: set[str] | None = None  # the images Docker holds, by name. None: any it's asked for
+        self.strangers: list[str] = []  # names a load restores beyond those the file's manifest.json states
+        self.load_fails = False
+        self.keeps = True  # whether a loaded image is there afterwards
+
+    def image_id(self, name):
+        return f"sha256:{name}" if self.held is None or name in self.held else ""
+
+    def load(self, path):
+        """As Docker's classic store loads a file: by its manifest.json."""
+        self.calls.append(("load", path.name))
+        if self.load_fails:
+            raise compose.ComposeError("load", "open /var/lib/docker/tmp/x: no space left on device")
+        with tarfile.open(path) as tar:
+            names = [tag for entry in json.load(tar.extractfile("manifest.json")) for tag in entry["RepoTags"]] + self.strangers
+        if self.held is not None and self.keeps:
+            self.held |= set(names)
+        return names
+
+    def remove_image(self, name):
+        self.calls.append(("rmi", name))
+        if self.held is not None:
+            self.held.discard(name)
 
     def up(self, slug, text, override):
         self.calls.append(("up", slug, override))
@@ -79,7 +113,7 @@ class FakeDocker(compose.Docker):
 
 
 class Harness:
-    def __init__(self, tmp: Path, source: FakeSource, verify=lambda slug, cookie="": None, require_checks=True, admin_secret=ADMIN_SECRET):
+    def __init__(self, tmp: Path, source: FakeSource, verify=lambda slug, cookie="": None, require_checks=True, admin_secret=ADMIN_SECRET, image_max_mb=2048):
         self.settings = Settings(
             secret=SECRET,
             base_domain="unlaunched.dev",
@@ -95,12 +129,13 @@ class Harness:
             git_dir=tmp / "git",
             traefik_url="http://traefik:8080",
             policy=Policy(),
+            image_max_mb=image_max_mb,
         )
         self.docker = FakeDocker(tmp / "projects")
         self.variants = FakeDocker(tmp / "variants", compose.VARIANT_PREFIX, self.docker.calls, self.docker.volumes)
         self.audit_path = tmp / "audit.jsonl"
-        deployer = Deployer(self.settings, source, self.docker, verify, self.variants)
-        self.client = TestClient(create_app(deployer, Audit(self.audit_path), SECRET, admin_secret))
+        self.deployer = Deployer(self.settings, source, self.docker, verify, self.variants)
+        self.client = TestClient(create_app(self.deployer, Audit(self.audit_path), SECRET, admin_secret))
 
     def deploy(self, slug="hello", sha=SHA, headers=AUTH):
         return self.client.post("/deploy", json={"slug": slug, "sha": sha}, headers=headers)
@@ -146,7 +181,7 @@ def test_deploy_writes_override_route_and_state(tmp_path, valid):
     h = Harness(tmp_path, FakeSource(valid))
     r = h.deploy()
     assert r.status_code == 200
-    assert r.json() == {"ok": True, "url": "https://hello.unlaunched.dev", "sha": SHA}
+    assert r.json() == {"ok": True, "url": "https://hello.unlaunched.dev", "sha": SHA, "image": "held"}
 
     _, slug, override = h.docker.calls[0]
     assert slug == "hello"
@@ -629,7 +664,7 @@ def test_a_variant_runs_on_a_copy_of_the_projects_data_behind_its_cookie(tmp_pat
     r = h.variant()
     assert r.status_code == 200
     assert r.json() == {"ok": True, "url": "https://hello.unlaunched.dev", "sha": SHA, "variant": "t1a", "cookie": "golem-hello",
-                        "copied": ["backups", "pgdata"]}  # fmt: skip
+                        "copied": ["backups", "pgdata"], "image": "held"}  # fmt: skip
     calls = [c[:3] if c[0] != "up" else c[:2] for c in h.docker.calls]
     assert calls == [
         ("create", "hello-t1a"), ("pause", "hello"),  # made, then the project held still while its data is copied

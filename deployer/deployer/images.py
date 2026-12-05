@@ -21,13 +21,20 @@ from __future__ import annotations
 import json
 import posixpath
 import re
+import shutil
 import stat
 import tarfile
+import tempfile
 import zipfile
 import zlib
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from .validate import OWN_IMAGE_RE, Rejected, own_image
+from . import compose
+from .validate import OWN_IMAGE_RE, Project, Rejected, own_image
+
+if TYPE_CHECKING:
+    from .source import Source
 
 ARTIFACT = "golem-image"  # the artifact a commit's build leaves its image files in
 MAX_MB = 2048  # of image files in one artifact, unless DEPLOYER_IMAGE_MAX_MB says otherwise
@@ -73,7 +80,7 @@ def unpack(artifact: Path, folder: Path, max_bytes: int = MAX_MB * 2**20) -> lis
             raise Rejected([f"the artifact holds no image file; upload the .tar the build wrote ({HOW},dest=image.tar)"])
         claimed = sum(entry.file_size for entry in entries)
         if claimed > max_bytes:
-            raise Rejected([_too_big(claimed, max_bytes)])
+            raise Rejected([too_big(claimed, max_bytes)])
         written, files = 0, []
         for entry in entries:
             target = folder / entry.filename  # FILE_RE: a plain name, so always inside the folder
@@ -90,7 +97,7 @@ def unpack(artifact: Path, folder: Path, max_bytes: int = MAX_MB * 2**20) -> lis
     return files
 
 
-def _too_big(size: int, cap: int) -> str:
+def too_big(size: int, cap: int) -> str:
     return f"image is {-(-size // 2**20)} MB, over the cap of {cap // 2**20} MB"
 
 
@@ -160,5 +167,70 @@ def missing(slug: str, sha: str, project_images: dict[str, str], held: list[str]
     return [
         f"service `{service}`: image `{image}` isn't in this commit's build"
         for service, image in project_images.items()
-        if (own := OWN_IMAGE_RE.fullmatch(image)) and own["slug"] == slug and not own["pin"] and f"{image}:{sha}" not in held
+        if compose.is_own(slug, image) and f"{image}:{sha}" not in held
     ]
+
+
+class Store:
+    """The box's copies of projects' own images: Docker holds them, and this fetches the ones it
+    lacks. Nothing here is kept as a file: an artifact is downloaded into a folder of the
+    deployer's own, checked, loaded into Docker and deleted, whatever happens."""
+
+    def __init__(self, source: Source, docker: compose.Docker, folder: Path, max_mb: int = MAX_MB):
+        self.source = source
+        self.docker = docker
+        self.folder = folder
+        self.max_bytes = max_mb * 2**20
+
+    def sweep(self) -> None:
+        """Delete what a deployer stopped mid-download left behind. At startup."""
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+    def ensure(self, slug: str, sha: str, project: Project) -> str:
+        """See that Docker holds every one of the project's own images the compose file names, at
+        this commit. "" when it names none, "held" when Docker had them all already (a kept
+        release: nothing is downloaded), "fetched" when they came from the commit's build."""
+        wanted = compose.own_images(slug, sha, project)
+        if not wanted:
+            return ""
+        if all(self.docker.image_id(name) for name in wanted):
+            return "held"
+        self.folder.mkdir(parents=True, exist_ok=True)
+        work = Path(tempfile.mkdtemp(prefix=f"{slug}-", dir=self.folder))
+        try:
+            self.source.fetch_image(slug, sha, work / "artifact.zip", self.max_bytes)
+            files_dir = work / "files"
+            files_dir.mkdir()
+            files = unpack(work / "artifact.zip", files_dir, self.max_bytes)
+            (work / "artifact.zip").unlink()
+            # Every file is read before any is loaded: a build is taken whole or not at all.
+            stated = {file: names(file, slug, sha) for file in files}
+            every = [name for found in stated.values() for name in found]
+            for name in every:
+                if every.count(name) > 1:
+                    raise Rejected([f"two files in the artifact name `{name}`; one image, one file"])
+            lacking = missing(slug, sha, project.images, every)
+            if lacking:
+                raise Rejected(lacking)
+            for file, expected in stated.items():
+                self.load(file, expected)
+                file.unlink()
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+        return "fetched"
+
+    def load(self, file: Path, expected: list[str]) -> None:
+        """Load one checked file, then hold Docker to what the file stated: a name it restored
+        that the file didn't state is taken off again, and each stated name must be there."""
+        try:
+            loaded = self.docker.load(file)
+        except compose.ComposeError as e:
+            raise Rejected([f"Docker could not load {file.name}: {e.output.strip()[-300:]}"]) from None
+        strangers = [name for name in loaded if name not in expected]
+        for name in strangers:
+            self.docker.remove_image(name)
+        if strangers:
+            raise Rejected([f"{file.name} gave Docker `{strangers[0]}`, which it does not state; removed again"])
+        for name in expected:
+            if not self.docker.image_id(name):
+                raise Rejected([f"Docker does not hold `{name}` after loading {file.name}"])
