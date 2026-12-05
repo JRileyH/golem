@@ -458,7 +458,7 @@ def test_ghcr_images_are_allowed_only_while_the_box_has_the_registry_token():
     env = {**LOCAL_ENV, "DEPLOYER_GIT_SOURCE": "github"}
     assert Settings.from_env(env).policy.ghcr is False
     assert Settings.from_env({**env, "DEPLOYER_REGISTRY_USER": "riggy", "DEPLOYER_REGISTRY_TOKEN": "t"}).policy.ghcr is True
-    assert Settings.from_env(LOCAL_ENV).policy.ghcr is True  # local mode's hello is still built under that name
+    assert Settings.from_env(LOCAL_ENV).policy.ghcr is False  # local mode builds golem.local/<slug> straight into Docker
 
 
 def test_admin_secret_is_optional():

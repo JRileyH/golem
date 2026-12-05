@@ -26,7 +26,7 @@ import yaml
 
 from .deployer_client import Deployment
 from .intake import RESERVED, valid_slug
-from .workspace import CI, About
+from .workspace import CI, IMAGE_ARTIFACT, About
 
 PASS, FIXABLE, BLOCKING = "pass", "fixable", "blocking"
 MARKS = {PASS: "✓", FIXABLE: "→", BLOCKING: "✗"}
@@ -34,6 +34,7 @@ BRIEF = "docs/brief.md"  # the one gap golem fills itself, without a worker
 # How CI tags the image (expressions written without spaces): with the commit, and in golem's
 # template a PR's own commit for a PR (its preview, skills/new-repo.md).
 SHA_TAGS = (":${{github.sha}}", ":${{github.event.pull_request.head.sha||github.sha}}")
+OWN_IMAGE = "golem.local/"  # a project's own image is golem.local/<slug>: built in its CI, fetched by the deployer
 RUNNER_PLATFORM = "linux/amd64"  # what an image is built for when the workflow names no platform
 
 
@@ -108,12 +109,13 @@ def files(path: Path, org: str, slug: str, platform: str, url: str) -> list[Chec
 
 
 def workflow(path: Path, org: str, slug: str, platform: str) -> Check:
-    """Whether a GitHub Actions workflow runs the tests, then builds the image for the server and
-    pushes it tagged with the commit, on pull requests and pushes to main (skills/new-repo.md)."""
+    """Whether a GitHub Actions workflow runs the tests, then builds the image for the server to a
+    file named for the repo and the commit and uploads it for the deployer to fetch, on pull
+    requests and pushes to main (skills/new-repo.md)."""
     name = "build workflow"
     found = sorted(p for p in (path / ".github" / "workflows").glob("*.y*ml") if p.is_file())
     if not found:
-        return Check(name, FIXABLE, "There's no GitHub Actions workflow to test it, then build and push its image.")
+        return Check(name, FIXABLE, "There's no GitHub Actions workflow to test it, then build its image and upload it.")
     best: tuple[str, list[str]] | None = None
     for file in found:
         problems = workflow_problems(file.read_text(errors="replace"), org, slug, platform, has_tests(path))
@@ -150,14 +152,19 @@ def workflow_problems(text: str, org: str, slug: str, platform: str, tested: boo
         problems.append("doesn't run on pull requests")
     if not _pushes_to_main(on):
         problems.append("doesn't run on pushes to main")
-    if not _words(opts.get("tags")) & {image + tag for image in ("ghcr.io/${{github.repository}}", f"ghcr.io/{org}/{slug}") for tag in SHA_TAGS}:
-        problems.append(f"doesn't tag the image ghcr.io/{org}/{slug}:<commit sha>")
+    # The image's one name: the deployer refuses a file that carries any other (deployer/images.py).
+    names = {image + tag for image in (OWN_IMAGE + "${{github.event.repository.name}}", OWN_IMAGE + slug) for tag in SHA_TAGS}
+    if not _words(opts.get("tags")) <= names or not _words(opts.get("tags")):
+        problems.append(f"doesn't tag the image {OWN_IMAGE}{slug}:<commit sha>, and only that")
     platforms = _words(opts.get("platforms"))
     if platform not in platforms and (platforms or platform != RUNNER_PLATFORM):
         problems.append(f"doesn't build it for the server ({platform})")
-    push = opts.get("push")
-    if not (push is True or push == "true" or (isinstance(push, str) and "${{" in push)):
-        problems.append("doesn't push the image")
+    outputs = _words(opts.get("outputs"))
+    if "type=docker" not in outputs or not any(word.startswith("dest=") for word in outputs):
+        problems.append("doesn't build the image to a file (outputs: type=docker,dest=<file>)")
+    uploads = [s for s in job.get("steps") or [] if isinstance(s, dict) and str(s.get("uses", "")).startswith("actions/upload-artifact@")]
+    if not any(isinstance(s.get("with"), dict) and s["with"].get("name") == IMAGE_ARTIFACT for s in uploads):
+        problems.append(f"doesn't upload the image file as an artifact named {IMAGE_ARTIFACT}")
     if tested and not job.get("needs"):
         problems.append("builds the image without waiting for the tests (run them as their own job, which the image job needs)")
     return problems

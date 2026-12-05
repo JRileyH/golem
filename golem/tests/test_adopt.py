@@ -15,6 +15,7 @@ from golem.workspace import CI, About
 REPO = Path(__file__).resolve().parents[2]
 URL = "https://mimic.unlaunched.dev/"
 ARM = "linux/arm64"
+TAG = "golem.local/${{ github.event.repository.name }}:${{ github.event.pull_request.head.sha || github.sha }}"  # the skill's
 
 
 def skill_workflow(platform: str = ARM) -> str:
@@ -28,7 +29,7 @@ def golem_shaped(path: Path) -> Path:
     files = {
         "Dockerfile": "FROM python:3.13-slim\n",
         ".github/workflows/build.yml": skill_workflow(),
-        "deploy/compose.yml": "services:\n  web:\n    image: ghcr.io/unlaunched/mimic\n    mem_limit: 256m\n"
+        "deploy/compose.yml": "services:\n  web:\n    image: golem.local/mimic\n    mem_limit: 256m\n"
         "    labels:\n      golem.public: \"true\"\n      golem.port: \"8765\"\n",
         "AGENTS.md": "# mimic\n",
         "CLAUDE.md": "See AGENTS.md.\n",
@@ -96,7 +97,7 @@ def test_a_golem_shaped_repo_passes_every_file_check(tmp_path):
 def test_an_empty_repo_is_all_fixable(tmp_path):
     found = checks(tmp_path)
     assert {c.state for c in found.values()} == {FIXABLE}
-    assert found["build workflow"].said == "There's no GitHub Actions workflow to test it, then build and push its image."
+    assert found["build workflow"].said == "There's no GitHub Actions workflow to test it, then build its image and upload it."
     assert found["repo shape"].said == (
         "Missing AGENTS.md, a CLAUDE.md pointing to AGENTS.md, a README that starts with the live URL "
         f"({URL}), an executable bin/test that runs its tests and docs/specs/."
@@ -119,7 +120,8 @@ def test_repo_shape_wants_the_live_url_first_and_a_spec(tmp_path):
 def test_hellos_workflow_passes_with_nothing_to_test(tmp_path):
     (tmp_path / ".github" / "workflows").mkdir(parents=True)
     (tmp_path / ".github" / "workflows" / "build.yml").write_text((REPO / "examples/hello/.github/workflows/build.yml").read_text())
-    assert adopt.workflow(tmp_path, "unlaunched", "hello", ARM).state == PASS
+    assert adopt.workflow(tmp_path, "unlaunched", "hello", "linux/amd64").state == PASS  # the example's server is x86 until its one line is changed
+    assert adopt.workflow(tmp_path, "unlaunched", "hello", ARM).said == f"build.yml doesn't build it for the server ({ARM})."
 
 
 @pytest.mark.parametrize(
@@ -127,11 +129,20 @@ def test_hellos_workflow_passes_with_nothing_to_test(tmp_path):
     [
         (lambda t: t.replace("  pull_request:\n", ""), "doesn't run on pull requests"),
         (lambda t: t.replace("branches: [main]", "branches: [develop]"), "doesn't run on pushes to main"),
-        (lambda t: t.replace("${{ github.event.pull_request.head.sha || github.sha }}", "latest"), "doesn't tag the image ghcr.io/unlaunched/mimic:<commit sha>"),
+        (lambda t: t.replace("}}:${{ github.event.pull_request.head.sha || github.sha }}", "}}:latest"), f"doesn't tag the image golem.local/mimic:<commit sha>, and only that"),
+        (lambda t: t.replace(f"          tags: {TAG}\n", f"          tags: |\n            {TAG}\n            golem.local/mimic:latest\n"),
+         "doesn't tag the image golem.local/mimic:<commit sha>, and only that"),  # a second name: the deployer refuses the file
+        (lambda t: t.replace("golem.local/${{ github.event.repository.name }}:", "ghcr.io/${{ github.repository }}:"), "doesn't tag the image golem.local/mimic:<commit sha>, and only that"),
+        (lambda t: t.replace("golem.local/${{ github.event.repository.name }}:", "golem.local/trees:"), "doesn't tag the image golem.local/mimic:<commit sha>, and only that"),
+        (lambda t: t.replace(f"          tags: {TAG}\n", ""), "doesn't tag the image golem.local/mimic:<commit sha>, and only that"),
         (lambda t: t.replace(f"platforms: {ARM}", "platforms: linux/amd64"), f"doesn't build it for the server ({ARM})"),
         (lambda t: t.replace(f"          platforms: {ARM}\n", ""), f"doesn't build it for the server ({ARM})"),
-        (lambda t: t.replace("push: ${{ github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'preview') }}", "push: false"),
-         "doesn't push the image"),
+        (lambda t: t.replace("          outputs: type=docker,dest=${{ runner.temp }}/image.tar\n", "          push: true\n"),
+         "doesn't build the image to a file (outputs: type=docker,dest=<file>)"),
+        (lambda t: t.replace("outputs: type=docker,dest=", "outputs: type=oci,dest="), "doesn't build the image to a file (outputs: type=docker,dest=<file>)"),
+        (lambda t: t.replace("outputs: type=docker,dest=${{ runner.temp }}/image.tar", "outputs: type=docker"), "doesn't build the image to a file (outputs: type=docker,dest=<file>)"),
+        (lambda t: t.replace("          name: golem-image\n", "          name: image\n"), "doesn't upload the image file as an artifact named golem-image"),
+        (lambda t: t[: t.index("      - uses: actions/upload-artifact@v4")], "doesn't upload the image file as an artifact named golem-image"),
         (lambda t: t.replace("    needs: test\n", ""), "builds the image without waiting for the tests"),
     ],
 )
@@ -148,7 +159,8 @@ def test_workflows_written_other_ways_still_pass(tmp_path):
     workflow = tmp_path / ".github" / "workflows" / "build.yml"
     on = "on:\n  push:\n    branches: [main]\n  pull_request:\n    types: [opened, synchronize, reopened, labeled]\n"
     text = workflow.read_text().replace(on, "on: [push, pull_request]\n")
-    text = text.replace("ghcr.io/${{ github.repository }}:${{ github.event.pull_request.head.sha || github.sha }}", "ghcr.io/unlaunched/mimic:${{github.sha}}")
+    text = text.replace(TAG, "golem.local/mimic:${{github.sha}}").replace("outputs: type=docker,dest=${{ runner.temp }}/image.tar", "outputs: |\n            type=docker\n            dest=image.tar")
+    assert "golem.local/mimic:${{github.sha}}" in text and "dest=image.tar" in text
     workflow.write_text(text)
     assert adopt.workflow(tmp_path, "unlaunched", "mimic", ARM).state == PASS
     # On x86 a workflow that names no platform builds for the server anyway.

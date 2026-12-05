@@ -48,13 +48,12 @@ hello-local:
     trap 'rm -rf "$work"' EXIT
     git clone -q "$repo" "$work" 2>/dev/null
     cp -R examples/hello/. "$work"/
-    sed -i.bak "s|ghcr.io/your-org/|ghcr.io/$GITHUB_ORG/|" "$work/deploy/compose.yml" && rm "$work/deploy/compose.yml.bak"
     git -C "$work" add -A
     git -C "$work" -c user.name=golem -c user.email=golem@localhost commit -qm "Update hello" || true
     git -C "$work" push -q origin HEAD:main
     sha=$(git -C "$work" rev-parse HEAD)
-    # What CI does on GitHub: an image tagged with the commit.
-    docker build -q -t "ghcr.io/$GITHUB_ORG/hello:$sha" examples/hello >/dev/null
+    # What CI and the deployer do between them on a server: the commit's image, in Docker under its name.
+    docker build -q -t "golem.local/hello:$sha" examples/hello >/dev/null
     just deploy hello "$sha"
 
 # Two projects side by side in one CSV for a model to compare, in compare/

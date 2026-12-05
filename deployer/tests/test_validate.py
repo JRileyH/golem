@@ -122,6 +122,12 @@ def test_valid_fixture_passes():
     assert validate_compose(read("valid.yml"), "hello") == Project(("web", "db", "cache"), "web", 3000, volumes=("backups", "pgdata"))
 
 
+def test_the_hello_example_passes_as_it_is():
+    """examples/hello is pushed as it stands: nothing in it to fill in."""
+    text = (Path(__file__).parents[2] / "examples" / "hello" / "deploy" / "compose.yml").read_text()
+    assert validate_compose(text, "hello") == Project(("web",), "web", 80)
+
+
 def test_a_projects_second_image_passes():
     project = validate_compose(read("image-own-second.yml"), "hello")
     assert project.services == ("web", "worker")

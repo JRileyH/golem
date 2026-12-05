@@ -1,9 +1,9 @@
-# Untagged on purpose: the deployer pins ghcr.io/<org>/hello to the commit
-# being deployed (CI tags every image with its commit sha). Put your GITHUB_ORG
-# in place of your-org when pushing this to GitHub; `just hello-local` does it.
+# Untagged on purpose: the deployer pins golem.local/hello to the commit being
+# deployed, and gets that commit's image from its build (on GitHub, the
+# artifact the workflow uploads; in local mode, `just hello-local` builds it).
 services:
   web:
-    image: ghcr.io/your-org/hello
+    image: golem.local/hello
     mem_limit: 32m
     labels:
       golem.public: "true"

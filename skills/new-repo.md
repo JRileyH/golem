@@ -8,9 +8,9 @@ Every project repo has the same shape, so any worker can pick it up later.
 | `CLAUDE.md` | One line: `See AGENTS.md.` |
 | `README.md` | Live URL first, then what the project does, in a few lines. |
 | `bin/test` | Runs the tests, from a fresh checkout. CI runs it, and so do golem's Test steps. |
-| `Dockerfile` | Builds the image CI pushes. |
+| `Dockerfile` | Builds the image, in CI. |
 | `deploy/compose.yml` | What the deployer runs (rules in skills/deploy.md). |
-| `.github/workflows/build.yml` | Tests, then builds and pushes the image (a PR's too, with the `preview` label). |
+| `.github/workflows/build.yml` | Tests, then builds the image and leaves it for the deployer to fetch (a PR's too, with the `preview` label). |
 | `docs/brief.md` | The Architect's original request and the brief. |
 | `docs/specs/` | Specs: `mvp.md`, then one per bigger change. |
 | `docs/memory/` | What workers learn about working on it, and the decisions a later worker would otherwise undo: a file each (skills/memory.md). Starts empty. |
@@ -114,13 +114,22 @@ Commit lockfiles (`package-lock.json`, `uv.lock`) so CI builds are reproducible.
 
 ## The build workflow
 
-Images are built only in GitHub Actions, tagged with the commit sha, for the
-server's architecture: write the value of `$GOLEM_PLATFORM` (e.g.
-`linux/arm64`) in `platforms:`. Run the tests first, as their own job, so a
-failing test blocks the image. Free private repos get 2,000 Actions minutes a month across all projects:
-keep CI quick and cache dependencies.
+Images are built only in GitHub Actions, for the server's architecture: write
+the value of `$GOLEM_PLATFORM` (e.g. `linux/arm64`) in `platforms:`. Run the
+tests first, as their own job, so a failing test blocks the image. Free private
+repos get 2,000 Actions minutes a month across all projects: keep CI quick and
+cache dependencies.
 
-Main's commits are pushed as images; a PR's only when it has the `preview` label
+The image is pushed nowhere. The build writes it to a file, named
+`golem.local/<repo>:<commit sha>`, and uploads the file as an artifact called
+`golem-image`, kept for a day. Before a deploy the deployer downloads that
+commit's artifact, checks it, and loads it; golem deletes the artifact once it's
+there. The deployer refuses a file that names any other image, so the tag is
+exactly that: the repo's name after `golem.local/`, and the commit, with no
+second tag such as `latest`. There is no registry to log in to and no
+`packages` permission.
+
+Main's commits upload their image; a PR's only when it has the `preview` label
 (golem puts it on staged changes and a trial's arms), tagged with the PR's own
 commit, so the deployer can run it as a preview at the project's address. Keep
 those lines as they are: golem looks for them before it stages a change or asks
@@ -137,7 +146,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
   test:
@@ -159,26 +167,32 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}  # a PR's own commit, as its tag says
       - uses: docker/setup-qemu-action@v3  # the runner is x86; the server may not be
       - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
-        if: github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'preview')
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@v6
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: false  # no build record kept as an artifact of its own
         with:
           context: .
           platforms: <$GOLEM_PLATFORM>
-          push: ${{ github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'preview') }}
-          tags: ghcr.io/${{ github.repository }}:${{ github.event.pull_request.head.sha || github.sha }}
+          tags: golem.local/${{ github.event.repository.name }}:${{ github.event.pull_request.head.sha || github.sha }}
+          outputs: type=docker,dest=${{ runner.temp }}/image.tar
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'preview')
+        with:
+          name: golem-image
+          path: ${{ runner.temp }}/image.tar
+          retention-days: 1
+          compression-level: 0  # an image's layers are compressed already
+          if-no-files-found: error
 ```
 
 For a Python project, swap the setup for `astral-sh/setup-uv@v6`.
 If a project needs a second image, add another build step tagged
-`ghcr.io/${{ github.repository }}/<name>:${{ github.event.pull_request.head.sha || github.sha }}`,
-pushed on the same condition.
+`golem.local/${{ github.event.repository.name }}/<name>:${{ github.event.pull_request.head.sha || github.sha }}`,
+written to a file of its own (`dest=${{ runner.temp }}/<name>.tar`), and list
+both files under the one upload's `path:`. The artifact holds only `.tar` files,
+each naming only this repo's images at this commit, and may come to 2 GB at most.
 
 ## AGENTS.md template
 

@@ -9,15 +9,16 @@ deploy: golem does, as its own steps.
 
 1. Pushes your branch, opens a PR and waits for CI on it.
 2. Merges the PR once CI passes, and waits for CI on the merge commit: the build
-   workflow pushes `ghcr.io/<org>/<slug>:<sha>` from `main` only (`<org>` is
-   `$GITHUB_ORG`).
+   workflow builds `golem.local/<slug>:<sha>` to a file and uploads it as the
+   artifact `golem-image`.
 3. Asks the deployer to deploy that commit. The deployer refuses commits whose
-   workflow runs haven't all passed, and checks the site answers once it's up.
+   workflow runs haven't all passed, downloads the commit's image from that
+   artifact, and checks the site answers once it's up.
 
 If CI fails or the deployer refuses, golem gives the problem to a `fix` step and
 goes round again. What you control is what makes this work: a `Dockerfile` that
-builds, a workflow that tests and pushes the image (skills/new-repo.md), and a
-`deploy/compose.yml` that follows the rules below.
+builds, a workflow that tests, builds and uploads the image (skills/new-repo.md),
+and a `deploy/compose.yml` that follows the rules below.
 
 To see the live site's state: `golem-deploy status` (what's deployed, at which
 commit) and `golem-deploy logs [service] [lines]`. `curl -sS "$GOLEM_URL"` shows
@@ -27,11 +28,13 @@ what visitors get.
 
 The deployer allows only what's listed here; anything else is rejected with a reason.
 
-- **Images:** your own, from `ghcr.io/<org>/<slug>` (or
-  `ghcr.io/<org>/<slug>/<name>` for extra images), written **without a tag**:
-  the deployer pins them to the commit it deploys. Or an official image with a
-  tag: `postgres`, `redis`, `nginx`, `caddy`, `httpd`, `mariadb`, `mysql`,
-  `mongo`, `memcached` (e.g. `postgres:17-alpine`). No `build:`.
+- **Images:** your own, `golem.local/<slug>` (or `golem.local/<slug>/<name>`
+  for a second image), written **without a tag**: the deployer pins them to the
+  commit it deploys, from that commit's build. `<slug>` is this project's: no
+  project runs another's image. Or an official image with a tag: `postgres`,
+  `redis`, `nginx`, `caddy`, `httpd`, `mariadb`, `mysql`, `mongo`, `memcached`
+  (e.g. `postgres:17-alpine`). No `build:`, and no image from any registry but
+  those.
 - **Exactly one public service** with labels `golem.public: "true"` and
   `golem.port: "<port it listens on>"`. Traffic for the URL goes there. No
   `ports:`; services reach each other by service name on the project network.
@@ -54,7 +57,7 @@ Minimal example (a static site):
 ```yaml
 services:
   web:
-    image: ghcr.io/<org>/<slug>
+    image: golem.local/<slug>
     mem_limit: 32m
     labels:
       golem.public: "true"
@@ -66,7 +69,7 @@ With a database:
 ```yaml
 services:
   app:
-    image: ghcr.io/<org>/<slug>
+    image: golem.local/<slug>
     mem_limit: 256m
     environment:
       DATABASE_URL: postgres://app:app@db:5432/app
@@ -94,13 +97,18 @@ passwords like this are fine. Prefer SQLite in a named volume when it's enough.
 
 - **A rule was broken:** the deployer's reasons say which; fix
   `deploy/compose.yml` to follow the rules above.
-- **Image not found:** CI didn't push it. The workflow must push
-  `ghcr.io/${{ github.repository }}:${{ github.sha }}` on pushes to `main`, and a
-  PR's commit (`github.event.pull_request.head.sha`) when it has the `preview`
-  label: a staged change's or a trial's preview runs that (skills/new-repo.md).
-- **No matching manifest / exec format error:** the image was built for another
-  architecture. Set the workflow's `platforms:` to `$GOLEM_PLATFORM`
-  (skills/new-repo.md).
+- **No image for this commit:** its build uploaded no artifact named
+  `golem-image`. The workflow must build the image to a file and upload it on
+  pushes to `main`, and for a PR's commit when it has the `preview` label: a
+  staged change's or a trial's preview runs that (skills/new-repo.md). golem has
+  already run the build again once, so the workflow itself is what's missing it.
+- **The image file was refused:** the reason names the file and what's wrong. It
+  may name only `golem.local/<slug>:<sha>` (and `golem.local/<slug>/<name>:<sha>`):
+  one tag per image, the repo's name and the commit, built with
+  `outputs: type=docker`. An image `deploy/compose.yml` names that the build
+  didn't make is refused too.
+- **Exec format error:** the image was built for another architecture. Set the
+  workflow's `platforms:` to `$GOLEM_PLATFORM` (skills/new-repo.md).
 - **Didn't respond:** the app crashed or listens on another port or interface. It
   must listen on `0.0.0.0` at `golem.port`. The logs in the problem (or
   `golem-deploy logs`) say which.

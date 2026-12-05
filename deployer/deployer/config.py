@@ -48,11 +48,10 @@ class Settings:
         # None of the GitHub tokens is required. The deployer reads GitHub with the box's App once
         # one is connected from Settings (github_app.py), and a project's own images come from its
         # builds on GitHub (images.py). The registry pair, while a box still has both, keeps
-        # ghcr.io/<org>/ images allowed for a project that hasn't moved yet; local mode's hello
-        # is still built under that name.
+        # ghcr.io/<org>/ images allowed for a project that hasn't moved yet.
         if bool(registry_user) != bool(registry_token):
             raise SystemExit("DEPLOYER_REGISTRY_USER and DEPLOYER_REGISTRY_TOKEN go together: set both, or neither")
-        ghcr = bool(registry_user and registry_token) or git_source == "local"
+        ghcr = bool(registry_user and registry_token)
         org = env.get("GITHUB_ORG", "")
         base_domain = env.get("BASE_DOMAIN", "")
         if not org or not base_domain:
