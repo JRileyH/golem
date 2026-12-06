@@ -12,6 +12,10 @@ test:
 copy:
     cd golem && uv run python -m golem.copytext ../copy.md
 
+# golem on this laptop to click around: demo projects, faked workers, no Docker; restarts on changes (--fresh starts over, --port N)
+dev *args:
+    cd golem && uv run python -m golem.dev {{args}}
+
 # Write what each built-in agent block is told to golem/tests/golden/composed, then review the diff
 compose-builtins:
     cd golem && uv run python -m golem.compose

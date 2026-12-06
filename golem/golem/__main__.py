@@ -27,19 +27,22 @@ log = logging.getLogger("golem")
 
 
 async def main() -> None:
+    await serve(Settings.from_env(), os.environ)
+
+
+async def serve(settings: Settings, env, port: int = 8000, host: str = "0.0.0.0") -> None:
+    """golem with these settings, its secrets from `env`: on a box, the environment; on a
+    laptop, nothing (dev.py)."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)  # a line per request otherwise
-    settings = Settings.from_env()
     settings.state_dir.mkdir(parents=True, exist_ok=True)
     # A new install starts empty, and takes nothing from the org unasked: adopting brings a repo back.
     store = Store(settings.state_dir / "golem.db")
 
-    deployer = DeployerClient(
-        settings.deployer_url, os.environ.get("DEPLOYER_SECRET", ""), os.environ.get("DEPLOYER_ADMIN_SECRET", "")
-    )
+    deployer = DeployerClient(settings.deployer_url, env.get("DEPLOYER_SECRET", ""), env.get("DEPLOYER_ADMIN_SECRET", ""))
     # Each project's GitHub token, from the box's App in the deployer; GH_TOKEN (GOLEM_GITHUB_TOKEN),
     # the old way, while no App is connected.
-    tokens = Tokens(deployer, os.environ.get("GH_TOKEN", ""))
+    tokens = Tokens(deployer, env.get("GH_TOKEN", ""))
     if settings.harness == "fake":
         harness, workspace = FakeHarness(), LocalWorkspace(settings.workspace_dir)
         agents = {"opencode": harness}
@@ -58,9 +61,9 @@ async def main() -> None:
     bot = Bot(settings, store, chat, scheduler, harness, workspace, prompts, deployer)
 
     # With the fake harness there's no deployer to hold an App: Settings says GitHub is off.
-    github = GitHub(settings, deploys, tokens, bool(os.environ.get("GH_TOKEN")))
+    github = GitHub(settings, deploys, tokens, bool(env.get("GH_TOKEN")))
     app = create_app(settings, store, scheduler, bot, push, github)
-    server = uvicorn.Server(uvicorn.Config(app, host="0.0.0.0", port=8000, access_log=False))
+    server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, access_log=False))
     app.state.events.stopping = lambda: server.should_exit  # open pages' streams end, so a restart needn't wait on them
     log.info("started: the web app is at %s", settings.url("golem"))
     await asyncio.gather(server.serve(), scheduler.run_forever())

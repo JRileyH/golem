@@ -76,6 +76,7 @@ Run `just` to list recipes. The common ones:
 
 ```sh
 just test        # deployer and golem test suites
+just dev         # golem on this laptop at golem.localhost:8700 (password dev): demo data, faked workers, restarts on changes
 just up          # build and start the stack
 just logs <svc>  # follow a service's logs
 just down        # stop the stack (keeps volumes)

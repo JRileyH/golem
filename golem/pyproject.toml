@@ -19,6 +19,7 @@ package = false
 dev = [
     "httpx2>=2.16.0",
     "pytest>=9.1.1",
+    "watchfiles>=1.3.0",
 ]
 
 [tool.pytest.ini_options]
