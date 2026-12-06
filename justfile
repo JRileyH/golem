@@ -8,6 +8,10 @@ test:
     cd deployer && uv run pytest -q
     cd golem && uv run pytest -q
 
+# Every word the web app shows, page by page, in copy.md: rendered from demo data on a throwaway golem (needs nothing running)
+copy:
+    cd golem && uv run python -m golem.copytext ../copy.md
+
 # Write what each built-in agent block is told to golem/tests/golden/composed, then review the diff
 compose-builtins:
     cd golem && uv run python -m golem.compose

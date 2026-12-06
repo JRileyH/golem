@@ -77,4 +77,5 @@ just test        # deployer and golem test suites
 just up          # build and start the stack
 just logs <svc>  # follow a service's logs
 just down        # stop the stack (keeps volumes)
+just copy        # every word the web app shows, by page and element, in copy.md (demo data, nothing running)
 ```

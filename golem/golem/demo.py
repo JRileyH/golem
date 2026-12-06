@@ -30,6 +30,12 @@ def main() -> None:
     store = Store(settings.state_dir / "golem.db")
     talk = Talk(store)
     scheduler = Scheduler(settings, store, talk, FakeHarness(), LocalWorkspace(settings.workspace_dir), Prompts(settings), None)
+    fill(store, scheduler)
+    print("Demo projects: tree-cards, leaf-peeper, birds, tip-calc, recipes, moss-map.")
+
+
+def fill(store: Store, scheduler: Scheduler) -> None:
+    """The demo's projects and jobs, written into an empty golem's database (copytext.py uses it too)."""
     walk = Walker(store, scheduler)
 
     trees = walk.project("tree-cards", "Tree Cards", "A flashcard game for northeastern US trees.", tag="Game")
@@ -89,7 +95,6 @@ def main() -> None:
     walk.wait(job, "Three styles for the map pins. Pick one, or say what you'd change.")
 
     store.add_message(STATUS, "golem", "Upgraded golem to 4af06fb: workflows.")
-    print("Demo projects: tree-cards, leaf-peeper, birds, tip-calc, recipes, moss-map.")
 
 
 class Walker:

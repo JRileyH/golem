@@ -19,3 +19,6 @@ __pycache__/
 
 # comparison CSVs (just compare)
 /compare/
+
+# the web app's words (just copy)
+/copy.md
