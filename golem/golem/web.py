@@ -1006,8 +1006,18 @@ def create_app(
         if not text:
             return _back(form, "Write something first.")
         trial = trials.open_trial(store, project.slug)
-        shows = widget.showing(request.cookies.get(trials.cookie(project.slug), ""), store.staged_jobs(project.slug),
-                               store.arms(trial.id) if trial else [])  # fmt: skip
+        viewing = request.cookies.get(trials.cookie(project.slug), "")
+        if change := _int(form.get("change")):  # a change to the staged change the site shows: built again on its branch
+            job = store.job(change)
+            if job is None or job.slug != project.slug or staged.variant(job) != viewing:
+                return _back(form, "That staged change isn't what this site shows you any more.")
+            pointed = pointing.dumps(pointing.read(form.get("pointed", ""), site))  # what it shows is this change's own branch
+            try:
+                said = await control.change(job.id, text, pointed=pointed)
+            except ControlError as e:
+                return _back(form, str(e))
+            return RedirectResponse(f"{back}?msg={quote(said)}&asked={job.id}", status_code=303)
+        shows = widget.showing(viewing, store.staged_jobs(project.slug), store.arms(trial.id) if trial else [])
         pointed = pointing.read(form.get("pointed", ""), site, shows)
         job = await bot.ask(project, text, pointed=pointing.dumps(pointed))
         said = f"Started job #{job.id}: {plan.title(job)}."
@@ -1071,6 +1081,8 @@ def create_app(
                     message = await control.pick_arm(_int(form.get("trial")), value, form.get("note", ""))
                 case "staged-promote":
                     message = await control.promote(job)
+                case "staged-change":
+                    message = await control.change(job, value)
                 case "staged-drop":
                     message = await control.drop(job)
                 case "rename":

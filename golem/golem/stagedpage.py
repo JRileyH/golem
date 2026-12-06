@@ -1,5 +1,5 @@
 """A project's Staged tab (docs/ux/pages/staged.md): its staged changes, each a preview at the live
-site's address for the Architect alone, to look at, promote or drop (staged.py); and whether its
+site's address for the Architect alone, to look at, promote, change or drop (staged.py); and whether its
 changes are staged at all (YOLO: straight to live). The same list is the widget's Staged tab, on
 the site itself (widget.py).
 """
@@ -10,12 +10,12 @@ import json
 from html import escape
 
 from . import plan
-from .pages import _hidden, setting_row, settings_card
+from .pages import CHANGE_HINT, _hidden, reply_form, setting_row, settings_card
 from .staged import Item
 from .store import Project
 
 # Each staged change's state, in a word for its badge, and its tone (pages.badge's colours).
-WHERE = {"building": ("Building", "running"), "ready": ("Ready to look at", "waiting"),
+WHERE = {"building": ("Building", "running"), "changing": ("Changing", "running"), "ready": ("Ready to look at", "waiting"),
          "rebuilding": ("Rebuilding", "running"), "promoting": ("Going live", "running")}  # fmt: skip
 
 
@@ -65,13 +65,14 @@ def changes(project: Project, items: list[Item], why_not: str, signed_in: bool) 
                 f"<form method=post action=/act class=inline onsubmit='return confirm({confirm})'>"
                 f"{_hidden(action='staged-drop', job=job.id, back=back)}<button>Drop it</button></form>"
             )
+        change = f"<p class=hint>{escape(CHANGE_HINT)}</p>{reply_form(job, 'What to change…', back, action='staged-change')}" if signed_in and i.ready else ""
         rows.append(
             f"<li><div class=row-head><b>{escape(plan.title(job))}</b><span class='badge {tone}'>{word}</span></div>"
-            f"<p class=muted>{' · '.join(notes)}</p>" + (f"<div class=row-form>{acts}</div>" if acts else "") + "</li>"
+            f"<p class=muted>{' · '.join(notes)}</p>" + (f"<div class=row-form>{acts}</div>" if acts else "") + change + "</li>"
         )
     return (
         "<section class='card staged'><h2>Staged changes</h2><p class=sub>Each is the live site with that one change on top, "
-        f"on its own copy of the live data, for you alone, until you promote or drop it.</p><ol class=links-list>{''.join(rows)}</ol></section>"
+        f"on its own copy of the live data, for you alone, until you promote or drop it. Say what to change and it's built again.</p><ol class=links-list>{''.join(rows)}</ol></section>"
     )
 
 
@@ -91,7 +92,7 @@ def shipping(project: Project, why_not: str) -> str:
         rows = setting_row("Ships", control, "A request can say either way for itself.")
     how = (
         "<p>Each change is built as a preview at the live site's address, for you only, on a copy of its data. See it, "
-        "here or in golem's widget on the site, shows you it there in place of the live site; then promote it or drop it. "
+        "here or in golem's widget on the site, shows you it there in place of the live site; then promote it, say what to change, or drop it. "
         "Anything else going live first rebuilds it on top, so what you promote is what you saw. YOLO skips that: "
         "changes go straight to the live site.</p>"
     )

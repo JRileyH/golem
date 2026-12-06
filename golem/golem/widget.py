@@ -19,10 +19,11 @@ both remembered on that site. The panel's inside is golem's own page, /widget/<t
   the page says reaches golem without their click.
 - It has tabs, so it can do more without taking more room: Ask, to ask for a change to what's on
   the page, pointing at the elements it's about (pointing.py: the job's agents get the page and
-  each element, its selector, text, attributes, look and HTML); Staged, to see each staged
-  change's preview at the site's own address and promote or drop it (staged.py); and Trials, to
-  see a trial's arms the same way and pick one (trials.py). Staged and Trials switch what the
-  site shows by the project's cookie, so one preview shows at a time.
+  each element, its selector, text, attributes, look and HTML), or, on a staged change's preview,
+  a change to that change; Staged, to see each staged change's preview at the site's own address
+  and promote or drop it (staged.py); and Trials, to see a trial's arms the same way and pick one
+  (trials.py). Staged and Trials switch what the site shows by the project's cookie, so one
+  preview shows at a time.
 """
 
 from __future__ import annotations
@@ -38,7 +39,7 @@ from .trials import Side
 
 COOKIE = "golem-widget"  # on a browser where the Architect is signed in to golem: the apps load the panel
 TABS = (("ask", "Ask"), ("staged", "Staged"), ("trials", "Trials"))  # (key, name): what the panel can do, a tab each
-SHOWN = ("ready", "promoting")  # a staged change whose preview is up to look at
+SHOWN = ("ready", "changing", "promoting")  # a staged change whose preview is up to look at (changing: the one before the change)
 
 
 def slug_of(site: str, base_domain: str) -> str:
@@ -99,7 +100,7 @@ def page(parent: str, cookie_domain: str, secure: bool, project: Project | None,
         body = (
             f"<nav class=tabs role=tablist>{tabs}</nav>"
             + (f"<p class=flash>{escape(flash)}" + (f" <a href='/p/{escape(project.slug)}/jobs/{asked}' target=_blank rel=noopener>Open ↗</a>" if asked else "") + "</p>" if flash else "")
-            + f"<section data-panel=ask role=tabpanel>{_ask(project, site, showing(now, [i.job for i in items], [s.job for s in sides]))}</section>"
+            + f"<section data-panel=ask role=tabpanel>{_ask(project, site, showing(now, [i.job for i in items], [s.job for s in sides]), _shown(items, now))}</section>"
             + f"<section data-panel=staged role=tabpanel>{_staged(project, items, now, shown, site)}</section>"
             + f"<section data-panel=trials role=tabpanel>{_trials(project, trial, sides, now, up, site)}</section>"
         )
@@ -110,26 +111,37 @@ def page(parent: str, cookie_domain: str, secure: bool, project: Project | None,
     )
 
 
-def _ask(project: Project, site: str, shows: str) -> str:
+def _shown(items: list[Item], viewing: str) -> Job | None:
+    """The staged change whose preview the site shows this browser, if it's ready to change."""
+    return next((i.job for i in items if i.ready and viewing and staged.variant(i.job) == viewing), None)
+
+
+def _ask(project: Project, site: str, shows: str, changing: Job | None = None) -> str:
     """A request about what's on the page, pointing at what it's about: the panel's script fills in
-    the page and what's picked (PANEL_JS), and sends them only with the request."""
+    the page and what's picked (PANEL_JS), and sends them only with the request. On a staged
+    change's preview, ready to look at (`changing`), it can be a change to that change instead
+    (Scheduler.change): built again on its branch, its preview comes back to look at."""
     ships = ("YOLO is on here: it goes straight to the live site." if project.yolo
              else "It's staged: its preview shows up under Staged, to promote.")  # fmt: skip
     seeing = (f"<p class=sub>You're looking at {escape(shows)}. This asks for a new change to the live site, built without it.</p>"
               if shows else "")  # fmt: skip
+    buttons = "<button class=primary>Ask golem</button>"
+    if changing is not None:
+        seeing = (f"<p class=sub>You're looking at {escape(shows)}. <b>Change this one</b> builds it again with what you say, for you to "
+                  "look at before you promote it; <b>New change</b> asks for one of its own, built without it.</p>")  # fmt: skip
+        buttons = f"<button class=primary name=change value={changing.id}>Change this one</button><button>New change</button>"
     return (
         f"<form method=post action='/widget/{escape(site)}/ask' class=ask>"
         "<input type=hidden name=pointed>"
         "<textarea name=text rows=3 required maxlength=8000 placeholder='What should change? Point at things to show what you mean…' "
         "aria-label='What you would like changed'></textarea>"
-        "<div class=row><button type=button data-pick aria-pressed=false>Point at something</button>"
-        "<button class=primary>Ask golem</button></div>"
+        f"<div class=row><button type=button data-pick aria-pressed=false>Point at something</button>{buttons}</div>"
         "<ol class=picked aria-label='What you pointed at'></ol>"
         f"<p class=sub data-where>On this page.</p>{seeing}<p class=sub>{ships}</p></form>"
     )
 
 
-WHERE = {"building": "being built", "ready": "ready to look at", "rebuilding": "being built again on top of what went live",
+WHERE = {"building": "being built", "changing": "being changed as you asked", "ready": "ready to look at", "rebuilding": "being built again on top of what went live",
          "promoting": "going live"}  # fmt: skip
 
 
@@ -169,7 +181,8 @@ def _staged(project: Project, items: list[Item], viewing: str, shown: set[str], 
     return (
         f"<div class=views role=group aria-label='What this site shows you'>{buttons}</div><ul class=arms>{''.join(rows)}</ul>"
         "<p class=sub>Each is the live site with that one change on top, on its own copy of the live data, until you promote or "
-        f"drop it. Promoting one rebuilds the others on top of it. <a href='/p/{escape(project.slug)}/staged' target=_blank rel=noopener>On golem ↗</a></p>"
+        "drop it. Promoting one rebuilds the others on top of it. To change one, show it and say what to change under Ask. "
+        f"<a href='/p/{escape(project.slug)}/staged' target=_blank rel=noopener>On golem ↗</a></p>"
     )
 
 

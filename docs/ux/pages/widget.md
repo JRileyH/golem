@@ -5,7 +5,7 @@ A panel golem puts on every page of every project's live site, only for the Arch
 `/widget/<site>` (`widget.page`) in an iframe. It isn't part of golem's frame.
 
 What it's for: things the Architect does while looking at the live site: ask for a change by
-pointing at things on the page, flip between and promote staged changes, and compare and pick
+pointing at things on the page, flip between, change and promote staged changes, and compare and pick
 a trial's arms.
 
 ## When it shows
@@ -26,6 +26,7 @@ a trial's arms.
 │ │ Ask:                                        │ │
 │ │ [What should change? Point at things…     ] │ │
 │ │ [Point at something] [Ask golem]            │ │
+│ │   on a staged preview, ready: [Change this one] [New change]
 │ │ • div “Quiz” ×  (what was pointed at)       │ │
 │ │ On this page.                               │ │
 │ │ It's staged: its preview shows up under     │ │
@@ -49,8 +50,8 @@ a trial's arms.
 
 1. **Shell**: grip ⋮⋮, "golem", tuck "–"; when tucked, a side tab. Where it sits and whether it's tucked are kept per browser.
 2. **Widget tabs**: Ask · Staged (count) · Trials (count). It opens on the first tab with something waiting, else the last one used.
-3. **Ask** → `POST /widget/<site>/ask`: the text box, **Point at something** (up to 5 picks), **Ask golem**, the list of what was picked, "On this page.", and how it ships (staged or YOLO). Success: a Toast with **Open ↗** → the job's Job pane.
-4. **Staged**: view buttons (Live + each change) set the preview cookie and reload. One row per change with **#id ↗** → its Job pane, its status, **Promote** and **Drop**, then **On golem ↗** → the project's Staged tab. Empty: "Nothing staged on <name>."
+3. **Ask** → `POST /widget/<site>/ask`: the text box, **Point at something** (up to 5 picks), **Ask golem**, the list of what was picked, "On this page.", and how it ships (staged or YOLO). Success: a Toast with **Open ↗** → the job's Job pane. While the site shows a staged change's preview that's ready to look at, **Ask golem** becomes **Change this one** (`change=<job>`: what you said and pointed at go to that change's build, `Scheduler.change`, and its preview comes back to look at) and **New change** (a job of its own, built without it).
+4. **Staged**: view buttons (Live + each change) set the preview cookie and reload. One row per change with **#id ↗** → its Job pane, its status ("being changed as you asked" while a change you asked for is built), **Promote** and **Drop**, a line saying to change one by showing it and using Ask, then **On golem ↗** → the project's Staged tab. Empty: "Nothing staged on <name>."
 5. **Trials**: the open trial (↗ its Trial page, under the project), view buttons Live / A / B, arm rows, and the pick form. Empty: "No trial waiting on <name>. Trials ↗" (→ the project's Trials tab).
 
 ## How you get here

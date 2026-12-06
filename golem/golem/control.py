@@ -31,7 +31,7 @@ from __future__ import annotations
 import re
 from dataclasses import replace
 
-from . import insights, modes, options, plan, shipments, stepreport, triage, upkeep
+from . import insights, modes, options, plan, pointing, shipments, staged, stepreport, triage, upkeep
 from .proposals import LENSES, WAITING, kinds
 from .scheduler import Outcome, Scheduler
 from .deployer_client import KEEP_MAX, KEEP_MIN
@@ -541,6 +541,21 @@ class Control:
         except ValueError as e:
             raise ControlError(str(e)) from None
 
+    async def change(self, job_id: int, text: str, pointed: str = "") -> str:
+        """The Architect would change a staged change, neither promoting nor dropping it: it's built
+        again with what they said, and comes back to its preview (staged.py). `pointed`: what they
+        pointed at on its preview in golem's widget (pointing.py), for the agent, as data."""
+        job, project = self._job(job_id)
+        text = text.strip()[:4000]
+        if not text:
+            raise ControlError("Say what to change first.")
+        try:
+            message = await self.scheduler.change(job, text + pointing.for_agent(pointed), said=text)
+        except ValueError as e:
+            raise ControlError(str(e)) from None
+        await self.scheduler.chat.heard(project.slug, text + pointing.aside(pointed), job=job.id)
+        return message
+
     async def drop(self, job_id: int) -> str:
         """The Architect drops a staged change: it never goes live (staged.py)."""
         job, _ = self._job(job_id)
@@ -574,6 +589,9 @@ class Control:
                 self.store.add_note(job.id, text[:4000], node_id=step.node_id)
             await self.scheduler.chat.heard(project.slug, f"For {step.name}: {text[:4000]}", job=job.id, step=step.id or None)
             return f"{step.name} gets that when it starts."
+        at = plan.current(self.store.steps(job.id)) if job.state == "waiting" else None
+        if at is not None and at.kind == staged.BLOCK and job.staged == staged.STAGED:  # a note to a staged change waiting on them: a change to it
+            return await self.change(job.id, text)
         self.store.add_note(job.id, text[:4000])
         await self.scheduler.chat.heard(project.slug, text[:4000], job=job.id)
         if job.state == "waiting":

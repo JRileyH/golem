@@ -16,6 +16,8 @@ out from where the job has been, by rules a person would use.
 - A Design step that writes the guide is about the Architect's pick.
 - A Fix step is about what failed (its problem, which golem adds anyway).
 - A block can say which earlier block it's about (`about`), and then it's that block's work.
+- Any step right after a staged change's promote block, sent back by the Architect asking for a
+  change to its preview (staged.reviser), is about that change.
 
 Pure: from the job's copy of its workflow (blocks by flattened id), its steps, and the step.
 """
@@ -30,6 +32,11 @@ from .store import Step
 SHIPPED = ("push",)  # the work up to here went out
 LOOK_PAST = ("review", "docs")  # what a Build looks past for what it's building from: a plan's review, say
 REPLIED = "The Architect tried it, and their reply is under \"The Architect's feedback\": what they asked for comes first."
+CHANGED = (
+    "The Architect looked at this change's preview (its branch, built and running on a copy of the live site's data) and asked "
+    "for a change to it, under \"The Architect's feedback\". Make that change on top of the work on this branch, and keep the "
+    "rest of it as it is: they'll look at the preview again before it goes live."
+)
 
 
 @dataclass
@@ -43,6 +50,9 @@ def about(nodes: dict[str, dict], trace: list[Step], step: Step, request: str = 
     stage = node.get("stage") or ""
     earlier = [s for s in sorted(trace, key=lambda s: s.position) if s.id and s.position < step.position]
     done = [s for s in earlier if s.state in ("done", "skipped", "failed")]
+    last = next((s for s in reversed(done) if s.node_id), None)  # past what golem put in (a catch-up with main)
+    if last and last.kind == "promote" and last.port == "change":  # a staged change's preview the Architect would change
+        return About(CHANGED)
     if node.get("about"):
         target = _sibling(step.node_id, node["about"])
         visits = [s for s in done if s.node_id == target and s.state == "done"]

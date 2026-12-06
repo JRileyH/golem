@@ -49,7 +49,8 @@ Staged change (step "promote")         │ └──────────┘ 
 │ Staged: only you see it…       │     │ Or pick with what you'd change…      │
 │ [See it ↗] [Promote to live]   │     │ [B, but bigger… or: other opt][Send] │
 │ [Drop it]                      │     └──────────────────────────────────────┘
-│ (no reply box)                 │      Design rounds add: Open the doc ↗,
+│ Or say what to change…         │      Design rounds add: Open the doc ↗,
+│ [What to change…]       [Send] │
 └────────────────────────────────┘      "My pick:", "Also to decide:"
 
 Trial arm (step "pick")                Question / hint (anything else)
@@ -67,6 +68,7 @@ Trial arm (step "pick")                Question / hint (anything else)
 | Send (reply box) | `note` | Toast "Sent. Picking the job back up." |
 | Pick A | `note` value=A | same as replying "A" |
 | Promote to live / Drop it | `staged-promote` / `staged-drop` | the Widget's Staged tab has the same two |
+| Send (a staged change's reply box) | `staged-change` | back to its build with what you said; its preview comes back to look at (`Scheduler.change`). A plain `note` to a job waiting there does the same |
 | Compare them | link to `/trials/<id>` | the pick happens on the Trial page or in the Widget |
 
 ## Job card (Now)
@@ -252,6 +254,7 @@ Every `/act` post. Each control names its `action`, and each action is handled i
 | `tag-add`, `tag-rename`, `tag-color`, `tag-delete` | golem Settings → Tags |
 | `trial-pick` | Trial page: Pick one; Widget: Trials tab |
 | `staged-promote`, `staged-drop` | Staged Ask card; Staged tab; Widget: Staged tab |
+| `staged-change` | Staged Ask card; Staged tab (a ready one's reply box). The Widget's Ask tab does it by its own form: Change this one |
 | `rename`, `project-slug`, `project-delete` | Project settings: Name and address, Delete |
 | `upgrade`, `check-version`, `auto-upgrade` | golem Settings: golem (version) |
 | `github-check`, `github-disconnect` | golem Settings: GitHub |

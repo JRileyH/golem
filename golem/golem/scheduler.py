@@ -1815,10 +1815,12 @@ class Scheduler:
             await self.send_image(project, folder / image, caption if i == 0 else f"{option.letter} ({i + 1})")
 
     async def do_promote(self, job: Job, project: Project, step: Step) -> Outcome:
-        """A staged change, its preview up: wait for the Architect to promote it to the live site or
-        drop it (staged.py). Promoted, it goes back to the lint before its last push to ship (the next
-        time here, once that's live, on to End); dropped, on to End, which closes its PR. Something
-        went live since its preview was built: it's built again on top, on a fresh copy of the data."""
+        """A staged change, its preview up: wait for the Architect to promote it to the live site,
+        change it or drop it (staged.py). Promoted, it goes back to the lint before its last push to
+        ship (the next time here, once that's live, on to End); dropped, on to End, which closes its
+        PR; changed, back to the block that built it (Scheduler.change takes that on itself).
+        Something went live since its preview was built: it's built again on top, on a fresh copy
+        of the data."""
         steps = self.store.steps(job.id)
         visits = [s for s in steps if s.kind == staged.BLOCK and s.id != step.id]
         if job.staged == staged.PROMOTE:
@@ -1836,13 +1838,38 @@ class Scheduler:
                            port="refresh")  # fmt: skip
         if step.state != "waiting":  # here with its preview freshly up: the Architect's told
             view = f"{self.settings.url('golem')}/staged/{job.id}/view"
-            if any(s.port == "refresh" for s in visits):
+            back = visits[-1].port if visits else ""  # how it last left here: built again on top, or changed as they asked
+            if back == "refresh":
                 await self.say(project, f"{plan.title(job)} is built again on top of what just went live: look at it again before you promote it.\n{view}",
                                notice=True)  # fmt: skip
+            elif back == staged.CHANGE:
+                await self.say(project, f"{plan.title(job)} is changed as you asked: look at it again before you promote it.\n{view}", notice=True)
             else:
                 await self.say(project, f"Staged: {plan.title(job)}. Only you see it, on the live site's address with golem's widget, "
-                                        f"or this link shows it to your browser. Promote it to go live, or drop it.\n{view}")  # fmt: skip
-        return Outcome("checkin", "Staged: waiting for you to promote it or drop it.")
+                                        f"or this link shows it to your browser. Promote it to go live, say what to change, or drop it.\n{view}")  # fmt: skip
+        return Outcome("checkin", staged.WAITING)
+
+    async def change(self, job: Job, text: str, said: str = "") -> str:
+        """The Architect would change a staged change, neither promoting nor dropping it: `text`
+        goes to the block that built it, on the same branch, and it comes back to its promote block
+        with its preview built again (staged.py). `said`: their words as the step's summary shows
+        them, if `text` carries more (what they pointed at in golem's widget)."""
+        at = plan.current(self.store.steps(job.id))
+        if job.staged != staged.STAGED or job.state != "waiting" or at is None or at.kind != staged.BLOCK:
+            raise ValueError(f"Job {job.id} isn't staged and waiting on you" + (": its preview is being built again on top of what went live."
+                             if job.staged == staged.STAGED and job.state in ACTIVE else "."))  # fmt: skip
+        if not text.strip():
+            raise ValueError("Say what to change first.")
+        snap = plan.snapshot(job)
+        if staged.CHANGE not in snap["edges"][staged.BLOCK]:  # a copy taken before the promote block had a way back
+            snap = staged.changeable(snap)
+            self.store.update_job(job.id, graph=json.dumps(snap), graph_hash=engine.digest(snap))
+        self.store.add_note(job.id, text.strip(), node_id=snap["edges"][staged.BLOCK][staged.CHANGE])
+        job = self.store.update_job(job.id, staged=staged.BUILDING)
+        words = _first_line(said or text, 200)
+        await self.settle(job, self.store.project(job.slug), at, Outcome("done", f"You asked for a change: “{words}”", port=staged.CHANGE))
+        self.wake()
+        return f"Changing {plan.title(job)}: you'll see it again once its preview's built."
 
     async def promote(self, job: Job) -> str:
         """The Architect promotes a staged change: what they saw in its preview ships to the live site (staged.py)."""

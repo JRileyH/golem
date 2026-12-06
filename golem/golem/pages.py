@@ -21,7 +21,7 @@ from datetime import UTC, datetime, timedelta
 from html import escape
 from pathlib import Path
 
-from . import brand, glance, memory, options, plan, pointing, progress, pwa, trials
+from . import brand, glance, memory, options, plan, pointing, progress, pwa, staged, trials
 from .control import SKIPPED
 from .glance import Glance
 from .insights import Eta, Tally, estimate
@@ -59,7 +59,8 @@ DOES = {
     "sync": "Brings the job's branch up to date with main where its turn at building or shipping begins, when "
     "changes on a project take turns. If what shipped since conflicts with it, a resolve step goes in to merge them.",
     "promote": "A staged change, its preview up at the live site's address for you only, waits for you to promote it (it "
-    "ships to the live site from its push on) or drop it (its PR closes). Should anything else go live first, its preview is "
+    "ships to the live site from its push on), change it (what you'd change goes back to the block that built it, and its "
+    "preview's built again) or drop it (its PR closes). Should anything else go live first, its preview is "
     "built again on top, on a fresh copy of the live data, so what you promote is what you saw.",
     "pick": "A trial's arm, its work on its PR, waits for your pick on the Trials page. The arm you pick ships from "
     "its push on; the other closes its PR.",
@@ -291,7 +292,7 @@ def headline(lane: LaneData, now: datetime) -> str:
     if job.state == "waiting":
         step = plan.current(lane.steps)
         asks = {"checkin": "Waiting for you to try it.", "choose": "Waiting for your pick.", "pick": "Done: waiting for your pick in its trial.",
-                "promote": "Staged: waiting for you to promote it or drop it."}  # fmt: skip
+                "promote": staged.WAITING}  # fmt: skip
         return asks.get(step.kind if step else "", "Has a question for you." if job.resume_session else "Needs a hint from you.")
     piece = progress.current(progress.pieces(lane.steps))
     if piece is None:
@@ -367,13 +368,15 @@ def ask_card(lane: LaneData, signed_in: bool, back: str) -> str:
         body = f"<p>{escape(plan.last_said(lane.steps) or 'It’s live: have a look.')}</p><div class=row-form><a class=button href='{escape(lane.site)}' target=_blank rel=noopener>Try it ↗</a>"
         body += (approve_button(job, step, "Approve", back) if signed_in else "") + "</div>"
         hint, placeholder = "Or say what to change.", "What to change…"
-    elif step.kind == "promote":  # a staged change: look at its preview on the live site, then promote or drop it
+    elif step.kind == "promote":  # a staged change: look at its preview on the live site, then promote, change or drop it
         view = f"/staged/{job.id}/view"
         buttons = (action_form("staged-promote", "Promote to live", job=job.id, back=back) + action_form("staged-drop", "Drop it", job=job.id, back=back,
                    confirm=f"Drop {plan.title(job)}? Its PR closes and its preview goes.")) if signed_in else ""  # fmt: skip
         body = (f"<p>Staged: only you see it, at the live site's address. Look at it there (golem's widget switches between it and the live "
                 f"site), then promote it to go live, or drop it.</p><div class=row-form><a class=button href='{view}' target=_blank rel=noopener>See it ↗</a>"
                 f"{buttons}</div>")  # fmt: skip
+        if signed_in:
+            body += f"<p class=hint>{escape(CHANGE_HINT)}</p>" + reply_form(job, "What to change…", back, action="staged-change")
         return f"<section class='ask c{lane.color}'>{body}</section>"
     elif step.kind == "pick":  # a trial's arm: picked on the Trials page, side by side with the other
         body = (f"<p>{escape(trials.label(job, first=True))} is done: compare it with the other arm and pick one to ship.</p>"
@@ -756,9 +759,12 @@ def settings_card(title: str, rows: str, how: str = "", id: str = "", after: str
     return f"<section class='card settings group'{f' id={id}' if id else ''}><h2>{escape(title)}</h2><div class=rows>{rows}</div>{after}{fold}</section>"
 
 
-def reply_form(job: Job, placeholder: str, back: str) -> str:
+CHANGE_HINT = "Or say what to change: it's built again on its branch and comes back here for you to look at."  # a staged change's
+
+
+def reply_form(job: Job, placeholder: str, back: str, action: str = "note") -> str:
     return (
-        f"<form method=post action=/act class=reply data-send>{_hidden(action='note', job=job.id, back=back)}"
+        f"<form method=post action=/act class=reply data-send>{_hidden(action=action, job=job.id, back=back)}"
         f"<textarea name=value rows=1 placeholder='{escape(placeholder)}' required aria-label='{escape(placeholder)}'></textarea>"
         "<button class=primary>Send</button></form>"
     )

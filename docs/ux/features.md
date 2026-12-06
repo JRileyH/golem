@@ -54,7 +54,7 @@ Place names are from the [vocabulary](README.md#vocabulary).
 
 | # | Feature | Where it shows up |
 | --- | --- | --- |
-| F23 | **Staged changes** (preview, promote, drop) | the Staged tab (the list, and Ships: Staged / YOLO); Request box → Ship; Staged Ask card on Now and the Job pane; Widget → Staged tab; `/staged/<id>/view` |
+| F23 | **Staged changes** (preview, promote, change, drop) | the Staged tab (the list, and Ships: Staged / YOLO); Request box → Ship; Staged Ask card on Now and the Job pane; Widget → Staged tab, and Ask → Change this one on a preview; `/staged/<id>/view` |
 | F24 | **Trials** (one change two ways, pick an arm) | the Trials tab and the Trial page under it; Request box → Compare with; Job rows "trial N, arm A"; Trial arm Ask card on Now and the Job pane; Insights → Trials: which mode won; Widget → Trials tab; a passed-over arm's Job row "Not picked" |
 | F25 | **golem's widget** | every project site, where the Architect is signed in; Project settings → golem's widget and lint |
 | F26 | **Lint** (golem's rules checked before every push) | Project settings → golem's widget; the `lint` step in Steps and its Sheet; a report when it can't see pages |

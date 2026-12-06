@@ -4,6 +4,7 @@ Architect only, until they promote it; and YOLO, straight to live."""
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 
 import pytest
@@ -52,7 +53,7 @@ def test_a_change_is_staged_until_promoted_then_ships_what_was_seen_and_its_prev
         merge, deploy, promote = golem.store.steps(job.id)[-3:]
         assert merge.summary == "Not merged: a staged change waits on its PR until you promote it."
         assert deploy.links["preview"] == f"https://golem.unlaunched.dev/staged/{job.id}/view"
-        assert (promote.state, promote.summary) == ("waiting", "Staged: waiting for you to promote it or drop it.")
+        assert (promote.state, promote.summary) == ("waiting", staged.WAITING)
         assert golem.deployer.deploys == [] and golem.deployer.running_variants == {
             ("trees", f"s{job.id}"): golem.workspace.pushed[("trees", f"golem/job-{job.id}")]
         }
@@ -97,7 +98,7 @@ def test_promoting_one_rebuilds_the_others_on_top_so_each_is_seen_with_what_went
         promotes = [s for s in golem.store.steps(b.id) if s.kind == "promote"]
         assert [(s.port, s.summary) for s in promotes] == [
             ("refresh", "Something went live since its preview was built: building it again on top, on a fresh copy of the live data."),
-            ("", "Staged: waiting for you to promote it or drop it."),
+            ("", staged.WAITING),
         ]  # fmt: skip
         resync = next(s for s in golem.store.steps(b.id) if s.kind == "sync" and s.position > promotes[0].position)
         assert resync.summary == "Caught up with main: merged in 1 new commit(s)."
@@ -109,6 +110,68 @@ def test_promoting_one_rebuilds_the_others_on_top_so_each_is_seen_with_what_went
         await golem.control.promote(b.id)
         await golem.finish()
         assert golem.store.job(b.id).state == "done" and len(golem.deployer.deploys) == 2 and golem.deployer.running_variants == {}
+
+    run(go())
+
+
+def test_changing_a_staged_change_builds_it_again_with_what_was_said_and_brings_its_preview_back(golem):
+    async def go():
+        live(golem)
+        job = golem.store.add_job("trees", "change", "add a quiz mode", "feature", title="Quiz Mode")
+        await golem.finish()
+        builds = len([c for c in golem.harness.calls if c.label == "change"])
+        with pytest.raises(ControlError, match="Say what to change first"):
+            await golem.control.change(job.id, "  ")
+
+        said = await golem.control.change(job.id, "make the start button blue")
+        assert said == "Changing Quiz Mode: you'll see it again once its preview's built."
+        job = golem.store.job(job.id)  # taken on at once, though no worker's got to it: it's building again
+        promote = next(s for s in golem.store.steps(job.id) if s.kind == "promote")
+        assert (job.state, job.staged) == ("queued", "building")
+        assert (promote.state, promote.port, promote.summary) == ("done", "change", "You asked for a change: “make the start button blue”")
+        assert staged.item(job, golem.store.steps(job.id)).where == "changing"
+        assert golem.deployer.running_variants.get(("trees", f"s{job.id}"))  # the preview it had stays up meanwhile, on its copy of the data
+        with pytest.raises(ControlError, match="isn't staged and waiting on you"):
+            await golem.control.change(job.id, "and bigger")
+        with pytest.raises(ControlError, match="isn't staged and ready to promote"):
+            await golem.control.promote(job.id)
+
+        await golem.finish()
+        job = golem.store.job(job.id)
+        assert (job.state, job.staged) == ("waiting", "staged")
+        labels = [label for label, _ in kinds(golem, job.id)]
+        after = labels[labels.index("promote") :]
+        assert after == ["promote", "catch up with main", "change", "review", "docs", "catch up with main", *SHIP, "promote"]
+        build = [c for c in golem.harness.calls if c.label == "change"][builds:]
+        assert len(build) == 1 and "make the start button blue" in build[0].prompt
+        assert "asked for a change to it" in build[0].prompt  # what it's about: their change, on top of the branch's work
+        review = next(c for c in golem.harness.calls[::-1] if c.label == "review")
+        assert "make the start button blue" not in review.prompt  # the note went to the build alone
+        assert golem.chat.texts("trees")[-1].startswith("Quiz Mode is changed as you asked: look at it again before you promote it.")
+        assert ("trees", f"s{job.id}") not in golem.deployer.variants_stopped  # its copy of the data stays: no fresh one
+        assert len([v for v in golem.deployer.variant_deploys if v[1] == f"s{job.id}"]) == 2 and golem.deployer.deploys == []
+        assert staged.item(job, golem.store.steps(job.id)).ready
+
+        await golem.control.promote(job.id)
+        await golem.finish()
+        assert golem.store.job(job.id).state == "done" and len(golem.deployer.deploys) == 1 and golem.deployer.running_variants == {}
+
+    run(go())
+
+
+def test_a_note_to_a_staged_change_waiting_on_you_is_a_change_to_it(golem):
+    async def go():
+        live(golem)
+        job = golem.store.add_job("trees", "change", "add a quiz mode", "feature", title="Quiz Mode")
+        await golem.finish()
+        snap = plan.snapshot(golem.store.job(job.id))
+        del snap["edges"]["promote"]["change"]  # staged before the promote block had a way back
+        golem.store.update_job(job.id, graph=json.dumps(snap))
+        assert await golem.control.note(job.id, "the questions should be harder") == "Changing Quiz Mode: you'll see it again once its preview's built."
+        assert plan.snapshot(golem.store.job(job.id))["edges"]["promote"]["change"] == "change"
+        await golem.finish()
+        assert (golem.store.job(job.id).state, golem.store.job(job.id).staged) == ("waiting", "staged")
+        assert "the questions should be harder" in [c for c in golem.harness.calls if c.label == "change"][-1].prompt
 
     run(go())
 
@@ -226,10 +289,15 @@ def test_an_arms_copy_waits_at_a_promote_that_ships_from_the_lint_or_builds_its_
     library = workflows.Library(Store(tmp_path / "golem.db"), REPO / "workflows", "secret")
     snap = staged.with_promote(library.pin(library.get("change"), "change"))
     assert snap["edges"]["ship/deploy"]["pass"] == "promote"
-    assert snap["edges"]["promote"] == {"end": "end", "ship": "ship/lint", "refresh": "ship/lint"}
+    assert snap["edges"]["promote"] == {"end": "end", "ship": "ship/lint", "refresh": "ship/lint", "change": "change"}
     assert engine.happy_path(snap)[-3:] == ["ship/deploy", "promote", "end"]
     with pytest.raises(ValueError, match="unknown block"):  # only golem puts one in
         workflows._block("promote", {})
+    # A change asked for at its preview goes to the block that built it, not a review or docs after it.
+    pinned = {key: staged.with_promote(library.pin(library.get(key), "change")) for key in ("options", "design")}
+    assert {key: snap["edges"]["promote"]["change"] for key, snap in pinned.items()} == {"options": "change", "design": "apply"}
+    del snap["edges"]["promote"]["change"]  # a copy taken before the promote block had a way back gets one
+    assert staged.changeable(snap)["edges"]["promote"]["change"] == "change"
 
 
 # --- the Architect's side: the widget, the job's page, the settings -----------------------------
@@ -315,3 +383,38 @@ def test_its_page_asks_to_promote_it_and_the_settings_and_request_box_say_how_ch
     shipped = golem.store.add_job("trees", "change", "bigger cards", "feature", title="Bigger Cards", release="live")
     asyncio.run(golem.finish())
     assert "<span class='badge finished'>Live</span>" in app.get(f"/p/trees/jobs/{shipped.id}").text
+
+
+def test_its_page_its_tab_and_the_widget_each_take_a_change_to_it(golem, app):
+    live(golem)
+    app.post("/login", data={"password": "pw", "back": "/"})
+    job = golem.store.add_job("trees", "change", "add a quiz mode", "feature", title="Quiz Mode")
+    asyncio.run(golem.finish())
+    page = app.get(f"/p/trees/jobs/{job.id}").text  # the Ask card: promote, drop, or say what to change
+    assert "Or say what to change: it&#x27;s built again on its branch" in page and "name=action value='staged-change'" in page
+    tab = app.get("/p/trees/staged").text
+    assert "name=action value='staged-change'" in tab and "placeholder='What to change…'" in tab
+    r = app.post("/act", data={"action": "staged-change", "job": job.id, "value": "bigger cards", "back": "/p/trees/staged"})
+    assert "Changing Quiz Mode" in r.text and "<span class='badge running'>Changing</span>" in r.text
+    assert "name=action value='staged-change'" not in r.text  # nothing to change till its preview's back
+    asyncio.run(golem.finish())
+
+    site = "trees.unlaunched.dev"
+    html = app.get(f"/widget/{site}").text  # the live site: a request is a new change
+    assert "Change this one" not in html and "<button class=primary>Ask golem</button>" in html
+    app.cookies.set("golem-trees", f"s{job.id}", domain="golem.unlaunched.dev")
+    html = app.get(f"/widget/{site}").text  # its preview: a request can change it
+    assert f"<button class=primary name=change value={job.id}>Change this one</button><button>New change</button>" in html
+    pointed = {"page": {"url": f"https://{site}/quiz", "title": "Quiz", "width": 390, "height": 844},
+               "elements": [{"selector": "main > button.start", "tag": "button", "text": "Start", "html": "<button class=start>Start</button>"}]}
+    r = app.post(f"/widget/{site}/ask", data={"text": "this should be blue", "change": job.id, "pointed": json.dumps(pointed)}, follow_redirects=False)
+    assert r.headers["location"] == f"/widget/{site}?msg=Changing%20Quiz%20Mode%3A%20you%27ll%20see%20it%20again%20once%20its%20preview%27s%20built.&asked={job.id}"
+    note = golem.store.pending_notes(job.id, node_id="change")[-1][1]
+    assert note.startswith("this should be blue\n\nThey asked it from golem's widget") and "main > button.start" in note
+    assert "not on your branch" not in note  # what it showed is this change's own branch
+    assert next(s for s in golem.store.steps(job.id)[::-1] if s.kind == "promote").summary == "You asked for a change: “this should be blue”"
+    assert golem.store.messages("trees")[-1].text == "this should be blue\n\n(Asked on the page /quiz of the site, pointing at the button “Start”.)"
+    asyncio.run(golem.finish())
+    app.cookies.set("golem-trees", "s999", domain="golem.unlaunched.dev")  # showing something else by now
+    r = app.post(f"/widget/{site}/ask", data={"text": "and red", "change": job.id}, follow_redirects=False)
+    assert "isn%27t%20what%20this%20site%20shows%20you" in r.headers["location"]

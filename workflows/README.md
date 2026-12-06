@@ -69,8 +69,10 @@ the usual way on.
   deploy, answer, proposals. `lint`, `checks` and `deploy` pass or fail (the failure goes on
   to the next agent). A trial's arm also gets a `pick` before End, where it waits for
   the Architect's pick (`golem/golem/trials.py`), and a staged change a `promote`, where it
-  waits for them to promote or drop it, or goes back to build its preview again on top of
-  what went live (`golem/golem/staged.py`); only golem puts these in, never a workflow file.
+  waits for them to promote or drop it, goes back to build its preview again on top of
+  what went live, or goes back to the block that built it (the last agent before its first
+  push that isn't a Review or Docs) with what they'd change (`golem/golem/staged.py`); only
+  golem puts these in, never a workflow file.
 - **Container** (`use:`): a whole sub-workflow as one block, its outputs the
   sub-workflow's Output blocks. One can't contain itself.
 - **End** tells the Architect it's done; a sub-workflow ends at its **Outputs** instead.
