@@ -16,12 +16,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from html import escape
 from urllib.parse import quote, urlencode
 
 from . import reports, triage
 from .pages import _hidden, action_form, select_form, setting_row, settings_card
 from .proposalspage import learned, proposals_card, report_line
+from .render import Markup, macros
 from .store import Job, Proposal, Report
 from .watch import span
 
@@ -33,7 +33,7 @@ SHOWN = 200
 ISSUE_URL_MAX = 7000  # characters in a new-issue link: GitHub turns much longer ones away
 DETAIL_MIN = 200  # a detail clipped shorter than this says nothing: left out instead
 
-ABOUT = "<p class=hint>Trouble with golem itself, not with the projects.</p>"
+T = macros("reportspage.html")
 
 
 @dataclass
@@ -53,35 +53,19 @@ class Triage:
     brief: tuple[str, str, str] | None = None  # what golem has learned from the Architect's decisions on its fixes (digest.py)
 
 
-def page(rows: list[Report], state: str, source: str, now: datetime, t: Triage, on_fixes: int = 0) -> str:
+def page(rows: list[Report], state: str, source: str, now: datetime, t: Triage, on_fixes: int = 0) -> Markup:
     """`rows` leave out the reports on a fix waiting above, `on_fixes` of them (docs/ux R9)."""
-    filters = _filters("state", state, STATES, {"source": source}) + _filters("source", source, SOURCES, {"state": state})
-    body = "<div class=card><ol class=reports>" + "".join(_row(r, now) for r in rows) + "</ol></div>" if rows else "<p class=empty>No reports here.</p>"
-    if on_fixes:
-        body += f"<p class=hint>{on_fixes} more {'are' if on_fixes != 1 else 'is'} folded on the fixes waiting above.</p>"
-    # what waits on the Architect, then what happened, then the feature's settings (docs/ux decision U25)
-    return (
-        f"<section class=reports-page>{proposals_card(t.waiting, '/reports', golems=True, cited=t.cited, backlog=t.backlog)}"
-        f"{taken_card(t.taken)}<h2 class=section-title>Reports</h2>"
-        f"{ABOUT}{filters}{body}{decided_card(t.decided)}{triage_card(t, now)}</section>"
-    )
+    filters = Markup().join((_filters("state", state, STATES, {"source": source}), _filters("source", source, SOURCES, {"state": state})))
+    return T.page(proposals_card(t.waiting, "/reports", golems=True, cited=t.cited, backlog=t.backlog), taken_card(t.taken), filters,
+                  [_row(r, now) for r in rows], on_fixes, decided_card(t.decided), triage_card(t, now))  # fmt: skip
 
 
-def maintainers_page(rows: list[Report], state: str, source: str, now: datetime, repo: str, channel: str = "") -> str:
+def maintainers_page(rows: list[Report], state: str, source: str, now: datetime, repo: str, channel: str = "") -> Markup:
     """The page on a box that isn't a golem dev's (GOLEM_DEV): the reports, each with Send to
     maintainers (`send_url`) on `repo`, golem's source on GitHub. No triage and no fixes: golem's
     maintainers make those, in golem's repo."""
-    filters = _filters("state", state, SENT_STATES, {"source": source}) + _filters("source", source, SOURCES, {"state": state})
-    body = (
-        "<div class=card><ol class=reports>" + "".join(_row(r, now, send_url(r, repo, channel) if repo else "") for r in rows) + "</ol></div>"
-        if rows else "<p class=empty>No reports here.</p>"
-    )  # fmt: skip
-    if repo:
-        how = (f"<p class=hint><b>Send to maintainers</b> opens a filled-in issue on <a href='https://github.com/{escape(repo)}/issues'>"
-               f"{escape(repo)}</a>. Read it before you submit: it can quote this golem's logs.</p>")  # fmt: skip
-    else:
-        how = "<p class=hint>Sending to maintainers needs GOLEM_SOURCE: run <code>bin/bootstrap.sh</code> on the box.</p>"
-    return f"<section class=reports-page><h2 class=section-title>Reports</h2>{ABOUT}{how}{filters}{body}</section>"
+    filters = Markup().join((_filters("state", state, SENT_STATES, {"source": source}), _filters("source", source, SOURCES, {"state": state})))
+    return T.maintainers_page(repo, filters, [_row(r, now, send_url(r, repo, channel) if repo else "") for r in rows])
 
 
 def send_url(r: Report, repo: str, channel: str = "") -> str:
@@ -115,110 +99,58 @@ def send_url(r: Report, repo: str, channel: str = "") -> str:
         keep = keep * 2 // 3
 
 
-def triage_card(t: Triage, now: datetime) -> str:
+def triage_card(t: Triage, now: datetime) -> Markup:
     """Triage's settings, as setting rows (docs/ux decision U42): on or off, and the mode it runs
     in; then its latest jobs. Starting over is `just reset-reports` on the box (resetreports.py)."""
     toggle = action_form("triage", "On" if t.on else "Off", value="off" if t.on else "on", back="/reports")
     names = dict(t.modes)
-    rows = setting_row("Triage", toggle, "Turns new reports into proposed fixes to golem.")
+    rows = [setting_row("Triage", toggle, "Turns new reports into proposed fixes to golem.")]
     if names:
-        rows += setting_row("Mode", select_form("triage-mode", t.mode if t.mode in names else "", tuple(names), "golem's default mode", names,
-                                                action="triage-mode", back="/reports"))  # fmt: skip
-    jobs = "".join(
-        (f"<li><a href='/steps/{step}'>job #{j.id}</a>" if step else f"<li>job #{j.id}")
-        + f" {escape(j.state)} · {span(now - datetime.fromisoformat(j.created_at))} ago · ${cost:.2f}</li>"
-        for j, cost, step in t.jobs
-    )
-    lately = f"<p class=sub>Lately:</p><ol class=links-list>{jobs}</ol>" if jobs else ""
-    return settings_card("Triage", rows, id="triage", after=lately + learned(t.brief, now))
+        rows.append(setting_row("Mode", select_form("triage-mode", t.mode if t.mode in names else "", tuple(names), "golem's default mode", names,
+                                                    action="triage-mode", back="/reports")))  # fmt: skip
+    jobs = [(j, f"{cost:.2f}", step, span(now - datetime.fromisoformat(j.created_at))) for j, cost, step in t.jobs]
+    lately = T.lately(jobs) if jobs else ""
+    return settings_card("Triage", Markup().join(rows), id="triage", after=Markup().join((lately, learned(t.brief, now))))
 
 
-def taken_card(taken: list[Proposal]) -> str:
+def taken_card(taken: list[Proposal]) -> Markup | str:
     """The fixes the Architect took that golem isn't running yet, each closed by the commit that
     makes it (docs/ux R6): its prompt again, Mark fixed, and Not doing it until a commit names it."""
     if not taken:
         return ""
-    rows = ""
-    for p in taken:
-        if p.stage == "merged":
-            where = f"on main as <code>{escape(p.fix_commit[:7])}</code>: fixed once golem is running it"
-            drop = ""
-        else:
-            where = f"waiting for a commit with <code>Golem-Fix: {triage.name(p)}</code>"
-            drop = (f"<form method=post action=/act class=inline>{_hidden(action='proposal', proposal=p.id, value='reject', back='/reports')}"
-                    "<button class=quiet>Not doing it</button></form>")  # fmt: skip
-        fixed = f"<form method=post action=/act class=inline>{_hidden(action='fix-fixed', proposal=p.id, back='/reports')}<button>Mark fixed</button></form>"
-        rows += (
-            f"<li><b>{triage.name(p)}</b> {escape(p.title)}<span class=sub>{where}</span>"
-            f"<div class=row-form><a class=button href='/reports/proposals/{p.id}'>The prompt</a>{fixed}{drop}</div></li>"
-        )
-    return (
-        "<section class='card taken' id=taken><h2>Fixes you took</h2>"
-        f"<ol class=links-list>{rows}</ol></section>"
-    )
+    rows = [
+        (p, triage.name(p), _hidden(action="fix-fixed", proposal=p.id, back="/reports"),
+         _hidden(action="proposal", proposal=p.id, value="reject", back="/reports"))
+        for p in taken
+    ]  # fmt: skip
+    return T.taken_card(rows)
 
 
-def decided_card(decided: list[Proposal]) -> str:
+def decided_card(decided: list[Proposal]) -> Markup | str:
     if not decided:
         return ""
-    rows = "".join(
-        f"<li>{'👍' if p.state == 'accepted' else '👎'} {triage.name(p)} "
-        + (f"<a href='/reports/proposals/{p.id}'>{escape(p.title)}</a>" if p.state == "accepted" else escape(p.title))
-        + (" · fixed" if p.stage == "fixed" else "")
-        + (f"<span class=sub>“{escape(p.reason)}”</span>" if p.reason else "")
-        + "</li>"
-        for p in decided
-    )
-    return f"<section class=card><h2>What you decided</h2><ol class=links-list>{rows}</ol></section>"
+    return T.decided_card([(p, triage.name(p)) for p in decided])
 
 
-def fix_page(p: Proposal, prompt: str) -> str:
-    """A fix to golem the Architect took: its prompt, to copy into a Claude Code session in golem's repo."""
-    copy = (
-        "<button type=button class=primary onclick=\"navigator.clipboard.writeText(document.getElementById('fix').value)"
-        ".then(() => this.textContent = 'Copied')\">Copy the prompt</button>"
-    )
-    name = triage.name(p)
-    state = {"open": "Not decided yet.", "rejected": "You turned it down.", "dismissed": "You dismissed it."}.get(p.state, "")
-    fixed = ""
-    if p.state == "accepted":
-        state = {
-            "": f"You took it. Waiting for a commit with <code>Golem-Fix: {name}</code>.",
-            "merged": f"On main as <code>{escape(p.fix_commit[:7])}</code>: fixed once golem is running it.",
-            "fixed": "Fixed: golem is running it.",
-        }.get(p.stage, "You took it.")
-        if p.stage != "fixed":
-            fixed = f"<form method=post action=/act class=inline>{_hidden(action='fix-fixed', proposal=p.id, back=f'/reports/proposals/{p.id}')}<button>Mark fixed</button></form>"
-    return (
-        f"<section class='card fix'><h2>{name}: {escape(p.title)}</h2><p class=sub>{state} Paste it into Claude Code "
-        f"in golem's repo.</p><div class=row-form>{copy}{fixed}</div>"
-        f"<textarea id=fix readonly rows=24 aria-label='The prompt'>{escape(prompt)}</textarea></section>"
-    )
+def fix_page(p: Proposal, prompt: str) -> Markup:
+    """A fix to golem the Architect took: its prompt, to copy into a Claude Code session in golem's
+    repo. Mark fixed until golem is running it."""
+    fixed = _hidden(action="fix-fixed", proposal=p.id, back=f"/reports/proposals/{p.id}") if p.state == "accepted" and p.stage != "fixed" else ""
+    return T.fix_page(p, triage.name(p), fixed, prompt)
 
 
-def _filters(name: str, current: str, choices: tuple[tuple[str, str], ...], keep: dict[str, str]) -> str:
-    links = "".join(
-        f"<a href='/reports?{urlencode({**keep, name: value})}'{' class=on' if value == current else ''}>{label}</a>"
-        for value, label in choices
-    )
-    return f"<nav class=windows aria-label='{name}'>{links}</nav>"
+def _filters(name: str, current: str, choices: tuple[tuple[str, str], ...], keep: dict[str, str]) -> Markup:
+    return T.filters(name, [(f"/reports?{urlencode({**keep, name: value})}", label, value == current) for value, label in choices])
 
 
-def _row(r: Report, now: datetime, send: str = "") -> str:
+def _row(r: Report, now: datetime, send: str = "") -> Markup:
     """A report in a line (docs/ux decision R9): how bad, what happened, how often and when, with
     where, triage's word on it and its detail folded; and, off a golem dev's box, `send`: its
     Send to maintainers link (send_url), read after the detail."""
     when = span(now - datetime.fromisoformat(r.last_seen)) + " ago"
     times = f"{r.count}× · " if r.count > 1 else ""
-    where = [escape(x) for x in (r.kind, r.slug, r.label, r.model, f"golem {r.version[:7]}" if r.version else "") if x]
+    where = [x for x in (r.kind, r.slug, r.label, r.model, f"golem {r.version[:7]}" if r.version else "") if x]
     if r.count > 1:
         where.append(f"first {span(now - datetime.fromisoformat(r.first_seen))} ago")
-    note = f"<p class=hint>Triage: {escape(r.note)}</p>" if r.note else ""
-    detail = f"<pre class=log>{escape(r.detail)}</pre>" if r.detail else ""
-    back = f" <span class='badge trouble'>came back after F{r.came_back}</span>" if r.came_back else ""
-    sending = f"<div class=row-form><a class=button href='{escape(send)}' target=_blank rel=noopener>Send to maintainers ↗</a></div>" if send else ""
-    return (
-        f"<li class=report><details><summary><span class='badge {TONES.get(r.impact, 'finished')}'>{escape(r.impact)}</span>"
-        f"<span class=report-line>{report_line(r)}{back}</span><span class=muted>{times}{when}</span></summary>"
-        f"<p class=sub>#{r.id} · {' · '.join(where)}</p>{note}{detail}{sending}</details></li>"
-    )
+    return T.row(r, TONES.get(r.impact, "finished"), report_line(r), times, when, where, send)
+

@@ -1,0 +1,21 @@
+{# A project's Settings tab (projectsettings.py). Each macro is called from the Python function of
+   the same name, or draws a piece of one. #}
+
+{% macro changes_at_once(hidden, values, current) %}
+<form method=post action=/act class=inline>{{ hidden }}<select name=value aria-label='Changes at once' onchange='this.form.submit()'>
+  {% for n in values %}<option{% if n == current %} selected{% endif %}>{{ n }}</option>{% endfor %}
+</select></form>
+{% endmacro %}
+
+{% macro widget(hidden, on) %}<form method=post action=/act class=inline>{{ hidden }}<button>{{ "On" if on else "Off" }}</button></form>{% endmacro %}
+
+{% macro tag(pick) %}{{ pick }}<a href=/settings/tags>The tags ›</a>{% endmacro %}
+
+{% macro delete(control) %}
+<section class='card settings group' id=delete><h2>Delete</h2><p class=sub>Deletes the site, its data, and every job and its logs. The repo stays on GitHub.</p>{{ control }}</section>
+{% endmacro %}
+
+{# A one-field form: called from _control. #}
+{% macro control(hidden, placeholder, value, label, danger) %}
+<form method=post action=/act class=row-form>{{ hidden }}<input name=value placeholder='{{ placeholder }}' value='{{ value }}' required aria-label='{{ label }}'><button{% if danger %} class=danger{% endif %}>{{ label }}</button></form>
+{% endmacro %}

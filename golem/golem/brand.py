@@ -14,6 +14,8 @@ letter to its left, 0.94 of the type size tall.
 
 from __future__ import annotations
 
+from .render import Markup, macros
+
 BOX = "118 128 276 312"  # x, y, width, height
 MARK = (
     "M160.95 245.57L179.76 174.82A63 63 0 0 1 240.64 128L271.36 128A63 63 0 0 1 332.24 174.82L351.05 245.57"
@@ -35,18 +37,14 @@ WORD = (
 )
 
 
-def mark(cls: str = "mark") -> str:
+def mark(cls: str = "mark") -> Markup:
     """The mark alone, inline: decorative, so screen readers skip it."""
-    return f"<svg class={cls} viewBox='{BOX}' fill=currentColor aria-hidden=true><path fill-rule=evenodd d='{MARK}'/></svg>"
+    return macros("brand.html").mark(cls, BOX, MARK)
 
 
 # The mark (312 units tall) scaled to 0.94 em of the word's 1000 and stood on its baseline; the
 # word starts 0.3 em after the mark. 12 units below the baseline make room for the l's tail.
-LOCKUP = (
-    "<svg class=lockup viewBox='0 -940 4238 952' fill=currentColor role=img aria-label=Golem>"
-    f"<path fill-rule=evenodd transform='matrix(3.01282 0 0 3.01282 -355.51 -1325.64)' d='{MARK}'/>"
-    f"<path transform='translate(1131.54 0)' d='{WORD}'/></svg>"
-)
+LOCKUP = macros("brand.html").lockup(MARK, WORD)
 
 # Ember: granite warming into brick, lit from the top-left, so always at 135deg (top-left to
 # bottom-right). The app icon's background, and the gradient that recurs in the app. The light
@@ -70,9 +68,4 @@ def _tile(height: float) -> str:
 
 # The tab's icon: the app icon in small, a rounded ember tile with the mark filling most of it
 # (86% of its height, against the home screen's 60%), so at 16px the eyes still get pixels.
-FAVICON = (
-    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><linearGradient id='e' x2='1' y2='1'>"
-    + "".join(f"<stop offset='{at}' stop-color='{color}'/>" for at, color in EMBER)
-    + f"</linearGradient><rect width='512' height='512' rx='112' fill='url(#e)'/>"
-    f"<path fill='{EMBER_INK}' fill-rule='evenodd' transform='{_tile(0.86)}' d='{MARK}'/></svg>"
-)
+FAVICON = str(macros("brand.html").favicon(EMBER, EMBER_INK, _tile(0.86), MARK))

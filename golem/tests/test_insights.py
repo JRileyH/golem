@@ -367,7 +367,7 @@ def test_the_page_leads_with_time_to_live_and_what_to_fix_next(golem):
     assert "<b>24m</b><span>typical change</span>" in html and "<span>Small (up to 60 lines)</span><b>24m</b><small>3 changes</small>" in html
     assert "<b>3 of 3 reviews changed nothing</b><span class=saves>up to ~6m a change</span>" in html
     assert "<input type=hidden name=action value='report-insight'><input type=hidden name=value value='all:reviews'>" in html
-    assert "<span class=lever title='its stages, care and turn caps (workflows/ in golem&#x27;s repo)'>Workflow</span>" in html
+    assert "<span class=lever title='its stages, care and turn caps (workflows/ in golem&#39;s repo)'>Workflow</span>" in html
     assert f"<a href='/p/trees/jobs/1' title='trees: A change'>#1</a>" in html
     signed_out = insightspage.page(r, None, signed_in=False, filed={})
     assert "report-insight" not in signed_out and "Fix next" in signed_out

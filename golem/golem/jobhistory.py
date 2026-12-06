@@ -10,12 +10,13 @@ found by; the form isn't, so what's being typed in it is never lost.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from html import escape
 from urllib.parse import urlencode
 
 from . import plan
+from .render import Markup, macros
 from .store import ACTIVE, Job, Project
 
+T = macros("jobhistory.html")
 PER_PAGE = 25  # found jobs to a page
 STATES = {"": "Any", "active": "Under way", "done": "Done", "failed": "Failed", "killed": "Stopped"}
 
@@ -63,27 +64,16 @@ def matches(job: Job, project: Project, search: Search) -> bool:
     return all(w in words for w in search.text.lower().split())
 
 
-def form(project: Project, jobs: list[Job], search: Search, flows: dict[str, str]) -> str:
+def form(project: Project, jobs: list[Job], search: Search, flows: dict[str, str]) -> Markup:
     """The search: words, then how it went and its workflow, folded (each searches as it's picked).
     Its workflows are those the project's jobs ran."""
     keys = {plan.workflow_for(j, project)[0] for j in jobs} | ({search.workflow} if search.workflow else set())
     named = sorted(((flows.get(k) or k.replace("_", " ").capitalize(), k) for k in keys), key=lambda x: x[0].lower())
-    states = "".join(f"<option value='{k}'{' selected' if k == search.state else ''}>{escape(v)}</option>" for k, v in STATES.items())
-    workflows = "<option value=''>Any</option>" + "".join(
-        f"<option value='{escape(k)}'{' selected' if k == search.workflow else ''}>{escape(name)}</option>" for name, k in named
-    )
-    where = f"/p/{escape(project.slug)}"
-    clear = f"<a class=clear href='{where}'>Clear</a>" if search.asked else ""
+    states = [(k, v, k == search.state) for k, v in STATES.items()]
+    workflows = [(k, name, k == search.workflow) for name, k in named]
     picked = [STATES[search.state]] if search.state else []
     picked += [next((n for n, k in named if k == search.workflow), search.workflow)] if search.workflow else []
-    return (
-        f"<form method=get action='{where}' class=job-search role=search><div class=search-row>"
-        f"<input type=search name=q value='{escape(search.text)}' placeholder='Search its jobs: words, or a #' aria-label='Search the jobs'>"
-        f"<button>Search</button></div><details class=filters{' open' if picked else ''}><summary>Filters"
-        f"{escape(': ' + ', '.join(picked)) if picked else ''}</summary><div class=ask-row>"
-        f"<label>State <select name=state onchange='this.form.submit()'>{states}</select></label>"
-        f"<label>Workflow <select name=workflow onchange='this.form.submit()'>{workflows}</select></label></div></details>{clear}</form>"
-    )
+    return T.form(f"/p/{project.slug}", search.text, states, workflows, picked, search.asked)
 
 
 @dataclass

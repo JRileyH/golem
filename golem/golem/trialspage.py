@@ -12,99 +12,79 @@ compare.py's CSV.
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from html import escape
 
 from . import plan, trials
 from .pages import _count, _hidden, _money
+from .render import Markup, macros
 from .store import ACTIVE, Job, Project, Trial
 from .trials import Side
 from .watch import day, span
 
+T = macros("trialspage.html")
 
-def index(project: Project, rows: list[tuple[Trial, list[Job], str]], since: str = "") -> str:
+
+def index(project: Project, rows: list[tuple[Trial, list[Job], str]], since: str = "") -> Markup:
     """A project's trials, the latest first, on its Trials tab: each its title, its arms' modes, and
     where it stands. Only those started `since` trials last started over (trials.listed), if they have."""
-    intro = "<p class=hint>Start one from the Jobs tab: <b>Options → Compare with</b>.</p>"
-    if not rows:
-        none = f"No trials of {escape(project.name)} " + (f"since {day(since)}, when trials started over." if since else "yet.")
-        return f"<section class=card><h2>Trials</h2><p class=empty>{none}</p>{intro}</section>"
-    items = "".join(_row(trial, arms, status) for trial, arms, status in rows)
-    return f"<section class=card><h2>Trials</h2><ul class=links-list>{items}</ul></section>"
+    items = [_row(trial, arms, status) for trial, arms, status in rows]
+    return T.index(project.name, day(since) if since else "", items)
 
 
-def across(rows: list[tuple[Trial, Project | None, list[Job], str]]) -> str:
+def across(rows: list[tuple[Trial, Project | None, list[Job], str]]) -> Markup:
     """Every trial in Insights' window, across projects, with which mode was picked how often:
     comparing modes is an insight, not a place to work."""
-    if not rows:
-        return ("<section class=card id=trials><h2>Trials: which mode won</h2><p class=empty>No trials in this window. "
-                "Start one from a project's request box: Options → Compare with.</p></section>")  # fmt: skip
-    tally = " · ".join(f"{escape(name)}: {n}" for name, n in trials.tally([(trial, arms) for trial, _, arms, _ in rows]))
-    items = "".join(_row(trial, arms, status, project.name if project else trial.slug) for trial, project, arms, status in rows)
-    return (
-        "<section class=card id=trials><h2>Trials: which mode won</h2>"
-        + (f"<p class=sub>Picked: {tally}</p>" if tally else "<p class=sub>None picked yet.</p>")
-        + f"<ul class=links-list>{items}</ul></section>"
-    )
+    tally = " · ".join(f"{name}: {n}" for name, n in trials.tally([(trial, arms) for trial, _, arms, _ in rows]))
+    items = [_row(trial, arms, status, project.name if project else trial.slug) for trial, project, arms, status in rows]
+    return T.across(tally, items)
 
 
-def _row(trial: Trial, arms: list[Job], status: str, where: str = "") -> str:
-    vs = " vs ".join(f"{trials.arm_name(j)}: {escape(trials.mode_name(j))}" for j in arms)
-    return (
-        f"<li><a href='{trials.address(trial.slug, trial.id)}'><b>Trial {trial.id}: {escape(trials.title(trial))}</b></a> "
-        f"<span class='badge{' waiting' if status == 'ready' else ''}'>{escape(status)}</span>"
-        f"<span class=sub>{escape(where) + ' · ' if where else ''}{vs} · {escape(trial.created_at[:10])}</span></li>"
-    )
+def _row(trial: Trial, arms: list[Job], status: str, where: str = "") -> Markup:
+    vs = " vs ".join(f"{trials.arm_name(j)}: {trials.mode_name(j)}" for j in arms)
+    return T.row(trials.address(trial.slug, trial.id), trial.id, trials.title(trial), status, where, vs, trial.created_at[:10])
 
 
-def page(trial: Trial, sides: list[Side], status: str, signed_in: bool, now: datetime) -> str:
+def page(trial: Trial, sides: list[Side], status: str, signed_in: bool, now: datetime) -> Markup:
     """One trial: what was asked, its arms side by side, and the pick (or the form to make it)."""
-    csv = f" · <a href='/trials/{trial.id}/csv' download>CSV of every step and run</a>" if signed_in else ""
-    live = f" · <a href='/trials/{trial.id}/view/live' target=_blank rel=noopener>The live site ↗</a>" if any(s.preview == "up" for s in sides) else ""
-    head = (
-        f"<section class=card><h2>Trial {trial.id}: {escape(trials.title(trial))}</h2>"
-        f"<p class=sub>Started {escape(trial.created_at[:16].replace('T', ' '))} · {escape(status)}{live}{csv}</p>"
-        f"<p class=request>{escape(trial.request)}</p></section>"
-    )
-    arms = "<div class=arms>" + "".join(_arm(s, trial, sides, now) for s in sides) + "</div>"
-    return head + arms + _verdict(trial, sides, signed_in)
+    live = any(s.preview == "up" for s in sides)
+    arms = [_arm(s, trial, sides, now) for s in sides]
+    return T.page(trial.id, trials.title(trial), trial.created_at[:16].replace("T", " "), status, live, signed_in, trial.request, arms,
+                  _verdict(trial, sides, signed_in))  # fmt: skip
 
 
-def _arm(s: Side, trial: Trial, sides: list[Side], now: datetime) -> str:
+def _arm(s: Side, trial: Trial, sides: list[Side], now: datetime) -> Markup:
     job = s.job
     other = next((x for x in sides if x.job.id != job.id), None)
-    picked = trial.pick == job.arm
-    harness = "OpenCode" if s.harness == "opencode" else "Claude Code"
-    facts = [
-        ("Where", escape(_where(s, trial))),
-        ("Ready in", _better(s.ready_seconds, other.ready_seconds if other else None, _took)),
-        ("Agents ran", _better(s.cost.agent_seconds or None, other.cost.agent_seconds or None if other else None, _took)),
-        ("Cost", _better(s.cost.cost if s.cost.runs else None, other.cost.cost if other and other.cost.runs else None, _money)
-         + " <span class=muted>at API prices</span>"),
-        ("Tokens", _better(s.cost.tokens_in + s.cost.tokens_out or None, (other.cost.tokens_in + other.cost.tokens_out or None) if other else None, _count)
-         + f" <span class=muted>{_count(s.cost.tokens_in)} in / {_count(s.cost.tokens_out)} out</span>"),
-        ("Runs", f"{s.cost.runs}" + (f", {s.cost.fixes} fix{'es' if s.cost.fixes != 1 else ''}" if s.cost.fixes else "")),
-        ("PR", f"<a href='{escape(s.pr)}' target=_blank rel=noopener>#{escape(s.pr.rsplit('/', 1)[-1])} ↗</a>" if s.pr else "<span class=muted>not yet</span>"),
-        ("CI", (f"<a href='{escape(s.ci_link)}' target=_blank rel=noopener>{escape(s.ci)} ↗</a>" if s.ci_link else escape(s.ci)) if s.ci else "<span class=muted>not yet</span>"),
-        ("Preview", _preview(s, trial)),
-    ]  # fmt: skip
-    said = plan.last_said(s.steps)
-    return (
-        f"<section class='card arm{' picked' if picked else ''}'>"
-        f"<div class=card-head><h2>{trials.arm_name(job)} · {escape(s.mode)}</h2>{'<span class=badge>picked</span>' if picked else ''}</div>"
-        f"<p class=sub>{harness}{' · ' + escape(s.model) if s.model else ''} · <a href='/p/{escape(job.slug)}/jobs/{job.id}'>job #{job.id}</a></p>"
-        "<dl class=facts>" + "".join(f"<dt>{k}</dt><dd>{v}</dd>" for k, v in facts) + "</dl>"
-        + (f"<p class=summary>{escape(said)}</p>" if said else "")
-        + "</section>"
-    )
+    return T.arm(
+        picked=trial.pick == job.arm,
+        name=trials.arm_name(job),
+        mode=s.mode,
+        harness="OpenCode" if s.harness == "opencode" else "Claude Code",
+        model=s.model,
+        slug=job.slug,
+        job_id=job.id,
+        where=_where(s, trial),
+        ready=_better(s.ready_seconds, other.ready_seconds if other else None, _took),
+        agents=_better(s.cost.agent_seconds or None, other.cost.agent_seconds or None if other else None, _took),
+        cost=_better(s.cost.cost if s.cost.runs else None, other.cost.cost if other and other.cost.runs else None, _money),
+        tokens=_better(s.cost.tokens_in + s.cost.tokens_out or None, (other.cost.tokens_in + other.cost.tokens_out or None) if other else None, _count),
+        tokens_in=_count(s.cost.tokens_in),
+        tokens_out=_count(s.cost.tokens_out),
+        runs=s.cost.runs,
+        fixes=s.cost.fixes,
+        pr=s.pr,
+        pr_number=s.pr.rsplit("/", 1)[-1] if s.pr else "",
+        ci=s.ci,
+        ci_link=s.ci_link,
+        preview=_preview(s, trial),
+        said=plan.last_said(s.steps),
+    )  # fmt: skip
 
 
-def _preview(s: Side, trial: Trial) -> str:
+def _preview(s: Side, trial: Trial) -> Markup:
     """The way to see the arm: its preview, at the project's own address, while it waits on the pick."""
     if s.preview == "up" and not trial.pick and s.job.state in ACTIVE:
-        return f"<a class=button href='/trials/{trial.id}/view/{s.job.arm}' target=_blank rel=noopener>View {trials.arm_name(s.job)} ↗</a>"
-    if s.preview == "up":
-        return "<span class=muted>taken down</span>"
-    return f"<span class=muted>{escape(s.preview) if s.preview else 'not yet'}</span>"
+        return T.preview(f"/trials/{trial.id}/view/{s.job.arm}", trials.arm_name(s.job), "")
+    return T.preview("", "", "taken down" if s.preview == "up" else s.preview or "not yet")
 
 
 def _where(s: Side, trial: Trial) -> str:
@@ -127,34 +107,22 @@ def _took(seconds: float) -> str:
     return span(timedelta(seconds=seconds))
 
 
-def _better(mine: float | None, theirs: float | None, show) -> str:
+def _better(mine: float | None, theirs: float | None, show) -> Markup:
     """A number, marked when it's the lower of the pair (less time, cost or tokens)."""
     if mine is None:
-        return "<span class=muted>not yet</span>"
-    text = escape(show(mine))
-    return f"<b class=better title='the lower of the two'>{text}</b>" if theirs is not None and mine < theirs else text
+        return T.better(None, False)
+    return T.better(show(mine), theirs is not None and mine < theirs)
 
 
-def _verdict(trial: Trial, sides: list[Side], signed_in: bool) -> str:
+def _verdict(trial: Trial, sides: list[Side], signed_in: bool) -> Markup | str:
     """The Architect's pick and note, once made; before, the form to make it (signed in)."""
     if trial.pick:
         which = f"arm {trial.pick.upper()}" if trial.pick in trials.ARMS else "neither"
-        when = escape((trial.decided_at or "")[:16].replace("T", " "))
-        note = f"<p class=summary>{escape(trial.note)}</p>" if trial.note else ""
-        return f"<section class=card><h2>Your pick</h2><p>You picked {which} on {when}.</p>{note}</section>"
+        return T.verdict(which, (trial.decided_at or "")[:16].replace("T", " "), trial.note, None, [], "")
     if not signed_in:
         return ""
-    buttons = "".join(
-        f"<button name=value value={s.job.arm} class=primary{'' if s.ready else ' disabled'}>Pick {trials.arm_name(s.job)}</button>"
-        for s in sides
-        if s.job.state in ACTIVE
-    )
+    buttons = [(s.job.arm, s.ready, trials.arm_name(s.job)) for s in sides if s.job.state in ACTIVE]
     waiting = [trials.arm_name(s.job) for s in sides if s.job.state in ACTIVE and not s.ready]
     hint = f"Arm {' and '.join(waiting)} isn't done yet." if waiting else "The other arm's PR closes."
-    return (
-        "<section class=card id=pick><h2>Pick one</h2>"
-        f"<form method=post action=/act class=pick-form>{_hidden(action='trial-pick', trial=trial.id, back=trials.address(trial.slug, trial.id))}"
-        "<textarea name=note rows=2 placeholder='What made the difference (kept with the trial)…' aria-label='A note on your pick'></textarea>"
-        f"<div class=row-form>{buttons}<button name=value value=neither>Neither</button></div></form>"
-        f"<p class=hint>{escape(hint)}</p></section>"
-    )
+    hidden = _hidden(action="trial-pick", trial=trial.id, back=trials.address(trial.slug, trial.id))
+    return T.verdict("", "", "", hidden, buttons, hint)

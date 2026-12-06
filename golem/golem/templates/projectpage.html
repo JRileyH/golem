@@ -1,0 +1,135 @@
+{# A project's page (projectpage.py): its jobs on the left, the one being looked at on the right. #}
+
+{% macro layout(focus, summary, links, ask, proposals, search, jobs, job_id, job, signed_in) %}
+<div class=panes data-focus='{{ focus }}'>
+  <section class=jobs-pane aria-label=Jobs>
+    <header class=project-head><p>{{ summary }}</p><p class=out>
+      {% for name, url in links %}<a href='{{ url }}' target=_blank rel=noopener>{{ name }} ↗</a>{% endfor %}
+    </p></header>
+    {{ ask }}{{ proposals }}{{ search }}{{ jobs }}
+  </section>
+  {% if job_id is none %}
+    <section class=job-pane><p class=empty>No jobs yet.{% if signed_in %} Ask for something and it starts one.{% endif %}</p></section>
+  {% else %}
+    <section class=job-pane aria-label='Job #{{ job_id }}'>{{ job }}</section>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{# --- the left: asking, proposals, the jobs --- #}
+
+{% macro choices(items) %}{% for key, name in items %}<option value='{{ key }}'>{{ name }}</option>{% endfor %}{% endmacro %}
+
+{% macro ask_form(slug, workflows, modes, ships, yolo) %}
+<form method=post action='/p/{{ slug }}/ask' class='card ask-form' data-send>
+  <label class=ask-label for=ask-text>Ask for…</label>
+  <textarea id=ask-text name=text rows=2 required placeholder='A change, or a question about it…'></textarea>
+  <div class=ask-foot><details class=ask-options><summary>Options<span class=picked></span></summary><div class=option-grid>
+    <label for=ask-workflow>Workflow</label><select id=ask-workflow name=workflow data-default=''><option value=''>Auto</option>{{ choices(workflows) }}</select>
+    {% if modes %}
+      <label for=ask-mode>Mode</label><select id=ask-mode name=mode data-default=auto><option value=auto>Auto</option>{{ choices(modes) }}</select>
+      <label for=ask-compare>Compare with</label><select id=ask-compare name=compare data-default='' title='Run it both ways, side by side, and pick one to ship'><option value=''>Nothing</option>{{ choices(modes) }}</select>
+    {% endif %}
+    {% if ships %}
+      <label for=ask-ship>Ship</label><select id=ask-ship name=release data-default={% if yolo %}live{% else %}staged{% endif %} title='Staged: a preview on the live site, for you only, until you promote it. YOLO: straight to the live site.'>
+        <option value=staged{% if not yolo %} selected{% endif %}>Staged</option>
+        <option value=live{% if yolo %} selected{% endif %}>YOLO: straight to live</option>
+      </select>
+    {% endif %}
+  </div></details><button class=primary>Ask</button></div>
+</form>
+{% endmacro %}
+
+{% macro proposals_part(slug, n, titles) %}
+<p class=proposals-here><a href='/p/{{ slug }}/proposals'><b>golem proposes {{ n }} ›</b></a> <span class=muted>{{ titles }}</span></p>
+{% endmacro %}
+
+{% macro jobs_part(rows, empty, count, found, footer) %}
+{% if empty %}
+  <p class=empty>{{ empty }}</p>
+{% else %}
+  {% if count %}<p class=hint>{{ count }}</p>{% endif %}
+  <ol class={% if found %}'job-rows found'{% else %}job-rows{% endif %}>
+    {% for r in rows %}
+      <li class='job-row{% if r.on %} on{% endif %}'{% if r.on %} aria-current=true{% endif %}>
+        <div class=row-head><a class=job-title href='{{ r.href }}'>{{ r.title }}</a>{{ r.badge }}</div>
+        <p class=muted>{{ r.what }} · #{{ r.id }} · {{ r.headline }}</p>
+        {% if r.excerpt %}<p class=excerpt>{{ r.excerpt }}</p>{% endif %}
+        {{ r.route }}
+      </li>
+    {% endfor %}
+  </ol>{{ footer }}
+{% endif %}
+{% endmacro %}
+
+{% macro pager(where, newer, older) %}
+<nav class=pager aria-label='More jobs'>
+  {% if newer %}<a href='{{ where }}{{ newer }}'>‹ Newer</a>{% endif %}
+  {% if older %}<a class=older href='{{ where }}{{ older }}'>Older ›</a>{% endif %}
+</nav>
+{% endmacro %}
+
+{% macro workflow_words(words, named, show, trial, label) %}
+{% if trial %}
+  {{ words }}, {{ named }} · <a href='{{ trial }}'>{{ label }}</a>
+{% else %}
+  {{ words }}{% if show %}, {{ named }}{% endif %}
+{% endif %}
+{% endmacro %}
+
+{# --- the right: the job --- #}
+
+{% macro head_part(color, title, badge, what, id, headline, costs, answer, working, ask, note, controls) %}
+<header class='card job-head c{{ color }}'><div class=card-head><h2>{{ title }}</h2>{{ badge }}</div>
+  <p class=sub>{{ what }} · job #{{ id }} · {{ headline }}</p>
+  {{ costs }}
+  {% if answer %}<p class=answer>{{ answer }}</p>{% endif %}
+  {{ working }}{{ ask }}
+  {% if note %}
+    <details class=add-note data-key=note-{{ id }}><summary>Add a note</summary>
+      <form method=post action=/act class=reply data-send>{{ note }}<textarea name=value rows=1 required placeholder='For the job’s next step…' aria-label='A note for the job’s next step'></textarea><button class=primary>Send</button></form>
+    </details>
+  {% endif %}
+  {% if controls %}<div class='row-form job-controls'>{{ controls }}</div>{% endif %}
+</header>
+{% endmacro %}
+
+{% macro costs(active, line) %}<p class=costs><b>{% if active %}Cost so far{% else %}Cost{% endif %}:</b> {{ line }}</p>{% endmacro %}
+
+{% macro steps_part(old, body) %}
+{% if old %}
+  <section class=card><h2>The way it went</h2><p class=muted>This job is from before workflows.</p>{{ body }}</section>
+{% else %}
+  <section class='card steps-card'><h2>Steps</h2>{{ body }}</section>
+{% endif %}
+{% endmacro %}
+
+{% macro activity_part(signed_in, thread) %}
+{% if not signed_in %}
+  <p class=hint>Sign in (Settings) to see what golem and you said about this job.</p>
+{% else %}
+  <h2 class=section-title>Activity</h2>{{ thread }}
+{% endif %}
+{% endmacro %}
+
+{% macro memory_part(job_id, tally, rows, only) %}
+<details class=job-details data-key=memory-{{ job_id }}><summary>Memory: {{ tally }}</summary><ul class=memory-story>
+  {% for name, deeds, shown in rows %}
+    <li>{{ name }}: {{ deeds }}{% if shown %} <span class=muted>· listed in {{ shown }} step{% if shown != 1 %}s{% endif %}</span>{% endif %}</li>
+  {% endfor %}
+  {% if only %}<li class=muted>Only listed, their summaries in its prompts: {{ only|join(", ") }}</li>{% endif %}
+</ul></details>
+{% endmacro %}
+
+{% macro details(job_id, request, runs) %}
+<details class=job-details data-key=details-{{ job_id }}><summary>The request{% if runs %} and its runs{% endif %}</summary>{{ request }}
+  {% if runs %}
+    <h3 class=sub>Agent runs</h3><div class=runs><table>
+      <tr><th>Run</th><th>Model</th><th>Outcome</th><th>Turns</th><th>Tokens in/out</th><th>Usage</th><th>Started</th></tr>
+      {% for r in runs %}
+        <tr><td>{{ r.phase }}</td><td>{{ r.model }}</td><td>{{ r.outcome }}</td><td>{{ r.turns }}</td><td>{{ r.tokens }}</td><td>{{ r.cost }}</td><td>{{ r.started }}</td></tr>
+      {% endfor %}
+    </table></div>
+  {% endif %}
+</details>
+{% endmacro %}

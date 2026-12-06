@@ -63,6 +63,8 @@ its first lines (`step.md` for every agent block); keep those in step with this.
   "Where things go" rules. Update the UX book in the same commit: the page's file in
   `docs/ux/pages/`, `map.md` for a route, the vocabulary or `components.md` for a new name.
   `golem/tests/test_web.py` checks the book's routes and nav against the app.
+  Its HTML is in Jinja templates (`golem/golem/templates/`, one per page module): follow
+  `templates/README.md` there. CSS and scripts are in `golem/golem/static/`.
 - Small steps, one commit each.
 - **Making a fix golem's triage proposed** (its prompt from the Reports page names it, F12):
   end the commit that makes it with a `Golem-Fix: F12` trailer. golem reads main's trailers

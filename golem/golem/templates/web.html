@@ -1,0 +1,5 @@
+{# The few bits of pages web.py puts together itself. #}
+
+{% macro step_page(sheet, job_href) %}<article class=card>{{ sheet }}</article><p><a href='{{ job_href }}'>The whole job</a></p>{% endmacro %}
+
+{% macro all_jobs(slug, n) %}<p class=hint><a href='/p/{{ slug }}?q='>All {{ n }} jobs ›</a></p>{% endmacro %}

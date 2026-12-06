@@ -5,8 +5,8 @@ is to let the Architect and agents talk about the app by name ("move the Staged 
 tab") and to make every place in the app a decision someone made, not wherever a job left it.
 
 The app is drawn as text wireframes, not as a style design. Boxes show where things sit, not
-how they look. For how golem looks (colours, type, the mark), see `golem/golem/pages.py`'s STYLE
-and `brand.py`.
+how they look. For how golem looks (colours, type, the mark), see `golem/golem/static/tokens.css`,
+`style.css` and `brand.py`. The markup is in `golem/golem/templates/`.
 
 | File | What's in it |
 | --- | --- |

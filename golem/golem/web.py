@@ -30,7 +30,6 @@ from typing import TYPE_CHECKING
 from collections import deque
 from dataclasses import replace
 from datetime import UTC, datetime
-from html import escape
 from urllib.parse import parse_qs, quote
 
 from starlette.applications import Starlette
@@ -47,6 +46,7 @@ from .config import Settings
 from .control import Control, ControlError
 from .deployer_client import DeployerError
 from .events import Events
+from .render import macros
 from .github import GitHub, create_url, make_state, manifest_json, problems, state_ok
 from .glance import Glance, merged
 from .live import LiveRuns
@@ -449,7 +449,7 @@ def create_app(
         body = sheet_html(job, step, signed)
         if request.query_params.get("part") == "sheet":
             return HTMLResponse(body, headers={"Cache-Control": "no-store"})
-        body = f"<article class=card>{body}</article><p><a href='{projectpage.href(job)}'>The whole job</a></p>"
+        body = macros("web.html").step_page(body, projectpage.href(job))
         project = visible_project(job.slug)
         if project is None:  # one of golem's own jobs (its triage): shown with its reports
             return respond(request, plan.label(step), body, signed, here="reports", up=("/reports", "Reports"))
@@ -664,7 +664,7 @@ def create_app(
             listed = {j.id for j in jobs}
             older = [j for j in store.jobs(ACTIVE, limit=1000) if j.slug == project.slug and j.id not in listed]
             jobs, count = sorted(jobs + older, key=lambda j: (j.created_at, j.id), reverse=True), ""
-            footer = f"<p class=hint><a href='/p/{escape(project.slug)}?q='>All {len(every)} jobs ›</a></p>" if len(every) > len(jobs) else ""
+            footer = macros("web.html").all_jobs(project.slug, len(every)) if len(every) > len(jobs) else ""
         focus = "job" if job else "list"
         job = job or projectpage.chosen(jobs)
         lanes_ = [lane(j, project, ctx["order"].get(j.id), signed, ctx) for j in jobs]

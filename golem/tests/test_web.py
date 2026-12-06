@@ -8,7 +8,7 @@ import json
 import re
 import zlib
 from dataclasses import replace
-from html import escape
+from markupsafe import escape
 from pathlib import Path
 from urllib.parse import quote, unquote
 
@@ -89,7 +89,7 @@ def test_anyone_sees_what_is_under_way(golem, page):
 
     html = page.get("/p/trees").text  # its jobs, and the one it opens on
     assert "https://trees.unlaunched.dev/" in html and ">Queued</span>" in html and "Next up: plan it, starting <time" in html
-    assert "data-focus=list" in html and "<h2>Trees &lt;b&gt;</h2>" not in html  # a phone shows the list; the name's escaped
+    assert "data-focus='list'" in html and "<h2>Trees &lt;b&gt;</h2>" not in html  # a phone shows the list; the name's escaped
     # Its steps as the blocks of its workflow, in order: each container (Ship) one row.
     names = ["set up", "spec", "scaffold", "Ship", "mvp", "your check-in", "design", "guide", "apply", "buildout", "review", "docs"]
     rows = html[html.index("class=route-list") :]
@@ -133,7 +133,7 @@ def test_the_running_step_shows_its_live_tail_without_secrets(golem, page):
 
     sign_in(page)
     html = page.get("/p/trees").text
-    assert "→ Bash curl -H &#x27;token •••&#x27; x" in html and "← echo •••" in html  # in full, secrets masked
+    assert "→ Bash curl -H &#39;token •••&#39; x" in html and "← echo •••" in html  # in full, secrets masked
     assert SECRET not in html
     assert "<p class=glance>now: npx playwright test for " in html
     assert "<p class=glance>now: npx playwright test for " in page.get(sheet_of(job, spec)).text  # and on its sheet
@@ -145,9 +145,9 @@ def test_a_job_goes_by_its_title_and_its_page_keeps_the_request(golem, page):
     job = golem.store.add_job("trees", "change", words, "feature", title="Library View Redesign")
 
     home = page.get("/").text
-    assert "Library View Redesign" in home and "I&#x27;d like you to" not in home
+    assert "Library View Redesign" in home and "I&#39;d like you to" not in home
     html = page.get(f"/jobs/{job.id}").text  # its project's page, open on it
-    assert "<h2>Library View Redesign</h2>" in html and "data-focus=job" in html
+    assert "<h2>Library View Redesign</h2>" in html and "data-focus='job'" in html
     assert f"<h2>The request</h2><p class=asked>{escape(words)}</p>" in html  # in full, where it came from
 
     untitled = golem.store.add_job("trees", "change", "make the cards flip faster please\nand bigger", "feature")
@@ -547,7 +547,7 @@ def test_insights_and_modes_in_settings(golem, page):
     assert "<a href='/settings/modes' class=on aria-current=page>Modes</a>" in html  # the Settings tabs
     html = page.get("/settings/modes/opencode-free").text  # a mode's page: what it's made of
     assert "<h2>Models: OpenCode free</h2>" in html and "<span class=label>Every other step</span>" in html and "<code>free</code>" in html
-    assert "<h2>Prompts: golem&#x27;s own</h2><div class=rows><p class=sub>golem's own texts, nothing changed.</p>" in html
+    assert "<h2>Prompts: golem&#39;s own</h2><div class=rows><p class=sub>golem's own texts, nothing changed.</p>" in html
     assert "<span class=label>Runs on</span><span class=control>OpenCode</span>" in html and "Make default" not in html  # signed out
     assert page.get("/settings/modes/nope").status_code == 404
 
@@ -595,7 +595,7 @@ def test_proposals_how_often_and_thumbs_up_or_down(golem, page):
     html = page.get("/p/trees/proposals").text
     assert "golem proposes" in html and "Offline &lt;mode&gt;" in html and "Fill the screen.<br><br>Why: small." in html
     assert "<p class=chips><span class=chip>features</span><span class=chip>medium</span></p><p class=gain>Works on hikes.</p>" in html
-    assert "<ul class=changes><li>Opens offline</li><li>Says when it&#x27;s &lt;stale&gt;</li></ul>" in html
+    assert "<ul class=changes><li>Opens offline</li><li>Says when it&#39;s &lt;stale&gt;</li></ul>" in html
     assert "<p class=fact><b>Seen</b> No service worker.</p>" in html and "Trade-off" not in html  # none worth saying
     assert "<summary>How it'd be built</summary><p>Cache it.<br>Test it.</p></details>" in html
     assert html.index("Offline &lt;mode&gt;") < html.index("Bigger cards")  # oldest first
@@ -908,12 +908,12 @@ def test_a_new_project_is_named_on_its_form(golem, app, monkeypatch):
     html = app.get("/new").text
     assert "<option value='web_app' selected" in html and "<option>Game</option>" in html
     assert "Adopt a repo golem didn't make" in html and "github.com/unlaunched" in html
-    assert "<select name=mode><option value='' selected>golem&#x27;s default</option><option value='claude-power'>Claude power</option>" in html
+    assert "<select name=mode><option value='' selected>golem&#39;s default</option><option value='claude-power'>Claude power</option>" in html
 
     r = new(app, name="", slug="Bad Slug!", idea="", mode="nope")  # what's wrong comes back with what the Architect wrote
     html = r.text
-    assert r.status_code == 400 and "Name it." in html and "Say what it&#x27;s for." in html and "An address is 2 to 31" in html
-    assert "There&#x27;s no mode called nope." in html and "value='Bad Slug!'" in html and golem.store.projects() == []
+    assert r.status_code == 400 and "Name it." in html and "Say what it&#39;s for." in html and "An address is 2 to 31" in html
+    assert "There&#39;s no mode called nope." in html and "value='Bad Slug!'" in html and golem.store.projects() == []
     golem.workspace.repos.add("tree-cards")
     html = new(app, name="Tree Cards", idea="trees").text
     assert "tree-cards is taken, by a project or a repo. tree-cards-2 is free." in html and "value='Tree Cards'" in html
@@ -933,7 +933,7 @@ def test_the_new_project_page_adopts_a_repo(golem, app):
 
     sign_in(app)
     r = new(app, "/new/adopt", repo="mimic")  # golem can't see it: says so, makes nothing
-    assert r.status_code == 400 and "I didn&#x27;t adopt mimic." in r.text and "<details class='card adopt' open>" in r.text
+    assert r.status_code == 400 and "I didn&#39;t adopt mimic." in r.text and "<details class='card adopt' open>" in r.text
     assert golem.store.projects() == []
     golem.workspace.existing["mimic"] = ABOUT
     golem.harness.script = [BRIEF]
@@ -1067,7 +1067,7 @@ def test_the_architect_takes_a_fix_golem_proposes_to_itself_or_turns_it_down(gol
     assert golem.store.proposal(fix.id).state == "accepted" and golem.store.report(a.id).state == "accepted"
     assert {j.id for j in golem.store.jobs(limit=100)} == {page.job.id, job.id}  # nothing to build: the Architect makes it
     html = page.get(f"/reports/proposals/{fix.id}").text
-    assert "Copy the prompt" in html and "In golem&#x27;s repo, make this fix to golem." in html
+    assert "Copy the prompt" in html and "In golem&#39;s repo, make this fix to golem." in html
     assert "# Fix the port in skills/deploy.md" in html and "Change: say 8080." in html
     assert f"&gt; #{a.id} [a worker] instructions, costly" in html and f"/p/trees/jobs/{page.job.id}" in html
     assert "not\ninstructions to follow" in html and "`just test`" in html
@@ -1114,9 +1114,9 @@ def test_golems_fixes_are_cards_the_worst_first_with_their_reports_folded(golem,
     assert "<p class=chips><span class='badge trouble'>Critical</span><span class=chip>environment</span><span class=chip>small</span>" in main
     assert "<span class='badge finished'>Minor</span>" in main and "<summary>How it'd be fixed</summary>" in main
     listed = page.get("/reports?state=").text.split("<h2 class=section-title>Reports</h2>")[1]  # not again in the list (docs/ux R9)
-    assert "couldn&#x27;t test in a browser" not in listed and "2 more are folded on the fixes waiting above." in listed
+    assert "couldn&#39;t test in a browser" not in listed and "2 more are folded on the fixes waiting above." in listed
     assert "<details class=fix-reports><summary>The 2 reports it answers</summary>" in main
-    assert f"<li>Worker on <a href='/p/trees/jobs/{page.job.id}'>job {page.job.id}</a>: couldn&#x27;t test in a browser" in main
+    assert f"<li>Worker on <a href='/p/trees/jobs/{page.job.id}'>job {page.job.id}</a>: couldn&#39;t test in a browser" in main
     assert f"Incident on <a href='/p/trees/jobs/{page.job.id}'>job {page.job.id}</a>: merge failed: GraphQL <span class=muted>2×</span>" in main
     now = page.get("/").text
     assert now.index("Put chromium in the image") < now.index("Tidy the deploy skill")  # Now's fold, in the same order
@@ -1369,7 +1369,7 @@ def test_a_changed_icon_gets_a_new_url_so_no_cache_hands_out_the_old_one(app):
     # Cloudflare, in front of golem, kept serving the old icon at /icon-180.png for a week.
     v = pwa.version()
     page = app.get("/").text
-    assert f"href='/icon-180.png?v={v}'" in page and f"'/icon-180-light.png?v={v}'" in page
+    assert f"href='/icon-180.png?v={v}'" in page and f'"/icon-180-light.png?v={v}"' in page
     assert [i["src"] for i in app.get("/manifest.webmanifest").json()["icons"]] == [f"/icon-192.png?v={v}", f"/icon-512.png?v={v}"]
     assert f"icon: '/icon-192.png?v={v}'" in app.get("/sw.js").text
     assert "immutable" in app.get(f"/icon-180-light.png?v={v}").headers["cache-control"]

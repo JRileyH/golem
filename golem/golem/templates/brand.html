@@ -1,0 +1,17 @@
+{# golem's mark and lockup (brand.py), drawn from its path data. #}
+
+{% macro mark(cls, box, path) %}<svg class={{ cls }} viewBox='{{ box }}' fill=currentColor aria-hidden=true><path fill-rule=evenodd d='{{ path }}'/></svg>{% endmacro %}
+
+{% macro lockup(mark, word) %}
+<svg class=lockup viewBox='0 -940 4238 952' fill=currentColor role=img aria-label=Golem>
+  <path fill-rule=evenodd transform='matrix(3.01282 0 0 3.01282 -355.51 -1325.64)' d='{{ mark }}'/>
+  <path transform='translate(1131.54 0)' d='{{ word }}'/>
+</svg>
+{% endmacro %}
+
+{% macro favicon(stops, ink, tile, mark) %}
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><linearGradient id='e' x2='1' y2='1'>
+  {% for at, color in stops %}<stop offset='{{ at }}' stop-color='{{ color }}'/>{% endfor %}
+</linearGradient><rect width='512' height='512' rx='112' fill='url(#e)'/>
+<path fill='{{ ink }}' fill-rule='evenodd' transform='{{ tile }}' d='{{ mark }}'/></svg>
+{% endmacro %}

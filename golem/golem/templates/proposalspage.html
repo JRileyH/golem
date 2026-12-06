@@ -1,0 +1,108 @@
+{# A project's Proposals tab, and golem's proposals wherever they show: Now, and its fixes to itself
+   on Reports (proposalspage.py). Each macro is called from the Python function of the same name. #}
+
+{% macro open_card(when) %}
+<section class='card proposals'><h2>golem proposes</h2><p class=empty>Nothing waiting on you. {{ when }}</p></section>
+{% endmacro %}
+
+{% macro proposals_card(golems, items, n, more) %}
+<section class='card proposals'>
+  {% if golems %}
+    <h2>golem proposes fixes to itself</h2><p class=sub>Worst first. Taking one gives you a prompt to paste into Claude Code in golem's repo.</p>
+  {% else %}
+    <h2>golem proposes</h2>
+  {% endif %}
+  {{ items }}
+  {% if more %}<details class=backlog><summary>The backlog: {{ n }} more fix{{ "es" if n != 1 else "" }}, the worst first</summary>{{ more }}</details>{% endif %}
+</section>
+{% endmacro %}
+
+{% macro proposal_items(items, golems) %}
+<ol>
+  {% for p, card, reports, hidden in items %}
+    <li class=proposal><h4>{{ p.title }}</h4>{{ card }}{{ reports }}
+      <form method=post action=/act>{{ hidden }}
+        <input name=reason placeholder='Why? (optional)' aria-label='Why, for {{ p.title }}' maxlength=1000>
+        <div class=row-form>
+          {% if golems %}<button name=value value=accept class=primary>👍 Take it</button>{% else %}<button name=value value=accept class=primary>👍 Build it</button>{% endif %}
+          <button name=value value=reject>👎 Not this</button><button name=value value=dismiss class='quiet dismiss' title='Hide it without feedback'>Dismiss</button>
+        </div>
+      </form>
+    </li>
+  {% endfor %}
+</ol>
+{% endmacro %}
+
+{% macro _priority(p, tone) %}{% if tone %}<span class='badge {{ tone }}'>{{ p.priority|capitalize }}</span>{% endif %}{% endmacro %}
+
+{# A proposal's card: `tone` is its priority's Badge color, "" for none. One from before cards
+   (not `carded`) has only its `body`; the rest is a card's, its words already linked (`linked`):
+   `chips` its kind and size, `after` the fix it came back after, `facts` (name, words), `rerated`
+   (was, why) or None. #}
+{% macro proposal(p, tone, golems, carded, body="", chips=(), after=None, gain="", changes=(), facts=(), rerated=None, plan="") %}
+{% if not carded %}
+  <p class=muted>{{ _priority(p, tone) }}{{ p.lens }}</p><p class=fix-body>{{ body }}</p>
+{% else %}
+  <p class=chips>{{ _priority(p, tone) }}
+    {% for x in chips %}<span class=chip>{{ x }}</span>{% endfor %}
+    {% if golems %}
+      <span class='chip muted'>F{{ p.id }}</span>
+      {% if after is not none %}<span class='badge trouble'>Came back after F{{ after }}</span>{% endif %}
+    {% endif %}
+  </p>
+  {% if gain %}<p class=gain>{{ gain }}</p>{% endif %}
+  {% if changes %}<ul class=changes>{% for x in changes %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+  {% for k, v in facts %}<p class=fact><b>{{ k }}</b> {{ v }}</p>{% endfor %}
+  {% if rerated %}<p class=fact><b>Re-rated</b>{% if rerated[0] %} from {{ rerated[0] }}{% endif %}{% if rerated[1] %}: {{ rerated[1] }}{% endif %}</p>{% endif %}
+  {% if plan %}<details class=plan><summary>{% if golems %}How it'd be fixed{% else %}How it'd be built{% endif %}</summary><p>{{ plan }}</p></details>{% endif %}
+{% endif %}
+{% endmacro %}
+
+{# A report's line, its job (`job`, "job 87") a link: `before` and `after` are the words around it. #}
+{% macro report_line(before, job, href, after) %}
+{{ before }}{% if job %}<a href='{{ href }}'>{{ job }}</a>{{ after }}{% endif %}
+{% endmacro %}
+
+{% macro fix_reports(lines, n) %}
+<details class=fix-reports><summary>{% if n != 1 %}The {{ n }} reports it answers{% else %}The report it answers{% endif %}</summary>
+  <ul>{% for line, count in lines %}<li>{{ line }}{% if count > 1 %} <span class=muted>{{ count }}×</span>{% endif %}</li>{% endfor %}</ul>
+</details>
+{% endmacro %}
+
+{% macro decided_card(decided) %}
+<section class=card><h2>What you decided</h2><ol class=links-list>
+  {% for p in decided %}
+    <li>{{ "👍" if p.state == "accepted" else "👎" }} {{ p.title }}
+      {%- if p.built_by %} <a href='/p/{{ p.slug }}/jobs/{{ p.built_by }}'>job #{{ p.built_by }}</a>{% endif -%}
+      {% if p.reason %}<span class=sub>“{{ p.reason }}”</span>{% endif %}
+    </li>
+  {% endfor %}
+</ol></section>
+{% endmacro %}
+
+{% macro learned(text, ago) %}
+<details class=learned><summary>What golem has learned from your decisions</summary>
+  {% if ago %}<p class=sub>Updated {{ ago }} ago.</p>{% endif %}
+  <p class=brief>{{ text }}</p>
+</details>
+{% endmacro %}
+
+{% macro most(hidden, current, choices) %}
+<form method=post action=/act class=inline>{{ hidden }}<select name=value aria-label='proposals waiting' onchange='this.form.submit()'>
+  {% for n in choices %}<option{% if n == current %} selected{% endif %}>{{ n }}</option>{% endfor %}
+</select></form>
+{% endmacro %}
+
+{# The kinds of proposal to look for, a checkbox each: (its hidden fields, the kind, whether it's on). #}
+{% macro lenses(boxes) %}
+<div class='setting wide'><span class=label>What it looks for</span><ul class=lenses>
+  {% for hidden, x, on in boxes %}
+    <li><form method=post action=/act>{{ hidden }}
+      <label><input type=checkbox name=value value=on{% if on %} checked{% endif %} onchange='this.form.submit()'><b>{{ x.name|capitalize }}</b></label><span class=sub>{{ x.focus }}</span>
+    </form></li>
+  {% endfor %}
+</ul></div>
+{% endmacro %}
+
+{# Text with its line breaks, and its web addresses as links: `parts` are ("url", address), ("br", "")
+   or ("text", words). #}

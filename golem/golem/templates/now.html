@@ -1,0 +1,75 @@
+{# Now and Projects (now.py): every job golem's doing, and every project as a card. #}
+
+{% macro page(signin, news, asks, thumbs, running, later, nothing, recent, signed_in) %}
+{{ signin }}{{ news }}
+{% if asks or thumbs %}<h2 class=section-title>Needs you</h2>{{ asks }}{{ thumbs }}{% endif %}
+{% if running %}<h2 class=section-title>Running</h2>{{ running }}{% endif %}
+{% if later %}<h2 class=section-title>Up next</h2><ol class='jobs-list'>{{ later }}</ol>{% endif %}
+{% if nothing %}
+  <p class=empty>Nothing under way. {% if signed_in %}Start one with <a href=/new>+ New project</a>, or ask for something on a project's page.{% else %}Sign in to start one.{% endif %}</p>
+{% endif %}
+{% if recent %}<h2 class=section-title>Recently done</h2><ol class='jobs-list'>{{ recent }}</ol>{% endif %}
+{% endmacro %}
+
+{% macro card(color, id, slug, name, href, title, badge, what, headline, route, note, ask) %}
+<section class='card job c{{ color }}' id='job-{{ id }}'><header class=card-head>
+  <h2><a href='/p/{{ slug }}'><span class=swatch></span>{{ name }}</a><a class=job-title href='{{ href }}'>{{ title }}</a></h2>{{ badge }}</header>
+  <p class=sub>{{ what }} · <a href='{{ href }}'>job #{{ id }}</a> · {{ headline }}</p>
+  {{ route }}
+  {% if note is not none %}<p class=note>▸ {{ note }}</p>{% endif %}
+  {{ ask }}
+</section>
+{% endmacro %}
+
+{% macro row(color, slug, name, href, title, what, at, route, said) %}
+<li class='c{{ color }}'><div class=row-head><a href='/p/{{ slug }}'><span class=swatch></span>{{ name }}</a>
+  <a class=job-title href='{{ href }}'>{{ title }}</a><span class=muted>{{ what }}</span><span class=when>{{ at }}</span></div>
+  {{ route }}
+  {% if said %}<p class=said>{{ said }}</p>{% endif %}
+</li>
+{% endmacro %}
+
+{% macro proposals(golems, slug, name, n, titles, card) %}
+<details class='card proposals-now' data-key={% if golems %}proposals-golem{% else %}'proposals-{{ slug }}'{% endif %}><summary class=card-head><h2>
+  {% if golems %}
+    <a href='/reports'>golem</a><span class=job-title>golem proposes {{ n }} fix(es) to itself: <span class=muted>{{ titles }}</span></span>
+  {% else %}
+    <a href='/p/{{ slug }}/proposals'>{{ name }}</a><span class=job-title>golem proposes {{ n }}: <span class=muted>{{ titles }}</span></span>
+  {% endif %}
+  </h2><span class='badge waiting'>Thumbs</span></summary>{{ card }}
+</details>
+{% endmacro %}
+
+{% macro news(conditions, said) %}
+<section class='news{% if conditions %} live{% endif %}' aria-label="golem's news">
+  {% for c in conditions %}<p>{{ c }}</p>{% endfor %}
+  {% if said %}
+    <details class=news-said><summary>golem's news</summary><ul>
+      {% for at, text in said %}<li><span class=when>{{ at }}</span> {{ text }}</li>{% endfor %}
+    </ul></details>
+  {% endif %}
+</section>
+{% endmacro %}
+
+{# --- projects --- #}
+
+{% macro projects(cards, signed_in) %}
+{% if not cards %}
+  <p class=empty>No projects yet. {% if signed_in %}Start one with <a href=/new>+ New project</a>.{% endif %}</p>
+{% else %}
+  <div class=project-grid>
+    {% for c in cards %}
+      <section class='card project-card c{{ c.color }}'>
+        {% if c.image is not none %}<a class=shot href='/p/{{ c.slug }}'><img src='{{ c.image }}' alt='' loading=lazy></a>{% endif %}
+        <header class=card-head><h2><a href='/p/{{ c.slug }}'><span class=swatch></span>{{ c.name }}</a></h2>{{ c.badge }}</header>
+        <p class=sub>{{ c.summary }}</p>
+        <p class=meta>{% if c.tag is not none %}<span class='tag-chip c{{ c.tag_color }}'>{{ c.tag }}</span>{% endif %}<a href='{{ c.site }}' rel=noopener>{{ c.site_name }} ↗</a></p>
+        {% if c.job %}
+          <p class=latest><a class=job-title href='{{ c.href }}'>{{ c.title }}</a> <span class=muted>{{ c.what }} · {{ c.headline }}</span></p>{{ c.route }}
+        {% endif %}
+      </section>
+    {% endfor %}
+  </div>
+  <p class=hint><a href=/projects target=_blank rel=noopener>The public page of live projects ↗</a></p>
+{% endif %}
+{% endmacro %}

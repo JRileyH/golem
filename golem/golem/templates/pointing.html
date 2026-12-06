@@ -1,0 +1,8 @@
+{# What the Architect pointed at, on a job's page under its request (pointing.card). #}
+
+{% macro card(url, path, showing, items) %}
+<p class=hint>Asked from golem's widget on <a href='{{ url }}' target=_blank rel=noopener>{{ path }} ↗</a>
+  {%- if showing %} (showing {{ showing }}){% endif %}
+  {%- if items %}, pointing at:</p><ol class=pointed>{% for name, selector in items %}<li>{{ name }} <code>{{ selector }}</code></li>{% endfor %}</ol>
+  {%- else %}.</p>{% endif %}
+{% endmacro %}

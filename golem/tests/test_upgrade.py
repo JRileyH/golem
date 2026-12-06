@@ -140,7 +140,7 @@ def test_the_settings_tab_shows_whats_new_and_upgrades(golem):
     golem.deployer.versions = [behind(2)]
     assert "2%20new%20commits%20on%20GitHub" in act(client, action="check-version")
     html = client.get("/settings").text
-    assert "Running aaaaaaa on main; GitHub&#x27;s main has 2 new commits." in html and "Change 1" in html
+    assert "Running aaaaaaa on main; GitHub&#39;s main has 2 new commits." in html and "Change 1" in html
     assert "value='upgrade'" in html and "class=dot" in html  # the Settings tab is marked
     assert "Upgrading%20to%20bbbbbbb" in act(client, action="upgrade")
     html = client.get("/settings").text

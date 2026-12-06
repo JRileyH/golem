@@ -1,0 +1,86 @@
+{# golem's widget panel, framed on golem's apps (widget.py): a whole page of its own, and its tabs. #}
+
+{% macro page(style, config, script, signed_in, project, tabs, flash, asked, ask, staged, trials) %}
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width, initial-scale=1'>
+<title>golem</title><style>{{ style }}</style><body>
+{% if not signed_in %}
+{% elif project is none %}
+  <p class=empty>This isn't one of golem's projects.</p>
+{% else %}
+  <nav class=tabs role=tablist>
+    {% for key, name, count, selected in tabs %}
+      <button role=tab data-tab={{ key }} aria-selected={{ "true" if selected else "false" }}>{{ name }}{% if count %} <span class=count>{{ count }}</span>{% endif %}</button>
+    {% endfor %}
+  </nav>
+  {% if flash %}<p class=flash>{{ flash }}{% if asked %} <a href='/p/{{ project.slug }}/jobs/{{ asked }}' target=_blank rel=noopener>Open ↗</a>{% endif %}</p>{% endif %}
+  <section data-panel=ask role=tabpanel>{{ ask }}</section>
+  <section data-panel=staged role=tabpanel>{{ staged }}</section>
+  <section data-panel=trials role=tabpanel>{{ trials }}</section>
+{% endif %}
+<script>const GOLEM = {{ config|tojson }};{{ script }}</script></body></html>
+{% endmacro %}
+
+{# `changing`: the staged change whose preview the site shows, ready to change (its job's id), or none. #}
+{% macro ask(site, shows, changing, yolo) %}
+<form method=post action='/widget/{{ site }}/ask' class=ask><input type=hidden name=pointed>
+  <textarea name=text rows=3 required maxlength=8000 placeholder='What should change? Point at things to show what you mean…' aria-label='What you would like changed'></textarea>
+  <div class=row><button type=button data-pick aria-pressed=false>Point at something</button>
+    {%- if changing is not none %}<button class=primary name=change value={{ changing }}>Change this one</button><button>New change</button>
+    {%- else %}<button class=primary>Ask golem</button>{% endif -%}
+  </div>
+  <ol class=picked aria-label='What you pointed at'></ol>
+  <p class=sub data-where>On this page.</p>
+  {% if changing is not none %}<p class=sub>You're looking at {{ shows }}.</p>
+  {% elif shows %}<p class=sub>You're looking at {{ shows }}. This asks for a new change to the live site.</p>{% endif %}
+  <p class=sub>{{ "Goes straight to live (YOLO)." if yolo else "Shows up under Staged to promote." }}</p>
+</form>
+{% endmacro %}
+
+{# The buttons that switch what the site shows this browser: (key, name, on, up) each, `missing` on one with no preview. #}
+{% macro _views(views, missing) %}
+<div class=views role=group aria-label='What this site shows you'>
+  {% for key, name, on, up in views %}
+    <button class='view{% if on %} on{% endif %}' data-view='{{ key }}'{% if not up %} disabled title='{{ missing }}'{% endif %}>{{ name }}</button>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+{% macro staged(project, views, rows) %}
+{% if not rows %}
+  <p class=empty>Nothing staged on {{ project.name }}. {{ "YOLO is on here: its changes go straight to the live site." if project.yolo else "Its changes show here as previews to promote." }}</p>
+{% else %}
+  {{ _views(views, "No preview up yet") }}
+  <ul class=arms>
+    {% for r in rows %}
+      <li><b>{{ r.title }}</b> <a href='/p/{{ r.slug }}/jobs/{{ r.id }}' target=_blank rel=noopener title='Open in golem'>#{{ r.id }} ↗</a>
+        <span class=sub>{{ r.notes|join(" · ") }}</span><div class=row>
+          {%- if r.promote %}<form method=post action=/act>{{ r.promote }}<button class=primary>Promote</button></form>{% endif %}
+          {%- if r.drop %}<form method=post action=/act onsubmit='return confirm({{ r.confirm|tojson }})'>{{ r.drop }}<button>Drop</button></form>{% endif -%}
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+  <p class=sub><a href='/p/{{ project.slug }}/staged' target=_blank rel=noopener>On golem ↗</a></p>
+{% endif %}
+{% endmacro %}
+
+{% macro trials(project, trial, title, address, views, rows, choices, hidden) %}
+{% if trial is none %}
+  <p class=empty>No trial waiting on {{ project.name }}. <a href='/p/{{ project.slug }}/trials' target=_blank rel=noopener>Trials ↗</a></p>
+{% else %}
+  <h1>Trial {{ trial.id }}: {{ title }} <a href='{{ address }}' target=_blank rel=noopener title='Open in golem'>↗</a></h1>
+  {{ _views(views, "No preview up") }}
+  <ul class=arms>{{ rows }}</ul>
+  <form method=post action=/act class=pick>{{ hidden }}
+    <textarea name=note rows=2 placeholder='What made the difference…' aria-label='A note on your pick'></textarea>
+    <div class=row>
+      {% for arm, name, ready in choices %}<button name=value value='{{ arm }}' class=primary{% if not ready %} disabled{% endif %}>Pick {{ name }}</button>{% endfor %}
+      <button name=value value=neither>Neither</button>
+    </div>
+  </form>
+{% endif %}
+{% endmacro %}
+
+{% macro arm(name, mode, bits, pr) %}
+<li><b>{{ name }}</b> {{ mode }} <span class=sub>{{ bits|join(" · ") }}{% if pr %} · <a href='{{ pr }}' target=_blank rel=noopener>PR ↗</a>{% endif %}</span></li>
+{% endmacro %}

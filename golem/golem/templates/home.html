@@ -1,0 +1,83 @@
+{# golem Settings (home.py): the General tab's cards, the Modes tab and a mode's page, the Tags tab.
+   Each macro is called from the Python function of the same name, or draws a piece of one. #}
+
+{# --- General --- #}
+
+{% macro sign_out() %}<form method=post action=/logout class=inline><input type=hidden name=back value=/settings><button>Sign out</button></form>{% endmacro %}
+
+{% macro github_connect(create_url, manifest) %}
+<form method=post action='{{ create_url }}' class=inline><input type=hidden name=manifest value='{{ manifest }}'><button class=primary>Connect GitHub</button></form>
+{% endmacro %}
+
+{% macro github_link(url) %}<a href='{{ url }}' target=_blank rel=noopener>On GitHub ↗</a>{% endmacro %}
+
+{% macro github_install(url, org, check) %}<a class=button href='{{ url }}'>Install on {{ org }}</a>{{ check }}{% endmacro %}
+
+{# A select of numbers that saves on change: images kept, parallel workers. #}
+{% macro pick(hidden, id, label, values, current) %}
+<form method=post action=/act class=inline>{{ hidden }}<select id={{ id }} name=value aria-label='{{ label }}' onchange='this.form.submit()'>
+  {% for n in values %}<option{% if n == current %} selected{% endif %}>{{ n }}</option>{% endfor %}
+</select></form>
+{% endmacro %}
+
+{% macro version_new(commits, more) %}
+<details class=how open><summary>What’s new</summary><ul class=links-list>
+  {% for c in commits %}<li><code>{{ c.sha[:7] }}</code> {{ c.subject }}</li>{% endfor %}
+  {% if more > 0 %}<li class=sub>and {{ more }} more</li>{% endif %}
+</ul></details>
+{% endmacro %}
+
+{# --- Modes --- #}
+
+{% macro modes_tab(items) %}
+<ul class='links-list modes'>
+  {% for m in items %}
+    <li><a href='/settings/modes/{{ m.key }}'><b>{{ m.name }}</b></a>{% if m.default %} <span class=badge>default</span>{% endif %}<span class=sub>{{ m.harness }} · {{ m.about }}</span></li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+
+{% macro mode_head(name, default, about, make) %}
+<section class='card mode'><div class=card-head><h2>{{ name }}</h2>{% if default %}<span class=badge>default</span>{% endif %}</div>
+  <p>{{ about }}</p>{% if make %}<div class=row-form>{{ make }}</div>{% endif %}
+</section>
+{% endmacro %}
+
+{% macro mode_model(model, effort) %}<code>{{ model }}{% if effort %} · {{ effort }}{% endif %}</code>{% endmacro %}
+
+{% macro mode_prompts(own, about, instructions, parts) %}
+{% if own %}<p class=sub>golem's own texts, nothing changed.</p>{% else %}
+  <p class=sub>{{ about }}</p>
+  {% if instructions %}<details><summary>Told to every agent step</summary><pre class=problem>{{ instructions }}</pre></details>{% endif %}
+  {% for stage, part, text in parts %}<details><summary>{{ stage }}: {{ part }}</summary><pre class=problem>{{ text }}</pre></details>{% endfor %}
+{% endif %}
+{% endmacro %}
+
+{% macro mode_workflows_own() %}<p class=sub>golem's own.</p>{% endmacro %}
+
+{% macro mode_users(users) %}
+{% for slug, name in users %}{% if not loop.first %}, {% endif %}<a href='/p/{{ slug }}/settings'>{{ name }}</a>{% else %}<span class=muted>No project</span>{% endfor %}
+{% endmacro %}
+
+{# --- Tags --- #}
+
+{% macro tags_card(tags, colors, signed_in, add) %}
+<section class='card settings' id=tags><h2>Tags</h2><p class=sub>Sorts of project, each in its color on the projects page.</p>
+  {% if tags %}<div class='tag-list{% if not signed_in %} readonly{% endif %}'>
+    {% for t in tags %}
+      <div class='tag c{{ t.color }}'><b><span class=swatch></span>{{ t.name }}</b><span class=uses>{{ t.n }} project{% if t.n != 1 %}s{% endif %}</span>
+      {% if signed_in %}
+        <form method=post action=/act>{{ t.color_hidden }}<select name=value aria-label='Color of {{ t.name }}' onchange='this.form.submit()'>
+          {% for c in colors %}<option value={{ loop.index }}{% if loop.index == t.color %} selected{% endif %}>{{ c }}</option>{% endfor %}
+        </select></form>
+        <form method=post action=/act class=rename>{{ t.rename_hidden }}<input name=value value='{{ t.name }}' required maxlength=20 aria-label='New name for {{ t.name }}'><button>Rename</button></form>
+        <form method=post action=/act onsubmit='return confirm({{ t.confirm|tojson }})'>{{ t.delete_hidden }}<button class=danger>Delete</button></form>
+      {% endif %}
+      </div>
+    {% endfor %}
+  </div>{% else %}<p class=empty>No tags.</p>{% endif %}
+  {% if signed_in %}
+    <form method=post action=/act class=row-form>{{ add }}<input name=value placeholder='A new tag, like Dev Tool' required maxlength=20 aria-label='New tag'><button>Add tag</button></form>
+  {% else %}<p class=hint>Sign in to change them.</p>{% endif %}
+</section>
+{% endmacro %}

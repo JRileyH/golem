@@ -1,0 +1,55 @@
+{# The New project page (newproject.py): a new project's form, and adopting a repo. `f` is a
+   newproject.Filled: what was sent, and what's wrong with it, by field. #}
+
+{% macro error(f, name) %}{% if f.errors.get(name) %}<p class=error role=alert>{{ f.errors[name] }}</p>{% endif %}{% endmacro %}
+
+{# A labelled field: its control is what the call holds. #}
+{% macro field(label, f, name) %}<label class=field><span>{{ label }}</span>{{ caller() }}{{ error(f, name) }}</label>{% endmacro %}
+
+{% macro tag_field(c, f) %}
+{% call field("Tag", f, "tag") %}<select name=tag><option value=''>None</option>{% for t in c.tags %}<option{% if f.get("tag") == t %} selected{% endif %}>{{ t }}</option>{% endfor %}</select>{% endcall %}
+{% endmacro %}
+
+{# The Mode field: golem's default, or one of its modes; none at all while it has none. #}
+{% macro modes(c, f) %}
+{% if c.modes %}
+  {% call field("Mode", f, "mode") %}<select name=mode>
+    {% for v, label in [("", "golem's default")] + c.modes|list %}<option value='{{ v }}'{% if f.get("mode") == v %} selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>{% endcall %}
+{% endif %}
+{% endmacro %}
+
+{% macro new_form(c, f) %}
+<form method=post action=/new class='card new-form'>{{ error(f, "") }}<h2>A new project</h2>
+  {% call field("Name", f, "name") %}<input id=new-name name=name required maxlength=60 autocomplete=off value='{{ f.get("name") }}' placeholder='Tree Cards'>{% endcall %}
+  {% call field("Address", f, "slug") %}<div class=slug-row><input id=new-slug name=slug maxlength=31 pattern='[a-z0-9][a-z0-9-]{1,30}' autocomplete=off value='{{ f.get("slug") }}' placeholder='tree-cards'{% if f.get("slug") %} data-edited=1{% endif %}><span class=muted>its web address, and its repo in github.com/{{ c.org }}</span></div>{% endcall %}
+  {% call field("What it's for", f, "idea") %}<textarea name=idea required rows=5 placeholder='A flashcard game for learning northeastern US trees from their leaves and bark…'>{{ f.get("idea") }}</textarea>{% endcall %}
+  <div class=new-row>
+    {% call field("Workflow", f, "workflow") %}<select name=workflow>
+      {% for k, n, about in c.workflows %}<option value='{{ k }}'{% if f.get("workflow", c.fallback) == k %} selected{% endif %} title='{{ about }}'>{{ n }}</option>{% endfor %}
+    </select>{% endcall %}
+    {{ modes(c, f) }}
+    {{ tag_field(c, f) }}
+  </div>
+  <div class=row-form><button class=primary>Start it</button></div>
+</form>
+{% endmacro %}
+
+{# The address follows the name until it's changed by hand (intake.slugify's rule). On the document,
+   not on the two fields, so it holds for fields the page's refresh drew again (docs/ux decision U31).
+   Its line breaks vanish (README rule 4): every statement ends in ; or }. #}
+{% macro slug_script(script) %}<script>{{ script }}</script>{% endmacro %}
+
+{% macro adopt_form(c, f) %}
+<details class='card adopt'{% if f.values or f.errors %} open{% endif %}><summary>Adopt a repo golem didn't make</summary>
+  <form method=post action=/new/adopt class=new-form>{{ error(f, "") }}<p class=sub>A repo in github.com/{{ c.org }}.</p>
+    {% call field("Repo", f, "repo") %}<input name=repo required maxlength=31 autocomplete=off value='{{ f.get("repo") }}' placeholder='mimic'>{% endcall %}
+    {% call field("What it is (optional)", f, "words") %}<textarea name=words rows=2 placeholder='Cards for my table, by its README otherwise'>{{ f.get("words") }}</textarea>{% endcall %}
+    <div class=new-row>
+      {% call field("Name (optional)", f, "name") %}<input name=name maxlength=60 value='{{ f.get("name") }}' placeholder='From its README'>{% endcall %}
+      {{ modes(c, f) }}
+      {{ tag_field(c, f) }}
+    </div><div class=row-form><button>Adopt it</button></div>
+  </form>
+</details>
+{% endmacro %}

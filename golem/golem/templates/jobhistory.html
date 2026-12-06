@@ -1,0 +1,17 @@
+{# A project's jobs, searched (jobhistory.py): the search form over its Jobs pane. #}
+
+{% macro form(where, text, states, workflows, picked, clear) %}
+<form method=get action='{{ where }}' class=job-search role=search><div class=search-row>
+  <input type=search name=q value='{{ text }}' placeholder='Search its jobs: words, or a #' aria-label='Search the jobs'>
+  <button>Search</button></div>
+  <details class=filters{% if picked %} open{% endif %}><summary>Filters{% if picked %}: {{ picked|join(", ") }}{% endif %}</summary><div class=ask-row>
+    <label>State <select name=state onchange='this.form.submit()'>
+      {% for key, name, on in states %}<option value='{{ key }}'{% if on %} selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select></label>
+    <label>Workflow <select name=workflow onchange='this.form.submit()'><option value=''>Any</option>
+      {% for key, name, on in workflows %}<option value='{{ key }}'{% if on %} selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select></label>
+  </div></details>
+  {% if clear %}<a class=clear href='{{ where }}'>Clear</a>{% endif %}
+</form>
+{% endmacro %}

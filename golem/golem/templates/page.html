@@ -1,0 +1,26 @@
+{# The page around everything (pages.page). #}
+<!doctype html><html lang=en{% if version %} data-version='{{ version }}'{% endif %} data-name='{{ name }}'><meta charset=utf-8>
+<meta name=viewport content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name=theme-color content="#283035" media="(prefers-color-scheme: light)">
+<meta name=theme-color content="#0d1012" media="(prefers-color-scheme: dark)">
+{{ preloads }}<title>{{ "Golem" if title == "golem" else title ~ " · Golem" }}</title><style>{{ style }}</style>
+<link rel=icon href=/favicon.svg type="image/svg+xml">
+<link rel=manifest href=/manifest.webmanifest>{{ touch_icon }}
+<meta name=apple-mobile-web-app-capable content=yes><meta name=apple-mobile-web-app-title content=Golem>
+<div class=bar><header class=top>
+  {% if up %}<a href='{{ up[0] }}' class=up>‹ {{ up[1] }}</a>{% endif %}
+  <h1>{{ lockup if title == "golem" else title }}</h1>
+  {% if signed_in %}<a class=new-project href=/new aria-label='New project'><b>+</b><span> New project</span></a>{% endif %}
+</header>{{ subnav }}</div>
+<script>{{ back }}</script>
+{% if paused %}<div class='banner paused'>Work is paused. Nothing new starts until it's resumed in <a href='/settings#work'>Settings</a>.</div>{% endif %}
+{% if flash %}<div class=flash role=status>{{ flash }}</div>{% endif %}
+<main id=lanes>{{ body }}</main>
+<div class=dock><nav class=tabs aria-label=Sections>
+  {% for key, href, label in tabs %}
+    <a href='{{ href }}'{% if key == tab %} class=on aria-current=page{% endif %}>{{ icons[key] }}<span>{{ label }}</span>{{ marks.get(key, "") }}</a>
+  {% endfor %}
+</nav></div>
+{{ sidebar }}
+<dialog id=sheet aria-label='Step'><button class='quiet close' aria-label=Close>✕</button><div class=sheet-body></div></dialog>
+<script>{{ script }}</script>{% if signed_in %}<script>{{ client }}</script>{% endif %}</html>

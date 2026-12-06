@@ -1,0 +1,109 @@
+{# The Reports page, /reports (reportspage.py): reports about golem itself, golem's fixes to itself,
+   and its triage. Each macro is called from the Python function of the same name. #}
+
+{% macro _about() %}<p class=hint>Trouble with golem itself, not with the projects.</p>{% endmacro %}
+
+{# The reports, a line each (`row`), or that there are none. #}
+{% macro _reports(rows) %}
+{% if rows %}<div class=card><ol class=reports>{% for r in rows %}{{ r }}{% endfor %}</ol></div>{% else %}<p class=empty>No reports here.</p>{% endif %}
+{% endmacro %}
+
+{# What waits on the Architect, then what happened, then the feature's settings (docs/ux decision U25). #}
+{% macro page(proposals, taken, filters, rows, on_fixes, decided, triage) %}
+<section class=reports-page>{{ proposals }}{{ taken }}<h2 class=section-title>Reports</h2>{{ _about() }}{{ filters }}{{ _reports(rows) }}
+  {% if on_fixes %}<p class=hint>{{ on_fixes }} more {{ "are" if on_fixes != 1 else "is" }} folded on the fixes waiting above.</p>{% endif %}
+  {{ decided }}{{ triage }}
+</section>
+{% endmacro %}
+
+{% macro maintainers_page(repo, filters, rows) %}
+<section class=reports-page><h2 class=section-title>Reports</h2>{{ _about() }}
+  {% if repo %}
+    <p class=hint><b>Send to maintainers</b> opens a filled-in issue on <a href='https://github.com/{{ repo }}/issues'>{{ repo }}</a>. Read it before you submit: it can quote this golem's logs.</p>
+  {% else %}
+    <p class=hint>Sending to maintainers needs GOLEM_SOURCE: run <code>bin/bootstrap.sh</code> on the box.</p>
+  {% endif %}
+  {{ filters }}{{ _reports(rows) }}
+</section>
+{% endmacro %}
+
+{# Triage's latest jobs, after its settings (triage_card): (job, its cost, its triage step, how long
+   ago it was made) each, the latest first. #}
+{% macro lately(jobs) %}
+<p class=sub>Lately:</p><ol class=links-list>
+  {% for j, cost, step, ago in jobs %}
+    <li>{% if step %}<a href='/steps/{{ step }}'>job #{{ j.id }}</a>{% else %}job #{{ j.id }}{% endif %} {{ j.state }} · {{ ago }} ago · ${{ cost }}</li>
+  {% endfor %}
+</ol>
+{% endmacro %}
+
+{% macro _mark_fixed(hidden) %}<form method=post action=/act class=inline>{{ hidden }}<button>Mark fixed</button></form>{% endmacro %}
+
+{# Each fix: (it, its name, the hidden fields of Mark fixed, of Not doing it). A merged one can't be turned down. #}
+{% macro taken_card(rows) %}
+<section class='card taken' id=taken><h2>Fixes you took</h2><ol class=links-list>
+  {% for p, name, fixed, drop in rows %}
+    <li><b>{{ name }}</b> {{ p.title }}<span class=sub>
+      {%- if p.stage == "merged" %}on main as <code>{{ p.fix_commit[:7] }}</code>: fixed once golem is running it
+      {%- else %}waiting for a commit with <code>Golem-Fix: {{ name }}</code>{% endif -%}
+      </span>
+      <div class=row-form><a class=button href='/reports/proposals/{{ p.id }}'>The prompt</a>{{ _mark_fixed(fixed) }}
+        {%- if p.stage != "merged" %}<form method=post action=/act class=inline>{{ drop }}<button class=quiet>Not doing it</button></form>{% endif -%}
+      </div>
+    </li>
+  {% endfor %}
+</ol></section>
+{% endmacro %}
+
+{# Each decided fix: (it, its name). #}
+{% macro decided_card(rows) %}
+<section class=card><h2>What you decided</h2><ol class=links-list>
+  {% for p, name in rows %}
+    <li>{{ "👍" if p.state == "accepted" else "👎" }} {{ name }} {% if p.state == "accepted" %}<a href='/reports/proposals/{{ p.id }}'>{{ p.title }}</a>{% else %}{{ p.title }}{% endif %}
+      {%- if p.stage == "fixed" %} · fixed{% endif -%}
+      {% if p.reason %}<span class=sub>“{{ p.reason }}”</span>{% endif %}
+    </li>
+  {% endfor %}
+</ol></section>
+{% endmacro %}
+
+{# Where a fix the Architect took is at, in a sentence; "" for a state it doesn't know. #}
+{% macro _fix_state(p, name) %}
+{% if p.state == "accepted" %}
+  {% if p.stage == "" %}You took it. Waiting for a commit with <code>Golem-Fix: {{ name }}</code>.
+  {%- elif p.stage == "merged" %}On main as <code>{{ p.fix_commit[:7] }}</code>: fixed once golem is running it.
+  {%- elif p.stage == "fixed" %}Fixed: golem is running it.
+  {%- else %}You took it.{% endif %}
+{% elif p.state == "open" %}Not decided yet.
+{%- elif p.state == "rejected" %}You turned it down.
+{%- elif p.state == "dismissed" %}You dismissed it.{% endif %}
+{% endmacro %}
+
+{# `fixed`: Mark fixed's hidden fields, "" when there's no Mark fixed. #}
+{% macro fix_page(p, name, fixed, prompt) %}
+<section class='card fix'><h2>{{ name }}: {{ p.title }}</h2><p class=sub>{{ _fix_state(p, name) }} Paste it into Claude Code in golem's repo.</p>
+  <div class=row-form><button type=button class=primary onclick="navigator.clipboard.writeText(document.getElementById('fix').value).then(() => this.textContent = 'Copied')">Copy the prompt</button>
+    {%- if fixed %}{{ _mark_fixed(fixed) }}{% endif -%}
+  </div>
+  <textarea id=fix readonly rows=24 aria-label='The prompt'>{{ prompt }}</textarea>
+</section>
+{% endmacro %}
+
+{# A row of filter links: (address, label, lit) each. #}
+{% macro filters(name, links) %}
+<nav class=windows aria-label='{{ name }}'>{% for href, label, on in links %}<a href='{{ href }}'{% if on %} class=on{% endif %}>{{ label }}</a>{% endfor %}</nav>
+{% endmacro %}
+
+{# A report in a line (docs/ux decision R9): `tone` its impact's Badge color, `line` report_line's,
+   `where` the words after its number, `send` its Send to maintainers link or "". #}
+{% macro row(r, tone, line, times, when, where, send) %}
+<li class=report><details>
+  <summary><span class='badge {{ tone }}'>{{ r.impact }}</span><span class=report-line>{{ line }}
+    {%- if r.came_back %} <span class='badge trouble'>came back after F{{ r.came_back }}</span>{% endif -%}
+    </span><span class=muted>{{ times }}{{ when }}</span></summary>
+  <p class=sub>#{{ r.id }} · {{ where|join(" · ") }}</p>
+  {% if r.note %}<p class=hint>Triage: {{ r.note }}</p>{% endif %}
+  {% if r.detail %}<pre class=log>{{ r.detail }}</pre>{% endif %}
+  {% if send %}<div class=row-form><a class=button href='{{ send }}' target=_blank rel=noopener>Send to maintainers ↗</a></div>{% endif %}
+</details></li>
+{% endmacro %}

@@ -1,0 +1,28 @@
+{# A project's Staged tab (stagedpage.py): its staged changes, and how its changes ship. Each macro
+   is called from the Python function of the same name. #}
+
+{% macro changes(rows, straight) %}
+{% if not rows %}<section class='card staged'><h2>Staged changes</h2><p class=empty>Nothing staged.{% if straight %} Changes go straight to live.{% endif %}</p></section>
+{% else %}
+<section class='card staged'><h2>Staged changes</h2><p class=sub>The live site with one change each, on a copy of its data, seen only by you.</p><ol class=links-list>
+  {% for r in rows %}
+    <li><div class=row-head><b>{{ r.title }}</b><span class='badge {{ r.tone }}'>{{ r.word }}</span></div>
+      <p class=muted><a href='/p/{{ r.slug }}/jobs/{{ r.id }}'>job #{{ r.id }}</a>{% for n in r.notes %} · {{ n }}{% endfor %}</p>
+      {% if r.see or r.drop %}<div class=row-form>
+        {% if r.see %}<a class=button href='/staged/{{ r.id }}/view' target=_blank rel=noopener>See it ↗</a><form method=post action=/act class=inline>{{ r.promote_hidden }}<button class=primary>Promote to live</button></form>{% endif %}
+        {% if r.drop %}<form method=post action=/act class=inline onsubmit='return confirm({{ r.confirm|tojson }})'>{{ r.drop_hidden }}<button>Drop it</button></form>{% endif %}
+      </div>{% endif %}
+      {% if r.change %}<p class=hint>{{ r.hint }}</p>{{ r.change }}{% endif %}
+    </li>
+  {% endfor %}
+</ol></section>
+{% endif %}
+{% endmacro %}
+
+{% macro straight() %}<span class=muted>Straight to live</span>{% endmacro %}
+
+{% macro shipping(hidden, yolo) %}
+<form method=post action=/act class=inline>{{ hidden }}<select name=value aria-label='How its changes ship' onchange='this.form.submit()'>
+  <option value=off{% if not yolo %} selected{% endif %}>Staged</option><option value=on{% if yolo %} selected{% endif %}>YOLO: straight to live</option>
+</select></form>
+{% endmacro %}

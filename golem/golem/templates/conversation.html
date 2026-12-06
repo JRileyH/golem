@@ -1,0 +1,23 @@
+{# A job's activity (conversation.py): its messages, and text with its links. #}
+
+{% macro thread(items, empty) %}
+{% if not items %}
+  <section class=talk><p class=empty>{{ empty }}</p></section>
+{% else %}
+  <section class=talk><ol class=messages>
+    {% for m in items %}
+      <li class='m {{ m.who }}{% if m.notify %} notify{% endif %}{% if m.news %} news{% endif %}' id=m{{ m.id }}><div class=bubble>
+        {% if m.image %}<a href='{{ m.image }}' target=_blank rel=noopener><img src='{{ m.image }}' alt='' loading=lazy></a>{% endif %}
+        {% if m.text %}<p>{{ m.text }}</p>{% endif %}
+      </div><time data-ts='{{ m.at }}'>{{ m.at[11:16] }}</time></li>
+    {% endfor %}
+  </ol></section>
+{% endif %}
+{% endmacro %}
+
+{% macro linked(pieces) %}
+{% for lines, url in pieces %}
+  {% for line in lines %}{% if not loop.first %}<br>{% endif %}{{ line }}{% endfor %}
+  {% if url %}<a href='{{ url }}' target=_blank rel=noopener>{{ url }}</a>{% endif %}
+{% endfor %}
+{% endmacro %}

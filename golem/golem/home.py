@@ -7,15 +7,14 @@ made of. Tags: the sorts of project there are. (Now and Projects are now.py's.)
 
 from __future__ import annotations
 
-import json
-from html import escape
-
 from . import github, modes, pwa
 from .pages import _hidden, action_form, region, select_form, setting_row, settings_card, signin_card
 from .deployer_client import KEEP_MAX, KEEP_MIN
+from .render import Markup, macros
 from .store import MAX_WORKERS, Tag
 from .upgrade import SHOWN, Upgrades
 
+T = macros("home.html")
 TIGHT = 700 * 2**20  # less memory than this each and a worker's build and browser may not fit
 # c1-c8, named for the mineral pigments they're the colors of: blue, orange, teal-green, yellow, pink, green, purple, red
 COLORS = ("lapis", "rust", "verdigris", "ochre", "madder", "moss", "amethyst", "cinnabar")
@@ -25,21 +24,17 @@ HARNESS = {"claude": "Claude Code", "opencode": "OpenCode"}
 # --- General ---------------------------------------------------------------------------
 
 
-def general(signed_in: bool, work: str, version: str, github: str = "", images: str = "") -> str:
+def general(signed_in: bool, work: Markup | str, version: Markup | str, github: Markup | str = "", images: Markup | str = "") -> Markup:
     """The General tab: this device, GitHub, images, then what refreshes on its own (`work`,
     `version`: their parts, so a refresh never touches the notifications row and its buttons, the
     GitHub card's form, or the Images card's select)."""
     if not signed_in:
         return signin_card("/settings")
-    device = setting_row(
-        "Signed in",
-        "<form method=post action=/logout class=inline><input type=hidden name=back value=/settings><button>Sign out</button></form>",
-        "On this device.",
-    ) + pwa.panel()
+    device = setting_row("Signed in", T.sign_out(), "On this device.") + pwa.panel()
     return settings_card("This device", device, id="device") + github + images + region("work", work) + region("golem", version)
 
 
-def github_card(status: dict, create_url: str, manifest: str, has_token: bool) -> str:
+def github_card(status: dict, create_url: str, manifest: str, has_token: bool) -> Markup:
     """The box's GitHub App (github.py): connecting one, then what it lacks, and disconnecting it.
     `create_url` and `manifest` are where and what Connect GitHub posts to GitHub."""
     back = "/settings#github"
@@ -50,19 +45,15 @@ def github_card(status: dict, create_url: str, manifest: str, has_token: bool) -
     org = str(status.get("org", ""))
     if not status.get("connected"):
         until = "Using GOLEM_GITHUB_TOKEN until then." if has_token else "Nothing can be built or shipped until it is."
-        connect = (
-            f"<form method=post action='{escape(create_url)}' class=inline>"
-            f"<input type=hidden name=manifest value='{escape(manifest)}'><button class=primary>Connect GitHub</button></form>"
-        )
-        rows = setting_row("GitHub App", connect, f"Not connected. {until}")
+        rows = setting_row("GitHub App", T.github_connect(create_url, manifest), f"Not connected. {until}")
         return settings_card("GitHub", rows, id="github")
     name, url = str(status.get("name", "")), str(status.get("url", ""))
-    link = f"<a href='{escape(url)}' target=_blank rel=noopener>On GitHub ↗</a>" if url.startswith("https://github.com/") else ""
+    link = T.github_link(url) if url.startswith("https://github.com/") else ""
     wrong = github.problems(status)
     if not status.get("installed"):
         rows = setting_row("GitHub App", link, f"{name}: made, not installed on {org} yet.")
-        install = f"<a class=button href='{escape(str(status.get('install_url', '')))}'>Install on {escape(org)}</a>"
-        rows += setting_row("Install", install + action_form("github-check", "Check again", back=back), "Choose All repositories.")
+        install = T.github_install(str(status.get("install_url", "")), org, action_form("github-check", "Check again", back=back))
+        rows += setting_row("Install", install, "Choose All repositories.")
     else:
         rows = setting_row("GitHub App", link, f"{name}: connected, and installed on {org}." if not wrong else f"{name}: installed on {org}.")
         if wrong:
@@ -76,7 +67,7 @@ def github_card(status: dict, create_url: str, manifest: str, has_token: bool) -
     return settings_card("GitHub", rows, id="github")
 
 
-def images_card(usage: dict) -> str:
+def images_card(usage: dict) -> Markup:
     """How many of each project's releases have their images kept on the box, and about what the
     kept images weigh (the deployer's /images; `usage` has `error` when it couldn't be asked)."""
     label = "Images kept per project"
@@ -85,11 +76,7 @@ def images_card(usage: dict) -> str:
     if not usage.get("enabled", True):
         return settings_card("Images", setting_row(label, "", "Off: this golem runs without a deployer."), id="images")
     keep, low, high = int(usage.get("keep", 3)), int(usage.get("min", KEEP_MIN)), int(usage.get("max", KEEP_MAX))
-    options = "".join(f"<option{' selected' if n == keep else ''}>{n}</option>" for n in range(low, high + 1))
-    pick = (
-        f"<form method=post action=/act class=inline>{_hidden(action='images-keep', back='/settings#images')}"
-        f"<select id=images-keep name=value aria-label='{label}' onchange='this.form.submit()'>{options}</select></form>"
-    )
+    pick = T.pick(_hidden(action="images-keep", back="/settings#images"), "images-keep", label, range(low, high + 1), keep)
     kept = "The live release only." if keep == 1 else f"The latest {keep} releases, the live one included."
     holding = [p for p in usage.get("projects") or [] if p.get("images")]
     if holding:
@@ -101,16 +88,12 @@ def images_card(usage: dict) -> str:
     return settings_card("Images", rows, id="images")
 
 
-def work_card(paused: bool, workers: int, memory: int | None) -> str:
+def work_card(paused: bool, workers: int, memory: int | None) -> Markup:
     """All work, paused or not, and how many agent steps run at once across projects, with what
     that leaves each of golem's memory."""
     state = "Paused: nothing new starts." if paused else "Running."
     rows = setting_row("All work", action_form("resume-all" if paused else "pause-all", "Resume all" if paused else "Pause all", back="/settings"), state)
-    options = "".join(f"<option{' selected' if n == workers else ''}>{n}</option>" for n in range(1, MAX_WORKERS + 1))
-    pick = (
-        f"<form method=post action=/act class=inline>{_hidden(action='workers', back='/settings#work')}"
-        f"<select id=workers name=value aria-label='Parallel workers' onchange='this.form.submit()'>{options}</select></form>"
-    )
+    pick = T.pick(_hidden(action="workers", back="/settings#work"), "workers", "Parallel workers", range(1, MAX_WORKERS + 1), workers)
     tight = ""
     if memory is not None and memory // workers < TIGHT:
         tight = (f"About {_size(memory // workers)} of memory each: tight for a build and a browser. Raise GOLEM_MEM_LIMIT in "
@@ -123,7 +106,7 @@ def _size(n: int) -> str:
     return f"{n / 2**30:.1f} GB".replace(".0 GB", " GB") if n >= 2**30 else f"{n // 2**20} MB"
 
 
-def version_card(upgrades: Upgrades) -> str:
+def version_card(upgrades: Upgrades) -> Markup:
     """golem's own version: what's running, what's new on GitHub, and upgrading to it."""
     back, v, state = "/settings", upgrades.version(), upgrades.state
     check = action_form("check-version", "Check now", back=back)
@@ -133,7 +116,7 @@ def version_card(upgrades: Upgrades) -> str:
     if not v.get("enabled"):
         return settings_card("golem", setting_row("Version", "", upgrades.blocked(v)), id="golem")
     on, behind = str(v.get("running") or v.get("checkout") or ""), v.get("behind", 0)
-    branch = escape(str(v.get("branch") or "main"))  # the channel the box follows: stable, edge, or a golem dev's main
+    branch = str(v.get("branch") or "main")  # the channel the box follows: stable, edge, or a golem dev's main
     when = f" Checked {str(v.get('checked', ''))[:16].replace('T', ' ')} UTC." if v.get("checked") else ""
     running = f"Running {on[:7]} on {branch}"
     said = f"{running}; GitHub's {branch} has {behind} new commit{'s' if behind != 1 else ''}.{when}" if behind else f"{running}, up to date.{when}"
@@ -154,22 +137,18 @@ def version_card(upgrades: Upgrades) -> str:
     elif notes:
         rows += setting_row("Upgrade", "", " ".join(notes))
     rows += setting_row("Upgrade automatically", auto, "Once the running steps finish.")
-    new = ""
-    if behind:
-        new = "<ul class=links-list>" + "".join(
-            f"<li><code>{escape(c['sha'][:7])}</code> {escape(c['subject'])}</li>" for c in v.get("commits", [])[:SHOWN]
-        ) + (f"<li class=sub>and {behind - SHOWN} more</li>" if behind > SHOWN else "") + "</ul>"
-    return settings_card("golem", rows, id="golem", after=f"<details class=how open><summary>What’s new</summary>{new}</details>" if new else "")
+    new = T.version_new(v.get("commits", [])[:SHOWN], behind - SHOWN) if behind else ""
+    return settings_card("golem", rows, id="golem", after=new)
 
 
 # --- Modes -------------------------------------------------------------------------------
 
 
-def modes_tab(found: dict[str, modes.Mode], default_mode: str, signed_in: bool) -> str:
+def modes_tab(found: dict[str, modes.Mode], default_mode: str, signed_in: bool) -> Markup:
     """golem's modes (modes.py), each a row to its page, and the one requests run in by default."""
     own = found.get(modes.DEFAULT)
     default = default_mode if default_mode in found else modes.DEFAULT
-    rows = ""
+    rows = Markup()
     if signed_in and own:
         others = tuple(k for k in found if k != modes.DEFAULT)
         rows += setting_row(
@@ -177,47 +156,32 @@ def modes_tab(found: dict[str, modes.Mode], default_mode: str, signed_in: bool) 
             select_form("mode", default_mode if default_mode in others else "", others, f"{own.name} (golem's own)",
                         {k: found[k].name for k in others}, action="default-mode", back="/settings/modes"),  # fmt: skip
         )
-    items = "".join(
-        f"<li><a href='/settings/modes/{escape(m.key)}'><b>{escape(m.name)}</b></a>{' <span class=badge>default</span>' if m.key == default else ''}"
-        f"<span class=sub>{HARNESS.get(m.harness, m.harness)} · {escape(_first(m.about))}</span></li>"
-        for m in found.values()
-    )
-    return settings_card("Modes", rows, id="modes", after=f"<ul class='links-list modes'>{items}</ul>")
+    items = [{"key": m.key, "name": m.name, "default": m.key == default, "harness": HARNESS.get(m.harness, m.harness), "about": _first(m.about)}
+             for m in found.values()]  # fmt: skip
+    return settings_card("Modes", rows, id="modes", after=T.modes_tab(items))
 
 
-def mode_page(m: modes.Mode, default: bool, used_by: list[tuple[str, str]], signed_in: bool) -> str:
+def mode_page(m: modes.Mode, default: bool, used_by: list[tuple[str, str]], signed_in: bool) -> Markup:
     """One mode (docs/ux decision U41): what it's for, and what it's made of: its harness, the model
     and effort for each step, its prompt set and the workflows it runs in place of golem's. Then
     making it golem's default, and the projects whose default it is. Read-only while modes are files."""
     make = action_form("default-mode", "Make default", value="" if m.key == modes.DEFAULT else m.key, back=f"/settings/modes/{m.key}") if signed_in and not default else ""
-    head = (
-        f"<section class='card mode'><div class=card-head><h2>{escape(m.name)}</h2>{'<span class=badge>default</span>' if default else ''}</div>"
-        f"<p>{escape(m.about)}</p>" + (f"<div class=row-form>{make}</div>" if make else "") + "</section>"
-    )
-    harness = settings_card("Harness", setting_row("Runs on", escape(HARNESS.get(m.harness, m.harness))))
-    steps = "".join(
-        setting_row("Every other step" if k == "*" else k.replace("stage:", "stage: "), f"<code>{escape(c.model)}{escape(' · ' + c.effort) if c.effort else ''}</code>")
+    head = T.mode_head(m.name, default, m.about, make)
+    harness = settings_card("Harness", setting_row("Runs on", HARNESS.get(m.harness, m.harness)))
+    steps = Markup().join(
+        setting_row("Every other step" if k == "*" else k.replace("stage:", "stage: "), T.mode_model(c.model, c.effort))
         for k, c in m.models.steps.items()
     )
     models = settings_card(f"Models: {m.models.name}", steps)
     p = m.prompts
-    if not p.parts and not p.instructions:
-        prompts = settings_card(f"Prompts: {p.name}", "<p class=sub>golem's own texts, nothing changed.</p>")
-    else:
-        told = f"<details><summary>Told to every agent step</summary><pre class=problem>{escape(p.instructions)}</pre></details>" if p.instructions else ""
-        parts = "".join(
-            f"<details><summary>{escape(stage)}: {escape(part)}</summary><pre class=problem>{escape(text)}</pre></details>"
-            for stage, texts in p.parts.items()
-            for part, text in texts.items()
-        )
-        prompts = settings_card(f"Prompts: {p.name}", f"<p class=sub>{escape(p.about)}</p>{told}{parts}")
-    flows = "".join(setting_row(a, escape(b)) for a, b in m.workflows.items()) or "<p class=sub>golem's own.</p>"
+    parts = [(stage, part, text) for stage, texts in p.parts.items() for part, text in texts.items()]
+    prompts = settings_card(f"Prompts: {p.name}", T.mode_prompts(not p.parts and not p.instructions, p.about, p.instructions, parts))
+    flows = Markup().join(setting_row(a, b) for a, b in m.workflows.items()) or T.mode_workflows_own()
     workflows = settings_card("Workflows", flows)
-    users = ", ".join(f"<a href='/p/{escape(slug)}/settings'>{escape(name)}</a>" for slug, name in used_by)
     used = settings_card(
         "Used by",
         setting_row("golem's default", "Yes" if default else "No")
-        + setting_row("The default for", users or "<span class=muted>No project</span>"),
+        + setting_row("The default for", T.mode_users(used_by)),
     )
     return head + harness + models + prompts + workflows + used
 
@@ -231,36 +195,14 @@ def _first(text: str) -> str:
 # --- Tags --------------------------------------------------------------------------------
 
 
-def tags_card(tags: list[Tag], counts: dict[str, int], signed_in: bool) -> str:
+def tags_card(tags: list[Tag], counts: dict[str, int], signed_in: bool) -> Markup:
     """The sorts of project there are, each in its color on the projects page. One grid holds
     every tag's row, so a long name doesn't push its controls out of line with the others'."""
     back = "/settings/tags"
-    rows = []
-    for t in tags:
-        n = counts.get(t.name, 0)
-        row = f"<b><span class=swatch></span>{escape(t.name)}</b><span class=uses>{n} project{'' if n == 1 else 's'}</span>"
-        if signed_in:
-            colors = "".join(f"<option value={i}{' selected' if i == t.color else ''}>{c}</option>" for i, c in enumerate(COLORS, 1))
-            row += (
-                f"<form method=post action=/act>{_hidden(action='tag-color', name=t.name, back=back)}"
-                f"<select name=value aria-label='Color of {escape(t.name)}' onchange='this.form.submit()'>{colors}</select></form>"
-                f"<form method=post action=/act class=rename>{_hidden(action='tag-rename', name=t.name, back=back)}"
-                f"<input name=value value='{escape(t.name)}' required maxlength=20 aria-label='New name for {escape(t.name)}'>"
-                "<button>Rename</button></form>"
-                f"<form method=post action=/act onsubmit='return confirm({escape(json.dumps(f'Delete the {t.name} tag?'))})'>"
-                f"{_hidden(action='tag-delete', name=t.name, back=back)}<button class=danger>Delete</button></form>"
-            )
-        rows.append(f"<div class='tag c{t.color}'>{row}</div>")
-    add = (
-        f"<form method=post action=/act class=row-form>{_hidden(action='tag-add', back=back)}"
-        "<input name=value placeholder='A new tag, like Dev Tool' required maxlength=20 aria-label='New tag'>"
-        "<button>Add tag</button></form>"
-        if signed_in
-        else "<p class=hint>Sign in to change them.</p>"
-    )
-    return (
-        "<section class='card settings' id=tags><h2>Tags</h2><p class=sub>Sorts of project, each in its color on the projects page.</p>"
-        + (f"<div class='tag-list{'' if signed_in else ' readonly'}'>{''.join(rows)}</div>" if rows else "<p class=empty>No tags.</p>")
-        + add
-        + "</section>"
-    )
+    rows = [
+        {"name": t.name, "color": t.color, "n": counts.get(t.name, 0), "confirm": f"Delete the {t.name} tag?",
+         "color_hidden": _hidden(action="tag-color", name=t.name, back=back), "rename_hidden": _hidden(action="tag-rename", name=t.name, back=back),
+         "delete_hidden": _hidden(action="tag-delete", name=t.name, back=back)}
+        for t in tags
+    ]  # fmt: skip
+    return T.tags_card(rows, COLORS, signed_in, _hidden(action="tag-add", back=back))

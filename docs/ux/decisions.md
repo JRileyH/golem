@@ -369,6 +369,13 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 - **Call:** Yes.
 - **Built:** 2026-12-06.
 
+### U46. Pages are drawn from templates
+- **Now:** every page's HTML is built in Python strings, each value escaped by hand; a missed escape is a broken or unsafe page, and the markup is spread through the logic.
+- **Asked (the Architect):** whether pages built in Python strings were an "original sin", left to the agents to decide since they work on the code.
+- **Proposal:** Jinja templates with autoescape, one per page module (`golem/golem/templates/`, rules in its README.md), CSS and scripts in `golem/golem/static/`. Python keeps what to show; a template, how it looks. `tests/test_templates.py` keeps HTML out of Python strings and hand escaping out of the code.
+- **Call:** The agents' (the Architect: "one-shot the full jinja conversion").
+- **Built:** 2026-12-06.
+
 ## M. Reports and triage (2026-11-29)
 
 The Architect asked whether golem's fixes to itself read like project proposals, and for the same

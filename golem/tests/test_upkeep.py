@@ -229,7 +229,7 @@ def test_the_memory_tab_shows_memories_flags_what_upkeep_did_and_its_settings(go
     app.post("/login", data={"password": "pw", "back": "/"})
     html = app.get("/p/trees/memory").text
     assert "<a href='/p/trees/memory' class=on aria-current=page>Memory <b class=tab-count aria-label='1 waiting'>1</b>" in html  # one flag waits
-    assert "<h2>Memories <span class=muted>2 · 0 in every prompt, 2 reached at the code they&#x27;re about</span></h2>" in html
+    assert "<h2>Memories <span class=muted>2 · 0 in every prompt, 2 reached at the code they&#39;re about</span></h2>" in html
     assert "<b>quiz-order</b>" in html and "<dt>About</dt><dd>src/app.py</dd>" in html and "blob/main/docs/memory/moved.md" in html
     assert "<h2>Flagged as wrong <span class=muted>1</span></h2>" in html and "“a later flag, not weighed yet”" in html
     assert "<b>1 retired, 1 rewritten</b>" in html and "<b>old-port</b>: retired. The app reads GOLEM_PORT." in html

@@ -1,0 +1,65 @@
+{# A project's Memory tab (memorypage.py): its memories, the flags, what upkeep did, the retired
+   memories and upkeep's settings. Each macro is called from the Python function of the same name. #}
+
+{% macro memories_card(said, rows) %}
+{% if not rows %}<section class=card><h2>Memories</h2><p class=empty>No memories yet.</p></section>
+{% else %}<section class=card><h2>Memories <span class=muted>{{ said }}</span></h2><ul class=memory-list>{% for r in rows %}{{ r }}{% endfor %}</ul></section>
+{% endif %}
+{% endmacro %}
+
+{# One memory, folded: called from _memory. #}
+{% macro memory(e, always, mine, facts, slug, jobs, file) %}
+<li><details data-key='memory-{{ e.name }}'><summary>{% if always %}<span class='badge waiting'>always</span> {% endif %}<b>{{ e.name }}</b> <span class=muted>{{ e.kind }}</span>
+  {%- if mine %} <span class=muted>· your call</span>{% endif %}
+  {%- if e.problems %} <span class='badge trouble'>{{ e.problems[0] }}</span>{% endif -%}
+  <br><span class=sub>{{ e.gist }}</span></summary>
+  <p class=memory-body>{{ e.body }}</p><dl class=facts>
+    {% for k, v in facts %}<dt>{{ k }}</dt><dd>{{ v }}</dd>{% endfor %}
+    {% if jobs %}<dt>Used lately</dt><dd>{% for j in jobs %}{% if not loop.first %}, {% endif %}<a href='/p/{{ slug }}/jobs/{{ j }}'>#{{ j }}</a>{% endfor %}</dd>{% endif %}
+  </dl><p class=hint><a href='{{ file }}' target=_blank rel=noopener>its file ↗</a></p></details></li>
+{% endmacro %}
+
+{% macro flags_card(flags, slug) %}
+<section class=card><h2>Flagged as wrong <span class=muted>{{ flags|length }}</span></h2><ul class=memory-story>
+  {% for f in flags %}
+    <li><b>{{ f.name }}</b>: “{{ f.why }}”{% if f.get("job_id") %} <span class=muted>(<a href='/p/{{ slug }}/jobs/{{ f.job_id }}'>job #{{ f.job_id }}</a>)</span>{% endif %}</li>
+  {% endfor %}
+</ul><p class=hint>Upkeep checks these on its next run.</p></section>
+{% endmacro %}
+
+{% macro runs_card(runs, repo) %}
+<section class=card><h2>What upkeep did</h2><ul class=memory-list>
+  {% for r in runs %}
+    <li><details data-key=upkeep-{{ r.id }}><summary>{{ r.when }} · {{ r.why }} · <b>{{ r.head }}</b>
+      {%- if r.sha %} · <a href='{{ repo }}/commit/{{ r.sha }}' target=_blank rel=noopener>{{ r.sha[:7] }} ↗</a>{% endif -%}
+      </summary>
+      {% if r.found %}<p class=hint>Its check found: {{ r.found }}</p>{% endif %}
+      <ul class=memory-story>
+        {% for a in r.actions %}
+          <li><b>{{ a.name }}</b>{% if a.mine %} <span class=muted>(your call)</span>{% endif %}: {{ a.action }}. {{ a.why }}{% if a.into %} <span class=muted>→ {{ a.into }}</span>{% endif %}</li>
+        {% endfor %}
+      </ul>
+      {% if r.notes %}<p class=hint>{{ r.notes }}</p>{% endif %}
+    </details></li>
+  {% endfor %}
+</ul></section>
+{% endmacro %}
+
+{% macro retired_card(rows) %}
+<section class=card><h2>Retired <span class=muted>{{ rows|length }}</span></h2><ul class=memory-story>
+  {% for r in rows %}
+    <li><b>{{ r.name }}</b> <span class=muted>{{ r.date }}</span>: {{ r.summary }}<br><span class=sub>Retired: {{ r.why }}</span> {% if r.restoring %}<span class=muted>Goes back at upkeep's next run.</span>{% else %}{{ r.put_back }}{% endif %}</li>
+  {% endfor %}
+</ul></section>
+{% endmacro %}
+
+{# Upkeep's settings: pieces of settings(). #}
+{% macro upkeep_time(hidden, at) %}
+<form method=post action=/act class=inline>{{ hidden }}<select name=value aria-label='The time upkeep runs, UTC' onchange='this.form.submit()'>
+  {% for h in range(24) %}{% set hour = "%02d:00"|format(h) %}<option{% if hour == at %} selected{% endif %}>{{ hour }}</option>{% endfor %}
+</select></form>
+{% endmacro %}
+
+{% macro upkeep_next(when) %}<span>{{ when }}</span>{% endmacro %}
+
+{% macro muted(text) %}<span class=muted>{{ text }}</span>{% endmacro %}

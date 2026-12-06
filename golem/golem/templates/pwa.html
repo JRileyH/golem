@@ -1,0 +1,13 @@
+{# The home-screen icon and the notifications panel (pwa.py). #}
+
+{% macro touch_icon(dark, light) %}
+<link rel=apple-touch-icon href='{{ dark }}' id=touch-icon><script>if (matchMedia('(prefers-color-scheme: light)').matches) document.getElementById('touch-icon').href = {{ light|tojson }};</script>
+{% endmacro %}
+
+{% macro panel() %}
+<div class=setting id=notify><span class=label>Notifications<small class=state>Checking…</small></span>
+  <span class=control><button type=button data-act=on data-on=0 class=primary>Turn on</button>
+  <button type=button data-act=test data-on=1 hidden>Send a test</button>
+  <button type=button data-act=off data-on=1 hidden class=danger>Turn off</button></span>
+</div>
+{% endmacro %}

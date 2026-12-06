@@ -13,9 +13,10 @@ What's filled in comes back with what's wrong with it, so nothing the Architect 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from html import escape
 
+from .render import Markup, macros, static
 
+T = macros("newproject.html")
 
 @dataclass
 class Choices:
@@ -37,81 +38,21 @@ class Filled:
         return self.values.get(name, default)
 
 
-def page(choices: Choices, new: Filled | None = None, adopting: Filled | None = None) -> str:
+def page(choices: Choices, new: Filled | None = None, adopting: Filled | None = None) -> Markup:
     new, adopting = new or Filled(), adopting or Filled()
     return new_form(choices, new) + adopt_form(choices, adopting) + SLUG_SCRIPT
 
 
-def new_form(c: Choices, f: Filled) -> str:
-    flows = "".join(
-        f"<option value='{escape(k)}'{' selected' if f.get('workflow', c.fallback) == k else ''} title='{escape(about)}'>{escape(n)}</option>"
-        for k, n, about in c.workflows
-    )
-    edited = " data-edited=1" if f.get("slug") else ""
-    return (
-        "<form method=post action=/new class='card new-form'>"
-        + _error(f, "")
-        + "<h2>A new project</h2>"
-        + _field("Name", f"<input id=new-name name=name required maxlength=60 autocomplete=off value='{escape(f.get('name'))}' placeholder='Tree Cards'>", f, "name")
-        + _field("Address", f"<div class=slug-row><input id=new-slug name=slug maxlength=31 pattern='[a-z0-9][a-z0-9-]{{1,30}}' autocomplete=off"
-                 f" value='{escape(f.get('slug'))}' placeholder='tree-cards'{edited}><span class=muted>its web address, and its repo in github.com/{escape(c.org)}</span></div>", f, "slug")  # fmt: skip
-        + _field("What it's for", f"<textarea name=idea required rows=5 placeholder='A flashcard game for learning northeastern US trees from their leaves and bark…'>{escape(f.get('idea'))}</textarea>", f, "idea")
-        + "<div class=new-row>"
-        + _field("Workflow", f"<select name=workflow>{flows}</select>", f, "workflow")
-        + _modes(c, f)
-        + _field("Tag", "<select name=tag><option value=''>None</option>" + "".join(
-            f"<option{' selected' if f.get('tag') == t else ''}>{escape(t)}</option>" for t in c.tags) + "</select>", f, "tag")  # fmt: skip
-        + "</div>"
-        + "<div class=row-form><button class=primary>Start it</button></div></form>"
-    )
+def new_form(c: Choices, f: Filled) -> Markup:
+    """What it's called, what it's for, and what it starts with (its fields: the template's field,
+    modes and tag_field)."""
+    return T.new_form(c, f)
 
 
-def adopt_form(c: Choices, f: Filled) -> str:
-    opened = " open" if f.values or f.errors else ""
-    return (
-        f"<details class='card adopt'{opened}><summary>Adopt a repo golem didn't make</summary>"
-        "<form method=post action=/new/adopt class=new-form>"
-        + _error(f, "")
-        + f"<p class=sub>A repo in github.com/{escape(c.org)}.</p>"
-        + _field("Repo", f"<input name=repo required maxlength=31 autocomplete=off value='{escape(f.get('repo'))}' placeholder='mimic'>", f, "repo")
-        + _field("What it is (optional)", f"<textarea name=words rows=2 placeholder='Cards for my table, by its README otherwise'>{escape(f.get('words'))}</textarea>", f, "words")
-        + "<div class=new-row>"
-        + _field("Name (optional)", f"<input name=name maxlength=60 value='{escape(f.get('name'))}' placeholder='From its README'>", f, "name")
-        + _modes(c, f)
-        + _field("Tag", "<select name=tag><option value=''>None</option>" + "".join(
-            f"<option{' selected' if f.get('tag') == t else ''}>{escape(t)}</option>" for t in c.tags) + "</select>", f, "tag")  # fmt: skip
-        + "</div><div class=row-form><button>Adopt it</button></div></form></details>"
-    )
+def adopt_form(c: Choices, f: Filled) -> Markup:
+    """A repo in the org golem didn't make, folded until something's been sent."""
+    return T.adopt_form(c, f)
 
 
-def _modes(c: Choices, f: Filled) -> str:
-    """The Mode field: golem's default, or one of its modes; none at all while it has none."""
-    if not c.modes:
-        return ""
-    current = f.get("mode")
-    items = [("", "golem's default"), *c.modes]
-    select = "<select name=mode>" + "".join(f"<option value='{escape(v)}'{' selected' if current == v else ''}>{escape(label)}</option>" for v, label in items) + "</select>"
-    return _field("Mode", select, f, "mode")
-
-
-def _field(label: str, control: str, f: Filled, name: str) -> str:
-    return f"<label class=field><span>{escape(label)}</span>{control}{_error(f, name)}</label>"
-
-
-def _error(f: Filled, name: str) -> str:
-    return f"<p class=error role=alert>{escape(f.errors[name])}</p>" if f.errors.get(name) else ""
-
-
-# The address follows the name until it's changed by hand (intake.slugify's rule). On the document,
-# not on the two fields, so it holds for fields the page's refresh drew again (docs/ux decision U31).
-SLUG_SCRIPT = """<script>
-(() => {
-  const slugify = (t) => { let s = t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 31).replace(/-+$/, ''); return s.length < 2 ? (s ? s + 'app' : '') : s; };
-  document.addEventListener('input', e => {
-    const slug = document.getElementById('new-slug');
-    if (!slug) return;
-    if (e.target === slug) slug.dataset.edited = slug.value ? '1' : '';
-    else if (e.target.id === 'new-name' && !slug.dataset.edited) slug.value = slugify(e.target.value);
-  });
-})();
-</script>"""
+# The address follows the name until it's changed by hand (static/newproject.js).
+SLUG_SCRIPT = T.slug_script(static("newproject.js"))

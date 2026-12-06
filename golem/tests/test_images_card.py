@@ -57,7 +57,7 @@ def test_one_image_of_one_project_reads_right(golem, app):
 
 
 def test_a_box_with_no_project_images_says_so(golem, app):
-    assert "No project&#x27;s image is on this box yet." in card(app)
+    assert "No project&#39;s image is on this box yet." in card(app)
 
 
 def test_keeping_one_says_only_the_live_one_stays(golem, app):
@@ -100,7 +100,7 @@ def test_a_refresh_of_the_pages_regions_doesnt_ask_the_deployer(golem, app):
 def test_a_deployer_that_cant_answer_is_said_on_the_card_and_on_the_toast(golem, app):
     golem.deployer.images_fail = "the deployer didn't answer (ConnectError)"
     found = card(app)
-    assert "Couldn&#x27;t ask the deployer: the deployer didn&#x27;t answer (ConnectError)" in found and "<select" not in found
+    assert "Couldn&#39;t ask the deployer: the deployer didn&#39;t answer (ConnectError)" in found and "<select" not in found
     assert said(act(app, action="images-keep", value="5", back="/settings#images")) == "the deployer didn't answer (ConnectError)"
 
 

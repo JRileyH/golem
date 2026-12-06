@@ -318,12 +318,12 @@ def test_the_widget_shows_each_staged_change_to_view_promote_or_drop(golem, app)
     html = app.get("/widget/trees.unlaunched.dev").text
     assert "data-tab=staged aria-selected=true>Staged <span class=count>1</span>" in html
     assert f"<button class='view' data-view='s{job.id}'>Quiz Mode</button>" in html  # its preview's up: the site can show it
-    assert "ready to look at · new: you haven&#x27;t looked yet" in html and "name=action value='staged-promote'" in html
+    assert "ready to look at · new: you haven&#39;t looked yet" in html and "name=action value='staged-promote'" in html
     r = app.get(f"/staged/{job.id}/view", follow_redirects=False)  # as the job's page link does
     assert r.headers["location"] == "https://trees.unlaunched.dev/" and f"golem-trees=s{job.id};" in r.headers["set-cookie"]
     app.cookies.set("golem-trees", f"s{job.id}", domain="golem.unlaunched.dev")
     html = app.get("/widget/trees.unlaunched.dev").text
-    assert f"<button class='view on' data-view='s{job.id}'>" in html and "haven&#x27;t looked" not in html  # seen, this build of it
+    assert f"<button class='view on' data-view='s{job.id}'>" in html and "haven&#39;t looked" not in html  # seen, this build of it
     assert golem.store.job(job.id).seen.startswith("https://github.com/unlaunched/trees/commit/")
 
     r = app.post("/act", data={"action": "staged-promote", "job": job.id, "back": "/widget/trees.unlaunched.dev"}, follow_redirects=False)

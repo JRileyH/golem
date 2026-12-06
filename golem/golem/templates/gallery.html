@@ -1,0 +1,31 @@
+{# The projects page at projects.<base domain> (gallery.page): a whole document of its own, for anyone.
+   `cards` are what each card shows (gallery.card). #}
+
+{% macro card(c) %}
+<article class='card c{{ c.color }}' data-tag='{{ c.key }}'>
+<a class=shot href='{{ c.url }}' tabindex=-1 aria-hidden=true>
+  {%- if c.image %}<img src='{{ c.image }}' alt='' loading=lazy decoding=async>
+  {%- else %}<div class=placeholder><span>{{ c.initial }}</span></div>{% endif -%}
+</a>
+<div class=body>{% if c.tag %}<p class='tag c{{ c.tag.color }}'>{{ c.tag.name }}</p>{% endif %}
+<h2><a href='{{ c.url }}'>{{ c.name }}</a></h2>{% if c.tagline %}<p class=tagline>{{ c.tagline }}</p>{% endif %}
+<p class=desc>{{ c.description }}</p>
+<div class=foot><a class=cta href='{{ c.url }}'>{{ c.action }} <span aria-hidden=true>→</span></a><span class=when>{{ c.when }}</span></div></div>
+</article>
+{% endmacro %}
+
+<!doctype html><html lang=en><meta charset=utf-8>
+<meta name=viewport content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name=description content="Games, apps and experiments, built and shipped by AI agents.">
+<meta name=theme-color content="#dde0df" media="(prefers-color-scheme: light)">
+<meta name=theme-color content="#14181a" media="(prefers-color-scheme: dark)">
+{{ preloads }}<title>Projects · {{ org }}</title><style>{{ style }}</style><link rel=icon href=/favicon.svg type="image/svg+xml">
+<header class=hero><p class=eyebrow>{{ org }}</p><h1>Projects</h1>
+<p class=lede>Games, apps and experiments, built and shipped by AI agents. Pick one and try it.</p>
+{%- if filters %}<nav class=filters aria-label='Show'><button class=on data-tag=''>All</button>
+  {%- for label, key in filters %}<button data-tag='{{ key }}'>{{ label }}</button>{% endfor -%}
+</nav>{% endif -%}
+</header>
+<main class=grid>{% for c in cards %}{{ card(c) }}{% else %}<p class=empty>Nothing's live yet. Check back soon.</p>{% endfor %}</main>
+<footer>{{ cards|length }} live · made with {{ mark }} Golem</footer>
+<script>{{ script }}</script></html>

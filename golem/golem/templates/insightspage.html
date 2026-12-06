@@ -1,0 +1,129 @@
+{# The Insights page (insightspage.py): time to live, Fix next, where a change's time goes, how much
+   each part varies, the usage. Each macro is called from the Python function of the same name. #}
+
+{% macro page(head, parts) %}
+<section class=insights>{{ head }}
+  {% if parts is none %}<p class=empty>golem hasn't finished a change in this window yet.</p>
+  {% else %}{% for p in parts %}{{ p }}{% endfor %}{% endif %}
+</section>
+{% endmacro %}
+
+{% macro windows(links, reset) %}
+<nav class=windows aria-label=Window>
+  {% for href, on, label in links %}<a href='{{ href }}'{% if on %} class=on{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+{% if reset %}<p class=hint>Counting from {{ reset }}, when Insights was reset.</p>{% endif %}
+{% endmacro %}
+
+{# --- time to live --- #}
+
+{% macro headline(nums, line, delta, sizes, aside) %}
+<section class='card ttl'><h2>Time to live</h2>
+  <p class=sub>From request to live, preview or pick, not counting time waiting on you.</p>
+  {% if nums %}
+    <div class=ttl-nums>
+      <div><b>{{ nums.typical }}</b><span>typical change</span></div>
+      <div><b>{{ nums.slowest }}</b><span>slowest 10%</span></div>
+      <div><b>{{ nums.n }}</b><span>change{% if nums.n != 1 %}s{% endif %}</span></div>
+    </div>
+  {% else %}
+    <p class=empty>None got as far as live, a preview or a pick in this window.</p>
+  {% endif %}
+  {{ line }}
+  {% if delta %}
+    <p class='delta {{ "good" if delta.good else "bad" }}'>{{ "▼" if delta.good else "▲" }} {{ delta.by }} {{ delta.word }} than the {{ delta.days }} days before ({{ delta.was }} typical, {{ delta.n }} change{% if delta.n != 1 %}s{% endif %})</p>
+  {% endif %}
+  {% if sizes %}
+    <ul class=sizes>
+      {% for name, took, n in sizes %}<li><span>{{ name }}</span><b>{{ took }}</b><small>{{ n }} change{% if n != 1 %}s{% endif %}</small></li>{% endfor %}
+    </ul>
+  {% endif %}
+  {% if aside %}<p class=hint>Not counted: {{ aside }}.</p>{% endif %}
+</section>
+{% endmacro %}
+
+{% macro sparkline(w, h, path, dots, first, last) %}
+<figure class=trend>
+  <svg viewBox='0 0 {{ w }} {{ h }}' preserveAspectRatio=none role=img aria-label='Typical time to live over time'>
+    <path d='{{ path }}'/>
+    {% for d in dots %}<circle cx='{{ d.x }}' cy='{{ d.y }}' r='3'><title>From {{ d.at }}: {{ d.took }} typical, {{ d.n }} change{% if d.n != 1 %}s{% endif %}</title></circle>{% endfor %}
+  </svg>
+  <figcaption><span>{{ first }}</span><span>typical time to live</span><span>{{ last }}</span></figcaption>
+</figure>
+{% endmacro %}
+
+{# --- fix next --- #}
+
+{% macro fix_next(empty, first, rest, start) %}
+{% if empty %}
+  <section class='card fixnext'><h2>Fix next</h2><p class=sub>Where golem lost time, the most first.</p><p class=empty>{{ empty }}</p></section>
+{% else %}
+  <section class='card fixnext' id=fix-next><h2>Fix next</h2><p class=sub>Where golem lost time, the most first.</p>
+    <ol>{% for item in first %}{{ item }}{% endfor %}</ol>
+    {% if rest %}<details><summary>{{ rest|length }} more</summary><ol start={{ start }}>{% for item in rest %}{{ item }}{% endfor %}</ol></details>{% endif %}
+  </section>
+{% endif %}
+{% endmacro %}
+
+{% macro suggestion(title, saves, detail, fix, lever, where, examples, filed, hidden, dev) %}
+<li><div class=fn-head><b>{{ title }}</b><span class=saves>{{ saves }}</span></div>
+  {% for line in detail %}<p>{{ line }}</p>{% endfor %}
+  <p class=try><b>Try:</b> {{ fix }}</p>
+  <div class=fn-foot><span class=lever title='{{ where }}'>{{ lever }}</span>
+    {% if examples %}<span class=examples>
+      {%- for href, slug, what, id in examples %}{% if not loop.first %} {% endif %}<a href='{{ href }}' title='{{ slug }}: {{ what }}'>#{{ id }}</a>{% endfor -%}
+    </span>{% endif %}
+    {% if filed is not none %}<a class=filed href='/reports'>{% if dev %}Reported for triage{% else %}Reported{% endif %} (#{{ filed }})</a>
+    {% elif hidden %}<form method=post action=/act class=inline>{{ hidden }}<button>{% if dev %}Report to triage{% else %}Report it{% endif %}</button></form>
+    {% endif %}
+  </div>
+</li>
+{% endmacro %}
+
+{# --- where a change's time goes --- #}
+
+{% macro bar(parts) %}
+{% for group, width, name, took in parts %}<i class='seg {{ group }}' style='width:{{ width }}%' title='{{ name }}: {{ took }}'></i>{% endfor %}
+{% endmacro %}
+
+{% macro anatomy(average, average_parts, slowest, slowest_parts, rows, label) %}
+<section class='card anatomy'><h2>Where a change's time goes</h2>
+  <div class=timebar-row><span>Average · {{ average }}</span><div class=timebar>{{ bar(average_parts) }}</div></div>
+  <div class=timebar-row><span>Slowest 10% · {{ slowest }}</span><div class=timebar>{{ bar(slowest_parts) }}</div></div>
+  <table class=parts><thead><tr><th></th><th>average</th><th>{{ label }}</th></tr></thead><tbody>
+    {% for group, name, usual, slow in rows %}<tr><th scope=row><i class='seg {{ group }}'></i>{{ name }}</th><td>{{ usual }}</td><td>{{ slow }}</td></tr>{% endfor %}
+  </tbody></table>
+</section>
+{% endmacro %}
+
+{# --- how much each step varies --- #}
+
+{% macro spread(ticks, rows, bands) %}
+<section class='card spread'><h2>How much each part varies</h2>
+  <p class=sub>A dot per change, on a log scale; the line is the median. Ringed dots are outliers for their size.</p>
+  <div class=axis aria-hidden=true>{% for left, label in ticks %}<span style='left:{{ left }}%'>{{ label }}</span>{% endfor %}</div>
+  <ul class=strips>
+    {% for r in rows %}
+      <li><span class=name>{{ r.name }}</span><div class=strip><i class=median style='left:{{ r.median }}%'></i>
+        {% for d in r.dots %}
+          {% if d.href %}<a class='dot out' href='{{ d.href }}' style='left:{{ d.left }}%' title='{{ d.tip }}' aria-label='{{ d.tip }}'></a>
+          {% else %}<i class='dot {{ d.band }}' style='left:{{ d.left }}%' title='{{ d.tip }}'></i>{% endif %}
+        {% endfor %}
+      </div><span class=val>{{ r.usual }}</span></li>
+    {% endfor %}
+  </ul>
+  {% if bands %}<p class=key>{% for b in bands %}<span><i class='{{ b }}'></i>{{ b }}</span>{% endfor %}</p>{% endif %}
+</section>
+{% endmacro %}
+
+{# --- usage --- #}
+
+{% macro usage(total, per_change, stages, models, besides) %}
+<section class='card usage'><h2>Usage</h2>
+  <p class=sub>Claude usage at API prices.</p>
+  <p><b>{{ total }}</b> on these changes · <b>{{ per_change }}</b> a typical change</p>
+  {% if stages is not none %}<p class=sub>By step: {{ stages }}</p>{% endif %}
+  {% if models is not none %}<p class=sub>By model: {{ models }}</p>{% endif %}
+  {% if besides %}<p class=sub>Besides changes, in this window: {{ besides }}</p>{% endif %}
+</section>
+{% endmacro %}

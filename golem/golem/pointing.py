@@ -13,8 +13,9 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import asdict, dataclass, field
-from html import escape
 from urllib.parse import urlsplit
+
+from .render import Markup, macros
 
 MAX_ELEMENTS = 5  # picked on one request; more is a request of its own
 CLIP = {"selector": 400, "tag": 40, "text": 300, "html": 1500, "url": 1000, "title": 200, "showing": 300}
@@ -165,14 +166,13 @@ def for_agent(text: str) -> str:
     return "\n\n" + "\n".join(lines)
 
 
-def card(text: str) -> str:
+T = macros("pointing.html")
+
+
+def card(text: str) -> Markup | str:
     """Where a job was asked from the widget, on its page under the request: the page, and each
     element picked with its selector. "" for a job not asked from the widget."""
     pointed = loads(text)
     if pointed is None:
         return ""
-    page = f"<a href='{escape(pointed.url)}' target=_blank rel=noopener>{escape(path(pointed))} ↗</a>"
-    showing = f" (showing {escape(pointed.showing)})" if pointed.showing else ""
-    items = "".join(f"<li>{escape(name(e))} <code>{escape(e.selector)}</code></li>" for e in pointed.elements)
-    pointed_at = f", pointing at:</p><ol class=pointed>{items}</ol>" if items else ".</p>"
-    return f"<p class=hint>Asked from golem's widget on {page}{showing}{pointed_at}"
+    return T.card(pointed.url, path(pointed), pointed.showing, [(name(e), e.selector) for e in pointed.elements])

@@ -1,0 +1,268 @@
+{# The pieces pages are made of (pages.py): the frame's parts, a job's, a step's sheet, and the
+   shared controls. Each macro is called from the Python function of the same name. #}
+
+{# --- the frame --- #}
+
+{# The Main nav's icons: now, a pulse, what's happening; projects, two speech bubbles; reports, a flag, something raised; insights, bars, where it goes; settings, a gear. #}
+{% macro icon(key) %}
+{% if key == "now" %}<svg viewBox='0 0 24 24' aria-hidden=true><path d='M2 13h4.2l2.3-6 4 12 3-9 1.6 3H22v2h-5.9l-.6-1.2-3.1 9.3-4-12.1L7.6 15H2z'/></svg>
+{% elif key == "projects" %}<svg viewBox='0 0 24 24' aria-hidden=true><path d='M4 4h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-4 3v-3H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z'/><path d='M19 8h1a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-1v3l-4-3h-4a2 2 0 0 1-2-2v-.5h6a3 3 0 0 0 3-3z'/></svg>
+{% elif key == "reports" %}<svg viewBox='0 0 24 24' aria-hidden=true><path d='M5 3h2v18H5zM8 4h11.5l-3 4.75 3 4.75H8z'/></svg>
+{% elif key == "insights" %}<svg viewBox='0 0 24 24' aria-hidden=true><path d='M4 20V11h3.5v9zm6.25 0V4h3.5v16zM16.5 20v-6H20v6z'/></svg>
+{% elif key == "settings" %}<svg viewBox='0 0 24 24' aria-hidden=true><path d='M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm8.4 2.1-1.7-.3a7 7 0 0 0-.7-1.7l1-1.4-1.9-1.9-1.4 1a7 7 0 0 0-1.7-.7l-.3-1.7h-2.6l-.3 1.7a7 7 0 0 0-1.7.7l-1.4-1-1.9 1.9 1 1.4a7 7 0 0 0-.7 1.7l-1.7.3v2.6l1.7.3a7 7 0 0 0 .7 1.7l-1 1.4 1.9 1.9 1.4-1a7 7 0 0 0 1.7.7l.3 1.7h2.6l.3-1.7a7 7 0 0 0 1.7-.7l1.4 1 1.9-1.9-1-1.4a7 7 0 0 0 .7-1.7l1.7-.3z'/></svg>
+{% endif %}
+{% endmacro %}
+
+{% macro count_mark(n, label) %}<b class=count aria-label='{{ n }} {{ label }}'>{{ n }}</b>{% endmacro %}
+
+{% macro new_dot() %}<i class=dot aria-label='new version'></i>{% endmacro %}
+
+{% macro region(name, body) %}<div data-part={{ name }}>{{ body }}</div>{% endmacro %}
+
+{% macro sidebar(tabs, icons, marks, lit, current, here, signed_in, nav, lockup) %}
+<nav class=side aria-label=golem><a class=brand href='/'>{{ lockup }}</a>
+  {% for key, href, label in tabs %}
+    <a href='{{ href }}' class='item{% if key == lit %} on{% endif %}'{% if key == current %} aria-current=page{% endif %}>{{ icons[key] }}<span>{{ label }}</span>{{ marks.get(key, "") }}</a>
+  {% endfor %}
+  {% if signed_in %}<a href=/new class='item new{% if here == "new" %} on{% endif %}'><b class=plus>+</b><span>New project</span></a>{% endif %}
+  <h2>Projects</h2><ul class=side-projects>
+  {% for p in nav %}
+    <li class='c{{ p.color }}{% if p.slug == here %} on{% endif %}'><a href='/p/{{ p.slug }}'><span class=swatch></span><span class=name>{{ p.name }}</span>
+      {% if p.state %}<i class='state {{ p.state }}' aria-label='{{ "needs you" if p.state == "waiting" else "working" }}'></i>{% endif %}
+    </a>
+    {% if signed_in %}<a class=gear href='/p/{{ p.slug }}/settings' aria-label='Settings for {{ p.name }}' title=Settings>{{ icons["settings"] }}</a>{% endif %}
+    </li>
+  {% else %}
+    <li class=empty>None yet.</li>
+  {% endfor %}
+  </ul></nav>
+{% endmacro %}
+
+{% macro page_tabs(tabs, here, label, counts, color) %}
+<nav class='subnav{% if color %} {{ color }}{% endif %}' aria-label='{{ label }}'>
+  {% for key, href, name in tabs %}
+    <a href='{{ href }}'{% if key == here %} class=on aria-current=page{% endif %}>{{ name }}
+      {%- if counts.get(key) %} <b class=tab-count aria-label='{{ counts[key] }} waiting'>{{ counts[key] }}</b>{% endif -%}
+    </a>
+  {% endfor %}
+</nav>
+{% endmacro %}
+
+{% macro signin_card(back) %}
+<section class='card signin-card'><h2>Sign in</h2>
+  <form method=post action=/login class=row-form><input type=hidden name=back value='{{ back }}'>
+    <input type=password name=password placeholder=Password autocomplete=current-password required aria-label=Password>
+    <button class=primary>Sign in</button><label class=keep><input type=checkbox name=keep value=1 checked> Keep me signed in on this device</label>
+  </form>
+</section>
+{% endmacro %}
+
+{# --- a job --- #}
+
+{% macro badge(word, tone) %}<span class='badge {{ tone }}'>{{ word }}</span>{% endmacro %}
+
+{% macro working(said, notes, tail, error, live) %}
+<div class=working{% if live %} data-live{% endif %}>
+  {% if said %}<p class=said>{{ said }}</p>{% endif %}
+  {% if notes %}<ul class=notes>{% for n in notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+  {{ tail }}
+  {% if error %}<p class=muted>Trying again: {{ error }}</p>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro ask(color, body) %}<section class='ask c{{ color }}'>{{ body }}</section>{% endmacro %}
+
+{% macro ask_checkin(said, site, approve) %}
+<p>{{ said }}</p><div class=row-form><a class=button href='{{ site }}' target=_blank rel=noopener>Try it ↗</a>{{ approve }}</div>
+{% endmacro %}
+
+{% macro ask_promote(view, buttons, change) %}
+<p>Staged: only you see it, at the live site's address. Look at it there (golem's widget switches between it and the live site), then promote it to go live, or drop it.</p>
+<div class=row-form><a class=button href='{{ view }}' target=_blank rel=noopener>See it ↗</a>{{ buttons }}</div>{{ change }}
+{% endmacro %}
+
+{% macro ask_pick(label, address) %}
+<p>{{ label }} is done: compare it with the other arm and pick one to ship.</p>
+<div class=row-form><a class=button href='{{ address }}'>Compare them</a></div>
+{% endmacro %}
+
+{% macro ask_choose(summary, options, design, approve) %}
+<p>{{ summary }}</p>{{ options }}{{ design }}{% if approve %}<div class=row-form>{{ approve }}</div>{% endif %}
+{% endmacro %}
+
+{% macro ask_other(summary, error) %}<p>{{ summary }}</p>{% if error %}<p class=muted>{{ error }}</p>{% endif %}{% endmacro %}
+
+{% macro hint(text) %}<p class=hint>{{ text }}</p>{% endmacro %}
+
+{% macro tail(lines, marks, key, title, opened) %}
+<details class=tail data-key={{ key }}{% if opened %} open{% endif %}><summary>{{ title }}</summary><div class=log>
+  {% for line in lines %}
+    <div class='t {{ line.kind }}{% if line.nested %} nested{% endif %}'><time>{{ line.at }}</time><span>{{ marks.get(line.kind, "") }} {{ line.text }}</span></div>
+  {% endfor %}
+</div></details>
+{% endmacro %}
+
+{% macro request_card(asked, pointed) %}<section class=card><h2>The request</h2><p class=asked>{{ asked }}</p>{{ pointed }}</section>{% endmacro %}
+
+{# --- a step's sheet --- #}
+
+{% macro sheet_head(color, project, job_id, position, count, label, tone, icon, words, kind, optional) %}
+<header class='sheet-head c{{ color }}'><p class=sub><span class=swatch></span>{{ project }} · job #{{ job_id }} · step {{ position }} of {{ count }}</p>
+  <h2>{{ label }} <span class='badge {{ tone }}'>{{ icon }} {{ words }}</span></h2>
+  <p class=muted>{{ kind }}{% if optional %} · optional{% endif %}</p>
+</header>
+{% endmacro %}
+
+{% macro sheet_problem(problem) %}<details><summary>The problem it was given</summary><pre class=problem>{{ problem }}</pre></details>{% endmacro %}
+
+{% macro facts(rows) %}<dl class=facts>{% for k, v in rows %}<dt>{{ k }}</dt><dd>{{ v }}</dd>{% endfor %}</dl>{% endmacro %}
+
+{% macro runs_on(engine, source) %}{{ engine }} <span class=muted>({{ source }})</span>{% endmacro %}
+
+{% macro para(text, cls="") %}<p{% if cls %} class={{ cls }}{% endif %}>{{ text }}</p>{% endmacro %}
+
+{% macro heading(text) %}<h3>{{ text }}</h3>{% endmacro %}
+
+{% macro notes(title, items) %}<h3>{{ title }}</h3><ul class=notes>{% for n in items %}<li>{{ n }}</li>{% endfor %}</ul>{% endmacro %}
+
+{% macro live(body) %}<div data-live>{{ body }}</div>{% endmacro %}
+
+{# --- memories --- #}
+
+{% macro memory_name(name, golems) %}<b>{{ name }}</b>{% if golems %} <span class=muted>(golem's)</span>{% endif %}{% endmacro %}
+
+{% macro memory_where(href, label) %} in <a href='{{ href }}' data-sheet>{{ label }}</a>{% endmacro %}
+
+{% macro memory_how(how, flagged) %}{% if flagged %}: “{{ how }}”{% else %} <span class=muted>({{ how }})</span>{% endif %}{% endmacro %}
+
+{% macro step_memory(rows, listed) %}
+<h3>Memory</h3><ul class=memory-story>
+  {% for name, deeds in rows %}<li>{{ name }}: {{ deeds }}</li>{% endfor %}
+  {% if listed %}<li class=muted>Its prompt listed {{ listed|length }}: {{ listed|join(", ") }}</li>{% endif %}
+</ul>
+{% endmacro %}
+
+{# --- a step's controls --- #}
+
+{% macro sheet_controls(parts) %}<section class='controls sheet-controls'>{% for p in parts %}{{ p }}{% endfor %}</section>{% endmacro %}
+
+{% macro step_settings(picks) %}<div class=row-form><span>This step only:</span>{{ picks }}</div>{% endmacro %}
+
+{% macro step_note(hidden) %}
+<form method=post action=/act class=reply><input type=hidden name=action value=note>{{ hidden }}<textarea name=value rows=2 placeholder='Context for this step only…' required></textarea><button>Add</button></form>
+{% endmacro %}
+
+{% macro report_part(reported, reporting, hidden) %}
+{% if reported %}
+  <p class=hint>You reported this step: <a href='/reports?source=architect&amp;state='>report #{{ reported }}</a>.</p>
+{% elif reporting %}
+  <p class=hint>An agent's writing a report on this step from its logs.</p>
+{% else %}
+  <form method=post action=/act class='reply report-ask'>{{ hidden }}<textarea name=value rows=2 maxlength=2000 placeholder='What did you see? (optional) It hung for an hour on…' aria-label='What you saw (optional)'></textarea><button>Create a report</button></form>
+  <p class=hint>For trouble with golem itself, not the project. An agent writes it up from this step's logs.</p>
+{% endif %}
+{% endmacro %}
+
+{# --- a job's route --- #}
+
+{% macro route_strip(items, more, small) %}
+<ol class='route{% if small %} small{% endif %}' aria-label='Its way through its workflow'>
+  {% for c in items %}
+    <li class='rc {{ c.state }}{% if c.container %} box{% endif %}'{% if c.container %} style='--fill:{{ c.fill }}%'{% endif %}{% if c.state == "now" %} data-live{% endif %}>
+      <a href='{{ c.href }}' data-sheet title='{{ c.label }}: {{ c.state }}'><i aria-hidden=true>{{ c.mark }}</i>{{ c.label }}{% if c.visits > 1 %}<small>×{{ c.visits }}</small>{% endif %}</a>
+    </li>
+  {% endfor %}
+  {% if more %}<li class='rc todo more'><a href='{{ more.href }}'>+{{ more.n }} more</a></li>{% endif %}
+</ol>
+{% endmacro %}
+
+{% macro route_list(rows) %}
+<ol class=route-list>
+  {% for r in rows %}
+    <li class='rl {{ r.state }}{% if r.container %} box{% endif %}'{% if r.state == "now" %} data-live{% endif %}><div class=what>
+      <a href='{{ r.href }}' data-sheet><i aria-hidden=true>{{ r.mark }}</i><b>{{ r.label }}</b>{% if r.visits > 1 %}<small>×{{ r.visits }}</small>{% endif %}</a>
+      {% if r.optional %}<span class=opt>optional</span>{% endif %}<span class=meta>{{ r.meta }}</span>{{ r.button }}</div>
+      {% if r.said %}<p>{{ r.said }}</p>{% endif %}
+      {% if r.chips %}<span class=chips>{% for s in r.chips %}<a class='chip {{ s.state }}' href='{{ s.href }}' data-sheet>{{ s.icon }} {{ s.label }}</a>{% endfor %}</span>{% endif %}
+      {{ r.inner }}{{ r.links }}
+    </li>
+  {% endfor %}
+</ol>
+{% endmacro %}
+
+{% macro glance(lines, warnings) %}
+{% for line in lines %}<p class=glance>{{ line }}</p>{% endfor %}
+{% if warnings %}<p class=warn>⚠ {{ warnings|join(" · ") }}</p>{% endif %}
+{% endmacro %}
+
+{% macro trail(items) %}
+{% if not items %}<p class=muted>No steps were recorded.</p>{% else %}
+<ol class=trail>
+  {% for s in items %}
+    <li class='chip {{ s.state }}'><a href='{{ s.href }}' data-sheet>{{ s.label }}</a>
+      {%- if s.visit > 1 %} <span class=muted>(×{{ s.visit }})</span>{% endif %}
+      {%- if s.port %} <span class=muted>→ {{ s.port }}</span>{% endif -%}
+    </li>
+  {% endfor %}
+</ol>
+{% endif %}
+{% endmacro %}
+
+{% macro when(at, words) %}<time datetime='{{ at }}' data-at='{{ at }}'>{{ words }}</time>{% endmacro %}
+
+{# --- controls --- #}
+
+{% macro hidden(fields) %}{% for k, v in fields %}<input type=hidden name={{ k }} value='{{ v }}'>{% endfor %}{% endmacro %}
+
+{% macro action_form(hidden, label, confirm, danger) %}
+<form method=post action=/act class=inline{% if confirm %} onsubmit='return confirm({{ confirm|tojson }})'{% endif %}>{{ hidden }}<button{% if danger %} class=danger{% endif %}>{{ label }}</button></form>
+{% endmacro %}
+
+{% macro select_form(name, hidden, current, values, unset, labels) %}
+<form method=post action=/act class=inline>{{ hidden }}<select name=value aria-label={{ name }} onchange='this.form.submit()'>
+  <option value=''{% if not current %} selected{% endif %}>{{ unset }}</option>
+  {% for v in values %}
+    <option{% if v in labels %} value='{{ v }}'{% endif %}{% if current == v %} selected{% endif %}>{{ labels.get(v, v) }}</option>
+  {% endfor %}
+</select></form>
+{% endmacro %}
+
+{% macro setting_row(label, control, hint) %}
+<div class=setting><span class=label>{{ label }}{% if hint %}<small>{{ hint }}</small>{% endif %}</span><span class=control>{{ control }}</span></div>
+{% endmacro %}
+
+{% macro settings_card(title, rows, id, after) %}
+<section class='card settings group'{% if id %} id={{ id }}{% endif %}><h2>{{ title }}</h2><div class=rows>{{ rows }}</div>{{ after }}</section>
+{% endmacro %}
+
+{% macro reply_form(hidden, placeholder) %}
+<form method=post action=/act class=reply data-send>{{ hidden }}<textarea name=value rows=1 placeholder='{{ placeholder }}' required aria-label='{{ placeholder }}'></textarea><button class=primary>Send</button></form>
+{% endmacro %}
+
+{% macro options(items) %}
+<ol class=options>
+  {% for o in items %}
+    <li class=option>
+      {% if o.urls %}<div class=shots>
+        {% for url in o.urls %}<a href='{{ url }}' target=_blank rel=noopener><img src='{{ url }}' loading=lazy alt='{{ o.letter }}: {{ o.title }}{% if loop.index > 1 %} ({{ loop.index }}){% endif %}'></a>{% endfor %}
+      </div>{% endif %}
+      <div class=option-body><h4><span class=letter>{{ o.letter }}</span>{{ o.title }}</h4><p>{{ o.description }}</p>
+        {% if o.where %}<p class=files>{{ o.where }}</p>{% endif %}{{ o.button }}
+      </div>
+    </li>
+  {% endfor %}
+</ol>
+{% endmacro %}
+
+{% macro design(doc, pages, recommendation, questions) %}
+<div class=design>
+  {% if pages %}<div class=shared>{% for url in pages %}<a href='{{ url }}' target=_blank rel=noopener><img src='{{ url }}' loading=lazy alt='Shared page {{ loop.index }}'></a>{% endfor %}</div>{% endif %}
+  {% if doc %}<div class=row-form><a class=button href='{{ doc }}' target=_blank rel=noopener>Open the doc ↗</a></div>{% endif %}
+  {% if recommendation %}<p><b>My pick:</b> {{ recommendation }}</p>{% endif %}
+  {% if questions %}<p class=muted>Also to decide:</p><ol class=questions>{% for q in questions %}<li>{{ q }}</li>{% endfor %}</ol>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro links(items) %}<div class=links>{% for k, v in items %}<a href='{{ v }}'>{{ k }} ↗</a>{% endfor %}</div>{% endmacro %}
+
+{% macro preload(name) %}<link rel=preload href=/fonts/{{ name }} as=font type=font/woff2 crossorigin>{% endmacro %}

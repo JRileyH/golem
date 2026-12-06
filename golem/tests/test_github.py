@@ -2,6 +2,7 @@
 
 import asyncio
 import html
+from markupsafe import escape
 import json
 import re
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -170,7 +171,7 @@ def test_a_refresh_of_the_pages_regions_doesnt_ask_the_deployer(golem, app):
 def test_a_deployer_that_cant_answer_is_said_on_the_card(golem, app):
     golem.deployer.github_fails = "the deployer didn't answer (ConnectError)"
     text = card(app)
-    assert "Couldn&#x27;t ask the deployer: the deployer didn&#x27;t answer (ConnectError)" in text
+    assert "Couldn&#39;t ask the deployer: the deployer didn&#39;t answer (ConnectError)" in text
     assert "Connect GitHub" not in text
 
 
@@ -201,7 +202,7 @@ def test_connected_and_installed_the_card_says_so_and_what_it_lacks(golem, app):
     app.hub._status = None  # the status is kept for half a minute
     text = card(app)
     assert "golem unlaunched.dev: installed on unlaunched." in text and "To fix" in text
-    assert "It lacks workflows: approve its permissions on GitHub. It&#x27;s installed on chosen repositories only" in text
+    assert "It lacks workflows: approve its permissions on GitHub. It&#39;s installed on chosen repositories only" in text
 
 
 def test_an_apps_name_and_address_from_github_cant_break_the_page(golem, app):
@@ -312,7 +313,7 @@ def news(golem, has_token=False) -> str:
 def test_now_says_so_while_nothing_is_connected(golem, app):
     line = "GitHub isn't connected, so nothing can be built or shipped: connect it in Settings."
     assert news(golem) == line
-    assert html.escape(line) in app.get("/").text
+    assert escape(line) in app.get("/").text
     assert news(golem, has_token=True) == ""  # the old way still works
 
 

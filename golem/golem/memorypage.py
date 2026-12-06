@@ -6,12 +6,13 @@ when it runs and what each run did and why; and the memories it retired, to put 
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from html import escape
 
 from . import memory, upkeep
 from .pages import _hidden, action_form, select_form, setting_row, settings_card, signin_card, when
+from .render import Markup, macros
 from .store import Project
 
+T = macros("memorypage.html")
 SHOWN_RUNS = 6  # upkeep runs listed
 SHOWN_JOBS = 5  # recent jobs listed for a memory
 WHEN = {"manual": "Only when you press Run now", "nightly": "Nightly"}
@@ -22,7 +23,7 @@ def href(project: Project) -> str:
 
 
 def page(project: Project, entries: list[memory.Entry], signals: dict[str, dict], flags: list[dict], tombstones: dict[str, dict],
-         runs: list[dict], events: list[dict], at: str, signed_in: bool, now: datetime, repo: str, pending: dict | None = None) -> str:  # fmt: skip
+         runs: list[dict], events: list[dict], at: str, signed_in: bool, now: datetime, repo: str, pending: dict | None = None) -> Markup:  # fmt: skip
     back = href(project)
     if not signed_in:
         return signin_card(back)
@@ -36,112 +37,82 @@ def page(project: Project, entries: list[memory.Entry], signals: dict[str, dict]
     )
 
 
-def memories_card(project: Project, entries: list[memory.Entry], signals: dict[str, dict], events: list[dict], repo: str) -> str:
+def memories_card(project: Project, entries: list[memory.Entry], signals: dict[str, dict], events: list[dict], repo: str) -> Markup:
     if not entries:
-        return "<section class=card><h2>Memories</h2><p class=empty>No memories yet.</p></section>"
+        return T.memories_card("", [])
     jobs: dict[str, list[int]] = {}
     for e in events:  # newest first
         seen = jobs.setdefault(e["name"], [])
         if e["what"] != "shown" and e["job_id"] not in seen and len(seen) < SHOWN_JOBS:
             seen.append(e["job_id"])
     always = [e for e in entries if e.scope == "always"]
-    rows = "".join(_memory(project, e, signals.get(e.name) or {}, jobs.get(e.name, []), repo) for e in always + [e for e in entries if e.scope != "always"])
+    rows = [_memory(project, e, signals.get(e.name) or {}, jobs.get(e.name, []), repo) for e in always + [e for e in entries if e.scope != "always"]]
     said = f"{len(entries)} · {len(always)} in every prompt, {len(entries) - len(always)} reached at the code they're about"
-    return f"<section class=card><h2>Memories <span class=muted>{escape(said)}</span></h2><ul class=memory-list>{rows}</ul></section>"
+    return T.memories_card(said, rows)
 
 
-def _memory(project: Project, e: memory.Entry, s: dict, jobs: list[int], repo: str) -> str:
-    tags = "<span class='badge waiting'>always</span> " if e.scope == "always" else ""
-    mine = " <span class=muted>· your call</span>" if e.by == "architect" else ""
-    trouble = f" <span class='badge trouble'>{escape(e.problems[0])}</span>" if e.problems else ""
+def _memory(project: Project, e: memory.Entry, s: dict, jobs: list[int], repo: str) -> Markup:
     seen = (f"listed in {s.get('shown', 0)} prompts · opened {s.get('opened', 0)}× (last {_day(s.get('last_opened'))}) · "
             f"code it's about changed {s.get('touched', 0)}× · flagged {s.get('flagged', 0)}×")  # fmt: skip
-    facts = [f"<dt>Seen</dt><dd>{escape(seen)}</dd>"]
+    facts = [("Seen", seen)]
     if e.paths:
-        facts.append(f"<dt>About</dt><dd>{escape(', '.join(e.paths))}</dd>")
+        facts.append(("About", ", ".join(e.paths)))
     if e.enforced_by:
-        facts.append(f"<dt>Checked by</dt><dd>{escape(', '.join(e.enforced_by))}</dd>")
+        facts.append(("Checked by", ", ".join(e.enforced_by)))
     if e.since:
-        facts.append(f"<dt>Since</dt><dd>{escape(e.since)}</dd>")
-    if jobs:
-        links = ", ".join(f"<a href='/p/{escape(project.slug)}/jobs/{j}'>#{j}</a>" for j in jobs)
-        facts.append(f"<dt>Used lately</dt><dd>{links}</dd>")
-    file = f"<a href='{escape(repo)}/blob/main/{memory.FOLDER}/{escape(e.name)}.md' target=_blank rel=noopener>its file ↗</a>"
-    return (
-        f"<li><details data-key=memory-{escape(e.name)}><summary>{tags}<b>{escape(e.name)}</b> <span class=muted>{escape(e.kind)}</span>"
-        f"{mine}{trouble}<br><span class=sub>{escape(e.gist)}</span></summary>"
-        f"<p class=memory-body>{escape(e.body)}</p><dl class=facts>{''.join(facts)}</dl><p class=hint>{file}</p></details></li>"
-    )
+        facts.append(("Since", e.since))
+    file = f"{repo}/blob/main/{memory.FOLDER}/{e.name}.md"
+    return T.memory(e, e.scope == "always", e.by == "architect", facts, project.slug, jobs, file)
 
 
-def flags_card(project: Project, flags: list[dict]) -> str:
+def flags_card(project: Project, flags: list[dict]) -> Markup | str:
     if not flags:
         return ""
-    rows = "".join(
-        f"<li><b>{escape(f['name'])}</b>: “{escape(f['why'])}”"
-        + (f" <span class=muted>(<a href='/p/{escape(project.slug)}/jobs/{f['job_id']}'>job #{f['job_id']}</a>)</span>" if f.get("job_id") else "")
-        + "</li>"
-        for f in flags
-    )
-    return (f"<section class=card><h2>Flagged as wrong <span class=muted>{len(flags)}</span></h2><ul class=memory-story>{rows}</ul>"
-            "<p class=hint>Upkeep checks these on its next run.</p></section>")  # fmt: skip
+    return T.flags_card(flags, project.slug)
 
 
-def runs_card(project: Project, runs: list[dict], architect: set[str], repo: str, now: datetime) -> str:
+def runs_card(project: Project, runs: list[dict], architect: set[str], repo: str, now: datetime) -> Markup | str:
     done = [r for r in runs if r["state"] not in ("asked", "running")][:SHOWN_RUNS]
     if not done:
         return ""
-    items = []
-    for r in done:
-        head = {"quiet": "Nothing to weigh", "failed": "Didn't finish"}.get(r["state"], upkeep.report(r["actions"]))
-        commit = f" · <a href='{escape(repo)}/commit/{escape(r['sha'])}' target=_blank rel=noopener>{escape(r['sha'][:7])} ↗</a>" if r["sha"] else ""
-        what = "".join(
-            f"<li><b>{escape(a['name'])}</b>{' <span class=muted>(your call)</span>' if a['name'] in architect else ''}: "
-            f"{escape(upkeep.ACTIONS.get(a['action'], a['action']))}. {escape(a.get('why', ''))}"
-            + (f" <span class=muted>→ {escape(a['into'])}</span>" if a.get("into") else "") + "</li>"
-            for a in r["actions"]
-        )  # fmt: skip
-        found = ", ".join(f"{f['name']} ({f['kind']})" for f in r["findings"])
-        notes = f"<p class=hint>{escape(r['notes'])}</p>" if r["notes"] else ""
-        found_line = f"<p class=hint>Its check found: {escape(found)}</p>" if found else ""
-        items.append(
-            f"<li><details data-key=upkeep-{r['id']}><summary>{when(_dt(r['created_at']), now)} · {escape(r['why'])} · "
-            f"<b>{escape(head)}</b>{commit}</summary>{found_line}<ul class=memory-story>{what}</ul>{notes}</details></li>"
-        )
-    return f"<section class=card><h2>What upkeep did</h2><ul class=memory-list>{''.join(items)}</ul></section>"
+    items = [
+        {"id": r["id"], "when": when(_dt(r["created_at"]), now), "why": r["why"], "sha": r["sha"], "notes": r["notes"],
+         "head": {"quiet": "Nothing to weigh", "failed": "Didn't finish"}.get(r["state"], upkeep.report(r["actions"])),
+         "found": ", ".join(f"{f['name']} ({f['kind']})" for f in r["findings"]),
+         "actions": [{"name": a["name"], "mine": a["name"] in architect, "action": upkeep.ACTIONS.get(a["action"], a["action"]),
+                      "why": a.get("why", ""), "into": a.get("into")} for a in r["actions"]]}
+        for r in done
+    ]  # fmt: skip
+    return T.runs_card(items, repo)
 
 
-def retired_card(project: Project, tombstones: dict[str, dict], back: str) -> str:
+def retired_card(project: Project, tombstones: dict[str, dict], back: str) -> Markup | str:
     if not tombstones:
         return ""
-    rows = []
-    for name, t in sorted(tombstones.items(), key=lambda kv: kv[1]["retired_at"], reverse=True):
-        control = ("<span class=muted>Goes back at upkeep's next run.</span>" if t.get("restore")
-                   else action_form("memory-restore", "Put back", slug=project.slug, value=name, back=back))  # fmt: skip
-        rows.append(f"<li><b>{escape(name)}</b> <span class=muted>{escape(t['retired_at'][:10])}</span>: {escape(t['summary'])}"
-                    f"<br><span class=sub>Retired: {escape(t['why'])}</span> {control}</li>")  # fmt: skip
-    return f"<section class=card><h2>Retired <span class=muted>{len(rows)}</span></h2><ul class=memory-story>{''.join(rows)}</ul></section>"
+    rows = [
+        {"name": name, "date": t["retired_at"][:10], "summary": t["summary"], "why": t["why"], "restoring": bool(t.get("restore")),
+         "put_back": "" if t.get("restore") else action_form("memory-restore", "Put back", slug=project.slug, value=name, back=back)}
+        for name, t in sorted(tombstones.items(), key=lambda kv: kv[1]["retired_at"], reverse=True)
+    ]  # fmt: skip
+    return T.retired_card(rows)
 
 
-def settings(project: Project, runs: list[dict], at: str, back: str, now: datetime, pending: dict | None = None) -> str:
+def settings(project: Project, runs: list[dict], at: str, back: str, now: datetime, pending: dict | None = None) -> Markup:
     """When golem's upkeep keeps this project's memories true, the time of night (golem-wide, UTC),
     Run now, and how the last run went."""
     slug = project.slug
     labels = {**WHEN, "nightly": f"Nightly at {at} UTC"}
     rows = setting_row("When", select_form("upkeep", "" if project.upkeep == "off" else project.upkeep, ("manual", "nightly"), "Off",
                                            labels, action="setting", slug=slug, back=back))  # fmt: skip
-    hours = "".join(f"<option{' selected' if f'{h:02}:00' == at else ''}>{h:02}:00</option>" for h in range(24))
     nxt = upkeep.threshold(now, at) + timedelta(days=1)
-    time = (f"<form method=post action=/act class=inline>{_hidden(action='upkeep-at', back=back)}"
-            f"<select name=value aria-label='The time upkeep runs, UTC' onchange='this.form.submit()'>{hours}</select></form>")  # fmt: skip
-    rows += setting_row("Time, UTC", time, "For every project.")
+    rows += setting_row("Time, UTC", T.upkeep_time(_hidden(action="upkeep-at", back=back), at), "For every project.")
     if project.upkeep == "nightly":
-        rows += setting_row("Next", f"<span>{when(nxt, now)}</span>")
+        rows += setting_row("Next", T.upkeep_next(when(nxt, now)))
     asked = pending
     if asked:
-        now_control = f"<span class=muted>{'Under way' if asked['state'] == 'running' else 'As soon as nothing is under way on it'}</span>"
+        now_control = T.muted("Under way" if asked["state"] == "running" else "As soon as nothing is under way on it")
     elif project.upkeep == "off":
-        now_control = "<span class=muted>Off</span>"
+        now_control = T.muted("Off")
     else:
         now_control = action_form("upkeep-now", "Run now", slug=slug, back=back)
     last = next((r for r in runs if r["state"] not in ("asked", "running")), None)
