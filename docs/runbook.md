@@ -128,6 +128,8 @@ which it's set up for ("front door: ...").
 
 `GOLEM_WEB_PASSWORD` has no default and golem won't start without it. Make it
 long: signed in, the web app can do everything, deleting projects included.
+It can be changed later from Settings → Password; setting a new one here (then `just up`)
+replaces that, which is how to reset a forgotten one.
 
 ## 3. Build and start
 

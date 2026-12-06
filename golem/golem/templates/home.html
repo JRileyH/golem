@@ -5,6 +5,17 @@
 
 {% macro sign_out() %}<form method=post action=/logout class=inline><input type=hidden name=back value=/settings><button>Sign out</button></form>{% endmacro %}
 
+{% macro password(min) %}
+<div class='setting wide'><span class=label>Password<small>Changing it signs out every other device.</small></span>
+  <form method=post action=/password class='control row-form'><input type=hidden name=back value='/settings#password'>
+    <input type=password name=current placeholder='Current password' autocomplete=current-password required aria-label='Current password'>
+    <input type=password name=new placeholder='New password' autocomplete=new-password minlength={{ min }} required aria-label='New password'>
+    <input type=password name=repeat placeholder='New password again' autocomplete=new-password minlength={{ min }} required aria-label='New password again'>
+    <button>Change password</button>
+  </form>
+</div>
+{% endmacro %}
+
 {% macro github_connect(create_url, manifest) %}
 <form method=post action='{{ create_url }}' class=inline><input type=hidden name=manifest value='{{ manifest }}'><button class=primary>Connect GitHub</button></form>
 {% endmacro %}

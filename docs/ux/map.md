@@ -102,6 +102,7 @@ where the Back link goes when there's nowhere to go back to.
 | `/p/{slug}/ask` | The Request box |
 | `/new`, `/new/adopt` | The New project page's two forms |
 | `/login`, `/logout` | The sign-in card; golem Settings → Signed in → Sign out |
+| `/password` | golem Settings → Password → Change password |
 | `/widget/{site}/ask` | The Widget's Ask tab |
 | `/push/{what}` | golem Settings → Notifications buttons (from the page's script) |
 

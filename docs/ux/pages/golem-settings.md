@@ -8,7 +8,7 @@ golem as a whole, in three **Settings tabs** (U40), each lighting the Main nav's
 | **Modes** | `/settings/modes` · no Back link | `web.modes_page` → `home.modes_tab` |
 | **Tags** | `/settings/tags` · no Back link | `web.tags_page` → `home.tags_card` |
 
-A mode's own page is [mode.md](mode.md). Built 2026-11-29 (U20, U21, U40, U42); the GitHub and Images cards 2026-12-05.
+A mode's own page is [mode.md](mode.md). Built 2026-11-29 (U20, U21, U40, U42); the GitHub and Images cards 2026-12-05; the Password card 2026-12-06.
 
 ## Today: General
 
@@ -19,18 +19,22 @@ A mode's own page is [mode.md](mode.md). Built 2026-11-29 (U20, U21, U40, U42); 
 │ │ Signed in                            [Sign out]      │ │
 │ │ Notifications       Off              [Turn on]       │ │
 │ └──────────────────────────────────────────────────────┘ │
-│ ┌ GitHub ──────────────────────────────────────────────┐ │ 2  one of four states, below
+│ ┌ Password ────────────────────────────────────────────┐ │ 2
+│ │ Password  Changing it signs out every other device.  │ │
+│ │ [Current] [New] [New again]      [Change password]   │ │
+│ └──────────────────────────────────────────────────────┘ │
+│ ┌ GitHub ──────────────────────────────────────────────┐ │ 3  one of four states, below
 │ │ GitHub App   Not connected…         [Connect GitHub] │ │
 │ └──────────────────────────────────────────────────────┘ │
-│ ┌ Images ──────────────────────────────────────────────┐ │ 3
+│ ┌ Images ──────────────────────────────────────────────┐ │ 4
 │ │ Images kept per project              [3 ▾]           │ │
 │ │ Disk they use      About 1.2 GB: 7 images of 3 projects │ │
 │ └──────────────────────────────────────────────────────┘ │
-│ ┌ Work ────────────────────────────────────────────────┐ │ 4  the Banner's "Settings" link lands here
+│ ┌ Work ────────────────────────────────────────────────┐ │ 5  the Banner's "Settings" link lands here
 │ │ All work            Running          [Pause all]     │ │
 │ │ Parallel workers                     [1 ▾]           │ │
 │ └──────────────────────────────────────────────────────┘ │
-│ ┌ golem ───────────────────────────────────────────────┐ │ 5
+│ ┌ golem ───────────────────────────────────────────────┐ │ 6
 │ │ Version   abc1234 on stable, up to date [Check now]  │ │
 │ │ Upgrade                              [Upgrade now]   │ │  only when behind
 │ │ Upgrade automatically                [Off]           │ │
@@ -39,7 +43,11 @@ A mode's own page is [mode.md](mode.md). Built 2026-11-29 (U20, U21, U40, U42); 
 └──────────────────────────────────────────────────────────┘
 ```
 
-Signed out, the sign-in card replaces all five groups.
+Signed out, the sign-in card replaces all six groups.
+
+The **Password** card changes the password golem's sign-in takes (`web.change_password`, at least
+12 characters, the current one first). Every other device is signed out; this one stays signed in.
+A forgotten one: a new `GOLEM_WEB_PASSWORD` on the box replaces it, as the sign-in card says.
 
 The **GitHub** card is the box's GitHub App (`github.py`): the App golem works on GitHub as, made
 from here rather than as tokens by hand. It isn't a region: a refresh never swaps its form.

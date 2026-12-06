@@ -62,6 +62,7 @@ if TYPE_CHECKING:
 COOKIE = "golem_token"
 TOKEN_SECONDS = 24 * 3600
 KEEP_SECONDS = 90 * 24 * 3600  # on a device the Architect keeps signed in: their phone's home-screen app
+PASSWORD_KEY = "web_password"  # kv: the password set from Settings, hashed, and the box's password it replaced
 MAX_FAILURES = 10  # wrong passwords in FAILURE_WINDOW before sign-in is refused for a while
 FAILURE_WINDOW = 15 * 60
 # A design doc is a worker's HTML on golem's own site, where the Architect is signed in. In a sandbox its
@@ -80,12 +81,37 @@ class Auth:
         self.clock = clock
         self.failures: deque[float] = deque()
 
-    def key(self) -> bytes:
+    def secret(self) -> str:
         secret = self.store.get("web_secret")
         if not secret:
             secret = secrets.token_hex(32)
             self.store.put("web_secret", secret)
-        return hashlib.sha256(f"{secret}:{self.settings.web_password}".encode()).digest()
+        return secret
+
+    def key(self) -> bytes:
+        """What sign-ins are signed with: a new password makes a new key, signing every device out."""
+        current = chosen["hash"] if (chosen := self.chosen()) else self.settings.web_password
+        return hashlib.sha256(f"{self.secret()}:{current}".encode()).digest()
+
+    def chosen(self) -> dict | None:
+        """The password set from Settings, if there is one and the box's (GOLEM_WEB_PASSWORD) is still
+        the one it replaced: changing the box's password resets a forgotten one."""
+        raw = self.store.get(PASSWORD_KEY)
+        if not raw:
+            return None
+        stored = json.loads(raw)
+        return stored if hmac.compare_digest(stored.get("replaces", ""), self._box()) else None
+
+    def _box(self) -> str:
+        return hmac.new(self.secret().encode(), self.settings.web_password.encode(), hashlib.sha256).hexdigest()
+
+    def change_password(self, new: str) -> None:
+        salt = secrets.token_hex(16)
+        self.store.put(PASSWORD_KEY, json.dumps({"salt": salt, "hash": _scrypt(new, salt), "replaces": self._box()}))
+
+    def expires(self, token: str | None) -> int:
+        """When a valid sign-in ends, in seconds from now; 0 if it isn't one."""
+        return int(token.partition(".")[0]) - int(self.clock()) if self.valid(token) else 0
 
     def token(self, seconds: int = TOKEN_SECONDS) -> str:
         expires = str(int(self.clock()) + seconds)
@@ -105,7 +131,10 @@ class Auth:
             self.failures.popleft()
         if len(self.failures) >= MAX_FAILURES:
             return None
-        if hmac.compare_digest(password.encode(), self.settings.web_password.encode()):
+        chosen = self.chosen()
+        if chosen and hmac.compare_digest(_scrypt(password, chosen["salt"]), chosen["hash"]):
+            return True
+        if not chosen and hmac.compare_digest(password.encode(), self.settings.web_password.encode()):
             return True
         self.failures.append(now)
         return False
@@ -940,6 +969,28 @@ def create_app(
         show_widget(response, seconds)  # golem's apps show the Architect the widget on this device (widget.py)
         return response
 
+    async def change_password(request: Request) -> Response:
+        """A new password, from Settings: every other device is signed out, this one stays signed in."""
+        form = await _form(request)
+        token = request.cookies.get(COOKIE)
+        if not _same_site(request) or not auth.valid(token):
+            return HTMLResponse("Sign in on golem's own pages.", 403)
+        ok = auth.check_password(form.get("current", ""))
+        new = form.get("new", "")
+        if ok is None:
+            return _back(form, "Too many wrong passwords. Try again in a while.")
+        if not ok:
+            return _back(form, "Wrong current password.")
+        if len(new) < home.MIN_PASSWORD:
+            return _back(form, f"The new password needs at least {home.MIN_PASSWORD} characters.")
+        if new != form.get("repeat", ""):
+            return _back(form, "The new passwords don't match.")
+        left = auth.expires(token)
+        auth.change_password(new)
+        response = _back(form, "Password changed. Every other device is signed out.")
+        response.set_cookie(COOKIE, auth.token(left), max_age=left, httponly=True, samesite="lax", secure=secure)
+        return response
+
     async def logout(request: Request) -> Response:
         response = _back(await _form(request), "Signed out.")
         response.delete_cookie(COOKIE, httponly=True, samesite="lax", secure=secure)
@@ -1194,6 +1245,7 @@ def create_app(
             Route("/reports/proposals/{proposal_id:int}", fix_page),
             Route("/login", login, methods=["POST"]),
             Route("/logout", logout, methods=["POST"]),
+            Route("/password", change_password, methods=["POST"]),
             Route("/act", act, methods=["POST"]),
             Route("/widget.js", widget_js),
             Route("/widget/{site}", widget_page),
@@ -1238,6 +1290,10 @@ async def _form(request: Request, cap: int = 20_000) -> dict[str, str]:
     """A plain URL-encoded form, read without needing python-multipart."""
     body = (await request.body())[:cap].decode(errors="replace")
     return {k: v[0] for k, v in parse_qs(body, keep_blank_values=True).items()}
+
+
+def _scrypt(password: str, salt: str) -> str:
+    return hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=2**14, r=8, p=1).hex()
 
 
 def _same_site(request: Request) -> bool:

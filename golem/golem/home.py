@@ -19,19 +19,21 @@ TIGHT = 700 * 2**20  # less memory than this each and a worker's build and brows
 # c1-c8, named for the mineral pigments they're the colors of: blue, orange, teal-green, yellow, pink, green, purple, red
 COLORS = ("lapis", "rust", "verdigris", "ochre", "madder", "moss", "amethyst", "cinnabar")
 HARNESS = {"claude": "Claude Code", "opencode": "OpenCode"}
+MIN_PASSWORD = 12  # characters, for a password set from Settings
 
 
 # --- General ---------------------------------------------------------------------------
 
 
 def general(signed_in: bool, work: Markup | str, version: Markup | str, github: Markup | str = "", images: Markup | str = "") -> Markup:
-    """The General tab: this device, GitHub, images, then what refreshes on its own (`work`,
+    """The General tab: this device, the password, GitHub, images, then what refreshes on its own (`work`,
     `version`: their parts, so a refresh never touches the notifications row and its buttons, the
     GitHub card's form, or the Images card's select)."""
     if not signed_in:
         return signin_card("/settings")
     device = setting_row("Signed in", T.sign_out(), "On this device.") + pwa.panel()
-    return settings_card("This device", device, id="device") + github + images + region("work", work) + region("golem", version)
+    password = settings_card("Password", T.password(MIN_PASSWORD), id="password")
+    return settings_card("This device", device, id="device") + password + github + images + region("work", work) + region("golem", version)
 
 
 def github_card(status: dict, create_url: str, manifest: str, has_token: bool) -> Markup:
