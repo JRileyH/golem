@@ -55,7 +55,7 @@ def _windows(r: Report, days: int | None) -> str:
     )
     out = f"<nav class=windows aria-label=Window>{links}</nav>"
     if r.reset and r.since == r.reset:
-        out += f"<p class=hint>Counting only what golem finished since {day(r.reset)}, when Insights started over.</p>"
+        out += f"<p class=hint>Counting from {day(r.reset)}, when Insights was reset.</p>"
     return out
 
 
@@ -93,8 +93,7 @@ def headline(r: Report, days: int | None, now: datetime) -> str:
         aside.append(f"{n} more {'was' if n == 1 else 'were'} stopped or failed first, after {_s(sum(x.seconds for x in r.unshipped))} of golem's time")
     return (
         "<section class='card ttl'><h2>Time to live</h2>"
-        "<p class=sub>How long golem takes over a change: from your request until it's live, its preview is up or it's ready "
-        "for your pick, without the time it waits on you.</p>"
+        "<p class=sub>From request to live, preview or pick, not counting time waiting on you.</p>"
         f"{nums}{line}{delta}{sizes}"
         + (f"<p class=hint>Not counted: {escape('; '.join(aside))}.</p>" if aside else "")
         + "</section>"
@@ -126,8 +125,7 @@ def sparkline(points: list[tuple[datetime, float | None, int]]) -> str:
 
 
 def fix_next(found: list[Finding], changes: int, days: int | None, signed_in: bool, filed: dict[str, Filed], dev: bool = True) -> str:
-    intro = ("<p class=sub>What cost golem time it needn't have, the most first. Each says about how much time to live fixing it "
-             "would save a change, at most, and which lever it takes.</p>")  # fmt: skip
+    intro = "<p class=sub>Where golem lost time, the most first.</p>"
     if not found:
         empty = ("Nothing stands out: no check found time worth winning back." if changes >= 3
                  else f"Only {changes} change{'s' if changes != 1 else ''} so far: the checks need a few more to find a pattern.")  # fmt: skip
@@ -195,7 +193,6 @@ def anatomy(changes: list[JobTime]) -> str:
     label = "slowest change" if len(tail) == 1 else f"slowest {len(tail)}"
     return (
         "<section class='card anatomy'><h2>Where a change's time goes</h2>"
-        "<p class=sub>The average change, in the order it meets each part, and the slowest 10% on the same scale.</p>"
         f"<div class=timebar-row><span>Average · {_s(sum(v for _, v in average))}</span><div class=timebar>{bar(average)}</div></div>"
         f"<div class=timebar-row><span>Slowest 10% · {_s(sum(slow.values()))}</span><div class=timebar>{bar(slow.items())}</div></div>"
         f"<table class=parts><thead><tr><th></th><th>average</th><th>{label}</th></tr></thead><tbody>{rows}</tbody></table>"
@@ -232,8 +229,7 @@ def spread(changes: list[JobTime]) -> str:
         )
     return (
         "<section class='card spread'><h2>How much each part varies</h2>"
-        "<p class=sub>Each dot is one change's time in that part, on a log scale, colored by the change's size; the line is the "
-        "median. A ringed dot is far out of line for a change that size: open it for its job.</p>"
+        "<p class=sub>A dot per change, on a log scale; the line is the median. Ringed dots are outliers for their size.</p>"
         f"<div class=axis aria-hidden=true>{ticks}</div><ul class=strips>{''.join(items)}</ul>"
         + (f"<p class=key>{''.join(f'<span><i class={b}></i>{b}</span>' for b in bands)}</p>" if bands else "")
         + "</section>"
@@ -251,7 +247,7 @@ def usage(r: Report) -> str:
     share = lambda rows: " · ".join(f"{escape(k)} {round(100 * v / u.total)}%" for k, v in rows[:4] if v / (u.total or 1) >= 0.03)  # noqa: E731
     return (
         "<section class='card usage'><h2>Usage</h2>"
-        "<p class=sub>Claude usage at API prices: the fair weight for how much of your allowance it took.</p>"
+        "<p class=sub>Claude usage at API prices.</p>"
         f"<p><b>{_money(u.total)}</b> on these changes · <b>{_money(u.per_change)}</b> a typical change</p>"
         + (f"<p class=sub>By step: {share(u.stages)}</p>" if u.stages else "")
         + (f"<p class=sub>By model: {share(u.models)}</p>" if u.models else "")

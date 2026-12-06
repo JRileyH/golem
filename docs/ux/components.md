@@ -6,13 +6,14 @@ the code that draws it. Frame parts (Top bar, Tab bar, Sidebar, Banner, Toast) a
 
 ## Card and setting rows
 
-A **Card** is a box with an h2 and usually a grey explanation (`p.sub`). Settings pages are
-stacks of cards, with one control or a few per card.
+A **Card** is a box with an h2, and a grey line (`p.sub`) only when its contents need one. Settings pages are
+stacks of cards, with one control or a few per card. Copy speaks to the person using golem, as a tool's
+labels do: what a thing is or what to do, never how it works inside (U45).
 
 ```
 ┌─ Card ─────────────────────────────────────┐
 │ Heading                                    │
-│ What it is and why, in a sentence or four. │
+│ A short line, if it needs one.             │
 │ [Widget: on]                               │  ← On/off button
 │ At once [ 1 ▾]                             │  ← Select row (submits on change)
 │ ☑ Features  what it looks for              │  ← Checkbox row (submits on change)
@@ -270,15 +271,15 @@ What the decisions changed in the components. Each is built; the sections above 
 **Built** (2026-11-29): `pages.setting_row` and `pages.settings_card`, on the Proposals and Staged tabs and Project settings.
 
 A simple setting is a row in a grouped card: the label on the left with a short hint under it if
-needed, and the control on the right. Long explanations go in a fold at the bottom of the card.
+needed, and the control on the right. A card has no fold of explanation (U45).
 
 ```
 ┌─ Group ─────────────────────────────────────────────┐
 │ Changes at once                            [1 ▾]    │  select row
-│ Lint: widget on every page                 [on]     │  on/off button
+│ Widget on every page                       [on]     │  on/off button
 │ Turn off for a project with no pages.               │  hint
 │ Work on it                       [Pause project]    │  action button
-│ ▸ How it works                                      │  long explanation, folded
+│                                                     │  long explanation, folded
 └─────────────────────────────────────────────────────┘
 ```
 

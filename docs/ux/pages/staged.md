@@ -28,17 +28,16 @@ site, with the setting that decides whether changes are staged at all.
 │ │ Bigger cards                     [Rebuilding]        │ │
 │ │ job #12 · rebuilt on top of the live site            │ │
 │ └──────────────────────────────────────────────────────┘ │
-│ ┌ How changes ship ────────────────────────────────────┐ │ 2
+│ ┌ Shipping ────────────────────────────────────────────┐ │ 2
 │ │ Ships                              [Staged ▾]        │ │   Staged / YOLO: straight to live
-│ │ ▸ How it works                                       │ │
 │ └──────────────────────────────────────────────────────┘ │
 └──────────────────────────────────────────────────────────┘
 ```
 
 ## Elements
 
-1. **Staged changes**: one row per staged change under way (`store.staged_jobs` + `staged.item`, the list the Widget's Staged tab shows). Each row has its title, a Badge (Building, Changing (a change you asked for at its preview, being built), Ready to look at, Rebuilding, Going live), its job (→ the Job pane), and "new since you looked" or "rebuilt since you looked". Signed in, a ready one has **See it ↗** (`/staged/<id>/view`, a new tab) and **Promote to live** (`staged-promote`), and under them a reply box to say what to change (`staged-change`: its build gets what you said, on its branch, and its preview comes back to look at again; the old preview stays up meanwhile); any not going live yet has **Drop it** (`staged-drop`, asks first). Empty: "Nothing staged." and why: YOLO is on, it can't be staged yet, or "A staged change waits here…".
-2. **How changes ship** (signed in): the setting row **Ships: Staged / YOLO: straight to live** (`setting yolo`), with "How it works" folded. A project that can't be staged says why (`staged.why_not`) instead.
+1. **Staged changes**: one row per staged change under way (`store.staged_jobs` + `staged.item`, the list the Widget's Staged tab shows). Each row has its title, a Badge (Building, Changing (a change you asked for at its preview, being built), Ready to look at, Rebuilding, Going live), its job (→ the Job pane), and "new since you looked" or "rebuilt since you looked". Signed in, a ready one has **See it ↗** (`/staged/<id>/view`, a new tab) and **Promote to live** (`staged-promote`), and under them a reply box to say what to change (`staged-change`: its build gets what you said, on its branch, and its preview comes back to look at again; the old preview stays up meanwhile); any not going live yet has **Drop it** (`staged-drop`, asks first). Empty: "Nothing staged.", and "Changes go straight to live." when YOLO is on or it can't be staged yet.
+2. **Shipping** (signed in): the setting row **Ships: Staged / YOLO: straight to live** (`setting yolo`). A project that can't be staged says why (`staged.why_not`) instead.
 
 ## How you get here
 

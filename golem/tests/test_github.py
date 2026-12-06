@@ -151,7 +151,7 @@ def test_not_connected_the_card_posts_the_manifest_to_githubs_page_for_the_org(g
     assert manifest["default_permissions"] == golem.deployer.wanted and manifest["public"] is False
     text = card(app)
     assert ">Connect GitHub</button>" in text and "Not connected." in text
-    assert "Until then golem can’t reach GitHub." in text or "Until then golem can&#x27;t reach GitHub." in text
+    assert "Nothing can be built or shipped until it is." in text
     assert "Disconnect" not in text
 
 
@@ -159,7 +159,7 @@ def test_with_the_token_variable_set_the_card_says_golem_uses_it_meanwhile(golem
     hub = GitHub(golem.settings, golem.deployer, has_token=True)
     client = TestClient(create_app(golem.settings, golem.store, golem.scheduler, github=hub), base_url="https://golem.unlaunched.dev")
     sign_in(client)
-    assert "Until then golem uses GOLEM_GITHUB_TOKEN." in card(client)
+    assert "Using GOLEM_GITHUB_TOKEN until then." in card(client)
 
 
 def test_a_refresh_of_the_pages_regions_doesnt_ask_the_deployer(golem, app):

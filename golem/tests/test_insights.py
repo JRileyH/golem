@@ -400,6 +400,6 @@ def test_insights_starts_over_from_the_box_and_the_jobs_keep_what_ran(golem):
     assert "everything it has counted since 1 Oct 2026, when it last started over, 1 job(s)" in resetinsights.plan(store)
     html = insightspage.page(r, None, False, {})
     assert "<a href='/insights?days=all' class=on>Since 1 Oct 2026</a>" in html  # not All time any more
-    assert "<p class=hint>Counting only what golem finished since 1 Oct 2026, when Insights started over.</p>" in html
-    assert "Counting only" not in insightspage.page(insights.report(store, since=at(28)), 7, False, {})  # a window that starts later
+    assert "<p class=hint>Counting from 1 Oct 2026, when Insights was reset.</p>" in html
+    assert "Counting from" not in insightspage.page(insights.report(store, since=at(28)), 7, False, {})  # a window that starts later
     assert resetinsights.main(["--force"]) == 2  # only --yes, or nothing to say what it'd do

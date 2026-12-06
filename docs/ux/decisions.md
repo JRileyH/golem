@@ -362,6 +362,13 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 - **Call:** Yes (the Emet plan, 2026-12-01).
 - **Built:** 2026-12-01.
 
+### U45. A tool's words, not a feature's explanation (replaces U42's fold)
+- **Now:** cards open with a `p.sub` of a sentence or four, settings cards end in a "How it works" fold, and hints say how a feature works inside (tokens, branches, triage timings, which file a rule lives in). It reads as an agent explaining a new feature to its developer, not as a tool's labels.
+- **Asked (the Architect):** the copy is "a relic of how LLM agents put comments directly to the original dev"; the person using golem doesn't need to know how a feature works under the hood. What golem's runs write (summaries, messages, proposals) may sound like an agent: it is one.
+- **Proposal:** a card's grey line only when its contents would be misread without it, in a few words; a hint says what a setting is or what to do, not how golem does it; no fold of explanation (`settings_card` has no place for one). `just copy` writes every page's words, by element, into one file to read through.
+- **Call:** Yes.
+- **Built:** 2026-12-06.
+
 ## M. Reports and triage (2026-11-29)
 
 The Architect asked whether golem's fixes to itself read like project proposals, and for the same

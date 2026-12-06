@@ -159,11 +159,10 @@ order, and write it into this book in the same commit.
 6. **Now** is what's happening across every project, right now: golem's news, Needs you, Running,
    Up next, Recently done (U37). Nothing set up or browsed goes there.
 7. **A feature's settings live with the feature** (U26): on its tab or page (Staged → Ships;
-   Proposals → How golem proposes; Memory → Upkeep; Reports → Triage). Project settings and golem Settings hold only
+   Proposals → Settings; Memory → Upkeep; Reports → Triage). Project settings and golem Settings hold only
    what's about the whole project or the whole of golem.
 8. **A setting is a setting row** in a grouped card (`pages.setting_row`, `pages.settings_card`):
-   a label, a short hint, the control on the right, and any long explanation folded under "How it
-   works" (U42). A list of things the Architect manages gets a tab of its own (Modes, Tags); one of
+   a label, a short hint if it needs one, and the control on the right (U42). A list of things the Architect manages gets a tab of its own (Modes, Tags); one of
    them with more than a row's worth gets a page (a Mode page).
 9. **One thing, one place.** Before adding a second way to do something, move the first. A link to
    a thing's one place is fine; a second copy of its controls isn't. Build from the shared

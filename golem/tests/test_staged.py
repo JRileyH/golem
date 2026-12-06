@@ -272,7 +272,7 @@ def test_a_change_that_cant_be_staged_says_why_as_it_starts_and_goes_live(golem)
         job = golem.store.add_job("trees", "change", "add a quiz mode", "feature", title="Quiz Mode")
         await golem.finish()
         assert golem.store.job(job.id).staged == "" and golem.store.job(job.id).state == "done"
-        why = "Straight to the live site, not staged: its CI doesn't keep a PR's image yet, so it can't have a preview"
+        why = "Straight to the live site, not staged: its CI doesn't keep PR images yet"
         assert golem.chat.texts("trees")[0].startswith(f"Working on it: Quiz Mode. {why}")
         assert golem.store.steps(job.id)[0].summary.startswith(f"Repo, checkout and issue ready. {why}")
 
@@ -355,12 +355,12 @@ def test_its_page_asks_to_promote_it_and_the_settings_and_request_box_say_how_ch
     app.post("/login", data={"password": "pw", "back": "/"})
     assert "<option value=staged selected>Staged</option>" in app.get("/p/trees").text
     tab = app.get("/p/trees/staged").text  # the Staged tab: its staged changes, and the setting
-    assert "<h2>How changes ship</h2>" in tab and "<option value=off selected>Staged</option>" in tab and "Nothing staged." in tab
-    assert "How changes ship" not in app.get("/p/trees/settings").text  # the feature's setting is on its tab
+    assert "<h2>Shipping</h2>" in tab and "<option value=off selected>Staged</option>" in tab and "Nothing staged." in tab
+    assert "<h2>Shipping</h2>" not in app.get("/p/trees/settings").text  # the feature's setting is on its tab
     r = app.post("/act", data={"action": "setting", "slug": "trees", "name": "yolo", "value": "on", "back": "/p/trees/staged"})
     assert "Trees: YOLO, its changes go straight to the live site" in r.text and golem.store.project("trees").yolo
     assert "<option value=live selected>YOLO: straight to live</option>" in app.get("/p/trees").text
-    assert "<option value=on selected>YOLO: straight to live</option>" in r.text and "YOLO is on" in r.text
+    assert "<option value=on selected>YOLO: straight to live</option>" in r.text and "Changes go straight to live." in r.text
     golem.store.update_project("trees", yolo=0)
 
     job = golem.store.add_job("trees", "change", "add a quiz mode", "feature", title="Quiz Mode")
@@ -391,7 +391,7 @@ def test_its_page_its_tab_and_the_widget_each_take_a_change_to_it(golem, app):
     job = golem.store.add_job("trees", "change", "add a quiz mode", "feature", title="Quiz Mode")
     asyncio.run(golem.finish())
     page = app.get(f"/p/trees/jobs/{job.id}").text  # the Ask card: promote, drop, or say what to change
-    assert "Or say what to change: it&#x27;s built again on its branch" in page and "name=action value='staged-change'" in page
+    assert "<p class=hint>Or say what to change.</p>" in page and "name=action value='staged-change'" in page
     tab = app.get("/p/trees/staged").text
     assert "name=action value='staged-change'" in tab and "placeholder='What to change…'" in tab
     r = app.post("/act", data={"action": "staged-change", "job": job.id, "value": "bigger cards", "back": "/p/trees/staged"})

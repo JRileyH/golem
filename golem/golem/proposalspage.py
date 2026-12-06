@@ -13,7 +13,6 @@ from . import proposals, reports
 from .conversation import _linked
 from .pages import _hidden, select_form, setting_row, settings_card, signin_card
 from .proposals import LENSES, WAITING, kinds
-from .digest import AFTER
 from .store import EVERY, Project, Proposal, Report
 from .watch import span
 
@@ -37,9 +36,9 @@ def open_card(project: Project, waiting: list[Proposal], back: str) -> str:
     if waiting:
         return proposals_card(waiting, back)
     if project.proposals == "off":
-        when = "Proposals are off for it: How often, below, turns them on."
+        when = "Proposals are off."
     else:
-        when = f"golem looks {escape(project.proposals)}, when there's nothing else to do."
+        when = f"golem looks {escape(project.proposals)}."
     return f"<section class='card proposals'><h2>golem proposes</h2><p class=empty>Nothing waiting on you. {when}</p></section>"
 
 
@@ -55,34 +54,27 @@ def proposals_card(waiting: list[Proposal], back: str, golems: bool = False, cit
     if not waiting:
         return ""
     if golems:
-        title, about = "golem proposes fixes to itself", (
-            "From its triage of the reports about golem, the worst first. Taking one gives you a prompt to paste into a "
-            "Claude Code session in golem's repo; golem never changes itself. Saying why, either way, steers what triage "
-            "proposes next. Dismiss takes one off your list and tells triage nothing: its reports go back for a later triage.")
+        title, about = "golem proposes fixes to itself", "Worst first. Taking one gives you a prompt to paste into Claude Code in golem's repo."
     else:
-        title, about = "golem proposes", (
-            "A thumbs up builds it. Saying why, either way, steers what golem proposes next. Dismiss takes one off your list "
-            "and tells golem nothing.")
+        title, about = "golem proposes", ""
     items = proposal_items(waiting if golems else sorted(waiting, key=lambda p: p.id), back, golems, cited or {})
     more = ""
     if backlog:
         n = len(backlog)
         more = (
             f"<details class=backlog><summary>The backlog: {n} more fix{'es' if n != 1 else ''}, the worst first</summary>"
-            "<p class=sub>Each comes up as you decide on those above.</p>"
             f"{proposal_items(backlog, back, golems, cited or {})}</details>"
         )
-    return f"<section class='card proposals'><h2>{title}</h2><p class=sub>{about}</p>{items}{more}</section>"
+    return f"<section class='card proposals'><h2>{title}</h2>{f'<p class=sub>{about}</p>' if about else ''}{items}{more}</section>"
 
 
 def proposal_items(listed: list[Proposal], back: str, golems: bool, cited: dict[int, list[Report]]) -> str:
     """Proposal cards in the order given, each with its form: Why? and the buttons."""
     if golems:
         buttons = "<button name=value value=accept class=primary>👍 Take it</button>"
-        off = "Off your list with no feedback: its reports go back for a later triage"
     else:
         buttons = "<button name=value value=accept class=primary>👍 Build it</button>"
-        off = "Off your list with no feedback: golem may suggest it again"
+    off = "Hide it without feedback"
     buttons += f"<button name=value value=reject>👎 Not this</button><button name=value value=dismiss class='quiet dismiss' title='{off}'>Dismiss</button>"
     items = "".join(
         f"<li class=proposal><h4>{escape(p.title)}</h4>{_proposal(p, golems)}{fix_reports(cited.get(p.id, []))}"
@@ -159,10 +151,10 @@ def learned(brief: tuple[str, str, str] | None, now: datetime | None) -> str:
     if not brief:
         return ""
     text, _, at = brief
-    when = f", {span((now or datetime.now(UTC)) - datetime.fromisoformat(at))} ago" if at else ""
+    when = f"<p class=sub>Updated {span((now or datetime.now(UTC)) - datetime.fromisoformat(at))} ago.</p>" if at else ""
     return (
-        f"<details class=learned><summary>What golem has learned from your decisions</summary><p class=sub>Condensed by golem "
-        f"every {AFTER} decisions{when}: proposing gets this in place of the older ones.</p><p class=brief>{_linked(text)}</p></details>"
+        f"<details class=learned><summary>What golem has learned from your decisions</summary>{when}"
+        f"<p class=brief>{_linked(text)}</p></details>"
     )
 
 
@@ -181,7 +173,7 @@ def settings(project: Project, modes: list[tuple[str, str]], back: str, brief: t
         + "".join(f"<option{' selected' if n == project.proposals_max else ''}>{n}</option>" for n in WAITING)
         + "</select></form>"
     )
-    rows = setting_row("How often", every) + setting_row("At most waiting on you", most, "golem skips its turn while this many wait.")
+    rows = setting_row("How often", every) + setting_row("At most waiting on you", most)
     if names:
         own = f"Its default ({names[project.mode]})" if project.mode in names else "Its default mode"
         rows += setting_row("Mode", select_form("proposals_mode", project.proposals_mode if project.proposals_mode in names else "",
@@ -194,13 +186,6 @@ def settings(project: Project, modes: list[tuple[str, str]], back: str, brief: t
         for x in LENSES
     )
     rows += (
-        "<div class='setting wide'><span class=label>What it looks for<small>One kind each time, in this order. "
-        f"Untick the ones it doesn't need.</small></span><ul class=lenses>{boxes}</ul></div>"
+        f"<div class='setting wide'><span class=label>What it looks for</span><ul class=lenses>{boxes}</ul></div>"
     )
-    how = (
-        "<p>When there's nothing else to do, golem looks the project over for one kind of improvement at a time "
-        "(features, security, polish…) and proposes the best it finds for you to thumb up or down, each also an issue "
-        "on its repo as a record. One each time, so they come as a steady trickle: while as many wait on you as you "
-        "allow, golem skips its turn, and the next comes the turn after you decide on one.</p>"
-    )
-    return settings_card("How golem proposes", rows, how, id="how", after=learned(brief, now))
+    return settings_card("Settings", rows, id="how", after=learned(brief, now))

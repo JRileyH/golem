@@ -24,15 +24,12 @@ from .watch import day, span
 def index(project: Project, rows: list[tuple[Trial, list[Job], str]], since: str = "") -> str:
     """A project's trials, the latest first, on its Trials tab: each its title, its arms' modes, and
     where it stands. Only those started `since` trials last started over (trials.listed), if they have."""
-    intro = (
-        "<p class=hint>A trial runs one request two ways, each arm in a mode of its own, on a branch of its own, "
-        "for you to pick the one to ship. Start one from the request box on the Jobs tab: <b>Options → Compare with</b>.</p>"
-    )
+    intro = "<p class=hint>Start one from the Jobs tab: <b>Options → Compare with</b>.</p>"
     if not rows:
         none = f"No trials of {escape(project.name)} " + (f"since {day(since)}, when trials started over." if since else "yet.")
         return f"<section class=card><h2>Trials</h2><p class=empty>{none}</p>{intro}</section>"
     items = "".join(_row(trial, arms, status) for trial, arms, status in rows)
-    return f"<section class=card><h2>Trials</h2><ul class=links-list>{items}</ul>{intro}</section>"
+    return f"<section class=card><h2>Trials</h2><ul class=links-list>{items}</ul></section>"
 
 
 def across(rows: list[tuple[Trial, Project | None, list[Job], str]]) -> str:
@@ -153,8 +150,7 @@ def _verdict(trial: Trial, sides: list[Side], signed_in: bool) -> str:
         if s.job.state in ACTIVE
     )
     waiting = [trials.arm_name(s.job) for s in sides if s.job.state in ACTIVE and not s.ready]
-    hint = f"Arm {' and '.join(waiting)} isn't done yet: you can pick an arm once it's waiting for you. Picking now stops the other." if waiting else (
-        "The arm you pick ships the usual way: it catches up with main, then its PR merges and deploys. The other's PR closes.")  # fmt: skip
+    hint = f"Arm {' and '.join(waiting)} isn't done yet." if waiting else "The other arm's PR closes."
     return (
         "<section class=card id=pick><h2>Pick one</h2>"
         f"<form method=post action=/act class=pick-form>{_hidden(action='trial-pick', trial=trial.id, back=trials.address(trial.slug, trial.id))}"

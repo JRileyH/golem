@@ -121,14 +121,11 @@ def _ask(project: Project, site: str, shows: str, changing: Job | None = None) -
     the page and what's picked (PANEL_JS), and sends them only with the request. On a staged
     change's preview, ready to look at (`changing`), it can be a change to that change instead
     (Scheduler.change): built again on its branch, its preview comes back to look at."""
-    ships = ("YOLO is on here: it goes straight to the live site." if project.yolo
-             else "It's staged: its preview shows up under Staged, to promote.")  # fmt: skip
-    seeing = (f"<p class=sub>You're looking at {escape(shows)}. This asks for a new change to the live site, built without it.</p>"
-              if shows else "")  # fmt: skip
+    ships = "Goes straight to live (YOLO)." if project.yolo else "Shows up under Staged to promote."
+    seeing = f"<p class=sub>You're looking at {escape(shows)}. This asks for a new change to the live site.</p>" if shows else ""
     buttons = "<button class=primary>Ask golem</button>"
     if changing is not None:
-        seeing = (f"<p class=sub>You're looking at {escape(shows)}. <b>Change this one</b> builds it again with what you say, for you to "
-                  "look at before you promote it; <b>New change</b> asks for one of its own, built without it.</p>")  # fmt: skip
+        seeing = f"<p class=sub>You're looking at {escape(shows)}.</p>"
         buttons = f"<button class=primary name=change value={changing.id}>Change this one</button><button>New change</button>"
     return (
         f"<form method=post action='/widget/{escape(site)}/ask' class=ask>"
@@ -180,9 +177,7 @@ def _staged(project: Project, items: list[Item], viewing: str, shown: set[str], 
         )
     return (
         f"<div class=views role=group aria-label='What this site shows you'>{buttons}</div><ul class=arms>{''.join(rows)}</ul>"
-        "<p class=sub>Each is the live site with that one change on top, on its own copy of the live data, until you promote or "
-        "drop it. Promoting one rebuilds the others on top of it. To change one, show it and say what to change under Ask. "
-        f"<a href='/p/{escape(project.slug)}/staged' target=_blank rel=noopener>On golem ↗</a></p>"
+        f"<p class=sub><a href='/p/{escape(project.slug)}/staged' target=_blank rel=noopener>On golem ↗</a></p>"
     )
 
 

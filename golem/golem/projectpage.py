@@ -259,7 +259,7 @@ def memory_part(job: Job, steps: list[Step], told: list[memory.Story]) -> str:
     return (
         f"<details class=job-details data-key=memory-{job.id}><summary>Memory: {memory_tally(told)}</summary>"
         f"<ul class=memory-story>{''.join(rows)}</ul>"
-        "<p class=hint>What golem saw its runs do with golem's memory (skills/memory.md), not what they said.</p></details>"
+        "</details>"
     )
 
 

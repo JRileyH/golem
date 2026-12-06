@@ -21,17 +21,14 @@ A mode's own page is [mode.md](mode.md). Built 2026-11-29 (U20, U21, U40, U42); 
 │ └──────────────────────────────────────────────────────┘ │
 │ ┌ GitHub ──────────────────────────────────────────────┐ │ 2  one of four states, below
 │ │ GitHub App   Not connected…         [Connect GitHub] │ │
-│ │ ▸ How it works                                       │ │
 │ └──────────────────────────────────────────────────────┘ │
 │ ┌ Images ──────────────────────────────────────────────┐ │ 3
 │ │ Images kept per project              [3 ▾]           │ │
 │ │ Disk they use      About 1.2 GB: 7 images of 3 projects │ │
-│ │ ▸ How it works                                       │ │
 │ └──────────────────────────────────────────────────────┘ │
 │ ┌ Work ────────────────────────────────────────────────┐ │ 4  the Banner's "Settings" link lands here
 │ │ All work            Running          [Pause all]     │ │
 │ │ Parallel workers                     [1 ▾]           │ │
-│ │ ▸ How it works                                       │ │
 │ └──────────────────────────────────────────────────────┘ │
 │ ┌ golem ───────────────────────────────────────────────┐ │ 5
 │ │ Version   abc1234 on stable, up to date [Check now]  │ │
@@ -51,18 +48,18 @@ from here rather than as tokens by hand. It isn't a region: a refresh never swap
 Not connected                                          Made, not installed
 ┌ GitHub ─────────────────────────────────────────┐    ┌ GitHub ─────────────────────────────────────────┐
 │ GitHub App                     [Connect GitHub] │    │ GitHub App                        On GitHub ↗   │
-│ Not connected. golem makes an App of its own…   │    │ golem-box-dev: made, not installed on org yet.  │
-│ ▸ How it works                                  │    │ Install        [Install on org] [Check again]   │
+│ Not connected. Nothing can be built or shipped… │    │ golem-box-dev: made, not installed on org yet.  │
+│                                                 │    │ Install        [Install on org] [Check again]   │
 └─────────────────────────────────────────────────┘    │ Choose All repositories…                        │
                                                        │ Disconnect                       [Disconnect]   │
-Connected (and "To fix" only when it lacks something)  │ ▸ How it works                                  │
+Connected (and "To fix" only when it lacks something)  │                                                 │
 ┌ GitHub ─────────────────────────────────────────┐    └─────────────────────────────────────────────────┘
 │ GitHub App                        On GitHub ↗   │
 │ golem-box-dev: connected, and installed on org. │    Off (no deployer), or the deployer can't be asked
 │ To fix                           [Check again]  │    ┌ GitHub ─────────────────────────────────────────┐
 │ It lacks workflows: approve its permissions…    │    │ GitHub App                                      │
 │ Disconnect                       [Disconnect]   │    │ Off: this golem runs without GitHub.            │
-│ ▸ How it works                                  │    └─────────────────────────────────────────────────┘
+│                                                 │    └─────────────────────────────────────────────────┘
 └─────────────────────────────────────────────────┘
 ```
 
@@ -113,16 +110,16 @@ opened. When the deployer can't be asked, or there is none, its one row says so.
 | General | **GitHub** → GitHub App | Not connected: Connect GitHub (a form posted to github.com, with a `state` only a signed-in page here can make). Connected: the App's name, and a link to it on GitHub | a post to GitHub; back at `/github/created` |
 | General | **GitHub** → Install | Only while the App isn't installed on the org: Install on <org> (a link to GitHub), Check again | a link; `github-check` |
 | General | **GitHub** → To fix | Only while an installed App lacks something (a permission, all repositories, or it's suspended): what to do on GitHub, and Check again | `github-check` |
-| General | **GitHub** → Disconnect | Disconnect (asks first): the deployer forgets the App's key; the Toast says where to delete the App on GitHub. "How it works" says where the key lives | `github-disconnect` |
+| General | **GitHub** → Disconnect | Disconnect (asks first): the deployer forgets the App's key; the Toast says where to delete the App on GitHub | `github-disconnect` |
 | General | **Images** → Images kept per project | 1…20 (3 to start): how many of each project's latest releases have their images kept on the box, the live one included. Saves on change; older images go at each project's next deploy | `images-keep` |
-| General | **Images** → Disk they use | About how much disk the projects' images take, and how many there are. "How it works" says where images come from and what happens to one that's gone | none |
+| General | **Images** → Disk they use | About how much disk the projects' images take, and how many there are | none |
 | General | **Work** → All work | Pause all / Resume all | `pause-all`/`resume-all` |
-| General | **Work** → Parallel workers | 1…MAX; the hint warns when memory is tight; "How it works" has the memory note | `workers` |
+| General | **Work** → Parallel workers | 1…MAX; the hint warns when memory is tight | `workers` |
 | General | **golem** → Version | Check now; the hint says what's running, on which channel (stable, edge, or a golem dev's main: the checkout's branch), and how far behind | `check-version` |
 | General | **golem** → Upgrade | Upgrade now (asks first; only when behind and allowed), or why not / what's happening | `upgrade` |
 | General | **golem** → Upgrade automatically | On/Off; "What's new" folds the new commits | `auto-upgrade` |
 | Modes | **Modes** → Requests run in | golem's default mode (signed in) | `default-mode` |
-| Modes | **Modes** → the list | one row per mode: its name (→ its Mode page), Default, its harness and what it's for. "How it works" folded | links |
+| Modes | **Modes** → the list | one row per mode: its name (→ its Mode page), Default, its harness and what it's for | links |
 | Tags | **Tags** | per tag: colour, rename, Delete; Add tag (signed in) | `tag-add`/`-rename`/`-color`/`-delete` |
 
 ## How you get here

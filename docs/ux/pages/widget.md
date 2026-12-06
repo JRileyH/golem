@@ -12,7 +12,7 @@ a trial's arms.
 
 | Switch | What it does |
 | --- | --- |
-| The script tag on every page | Every project page loads `golem.<domain>/widget.js`. Lint checks this before every push, while the project's **Lint: widget on every page** is on (Project settings → golem's widget and lint) |
+| The script tag on every page | Every project page loads `golem.<domain>/widget.js`. Lint checks this before every push, while the project's **Widget on every page** is on (Project settings → Widget) |
 | The `golem-widget` cookie on this device | Without it, widget.js does nothing. Signing in sets it and signing out clears it |
 | Signed out when the panel loads | The panel hides itself and clears the cookie |
 

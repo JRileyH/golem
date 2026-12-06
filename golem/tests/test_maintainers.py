@@ -71,7 +71,7 @@ def test_reports_have_send_to_maintainers_and_no_triage_or_fixes(box):
     c = client(box)
     html = c.get("/reports").text
     assert "Send to maintainers" in html and "Triage" not in html and "Put chromium in the image" not in html
-    assert "new issue on <a href='https://github.com/JRileyH/golem/issues'>JRileyH/golem</a>" in html
+    assert "filled-in issue on <a href='https://github.com/JRileyH/golem/issues'>JRileyH/golem</a>" in html
     sent = issue(link(html))
     assert sent["title"] == "[environment] Worker: couldn't test in a browser: chromium is missing"
     body = sent["body"]

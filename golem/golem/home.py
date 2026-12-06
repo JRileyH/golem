@@ -34,17 +34,9 @@ def general(signed_in: bool, work: str, version: str, github: str = "", images: 
     device = setting_row(
         "Signed in",
         "<form method=post action=/logout class=inline><input type=hidden name=back value=/settings><button>Sign out</button></form>",
-        "On this device. Sign out to stop it changing things.",
+        "On this device.",
     ) + pwa.panel()
     return settings_card("This device", device, id="device") + github + images + region("work", work) + region("golem", version)
-
-
-GITHUB_HOW = (
-    "<p>golem works on GitHub as an App of its own, which belongs to your org and only it can install. Connect GitHub "
-    "opens GitHub with the App filled in: tap Create GitHub App there, then install it on the org for all repositories.</p>"
-    "<p>The App's key is kept by the deployer, never by golem or its workers. Each step gets a token for its one "
-    "project's repo that lasts an hour, and agent runs get one that can only read.</p>"
-)
 
 
 def github_card(status: dict, create_url: str, manifest: str, has_token: bool) -> str:
@@ -57,20 +49,20 @@ def github_card(status: dict, create_url: str, manifest: str, has_token: bool) -
         return settings_card("GitHub", setting_row("GitHub App", "", "Off: this golem runs without GitHub."), id="github")
     org = str(status.get("org", ""))
     if not status.get("connected"):
-        until = "Until then golem uses GOLEM_GITHUB_TOKEN." if has_token else "Until then golem can't reach GitHub."
+        until = "Using GOLEM_GITHUB_TOKEN until then." if has_token else "Nothing can be built or shipped until it is."
         connect = (
             f"<form method=post action='{escape(create_url)}' class=inline>"
             f"<input type=hidden name=manifest value='{escape(manifest)}'><button class=primary>Connect GitHub</button></form>"
         )
-        rows = setting_row("GitHub App", connect, f"Not connected. golem makes an App of its own on GitHub for {org}. {until}")
-        return settings_card("GitHub", rows, GITHUB_HOW, id="github")
+        rows = setting_row("GitHub App", connect, f"Not connected. {until}")
+        return settings_card("GitHub", rows, id="github")
     name, url = str(status.get("name", "")), str(status.get("url", ""))
     link = f"<a href='{escape(url)}' target=_blank rel=noopener>On GitHub ↗</a>" if url.startswith("https://github.com/") else ""
     wrong = github.problems(status)
     if not status.get("installed"):
         rows = setting_row("GitHub App", link, f"{name}: made, not installed on {org} yet.")
         install = f"<a class=button href='{escape(str(status.get('install_url', '')))}'>Install on {escape(org)}</a>"
-        rows += setting_row("Install", install + action_form("github-check", "Check again", back=back), "Choose All repositories, so every new project's repo is covered.")
+        rows += setting_row("Install", install + action_form("github-check", "Check again", back=back), "Choose All repositories.")
     else:
         rows = setting_row("GitHub App", link, f"{name}: connected, and installed on {org}." if not wrong else f"{name}: installed on {org}.")
         if wrong:
@@ -79,18 +71,9 @@ def github_card(status: dict, create_url: str, manifest: str, has_token: bool) -
         "Disconnect",
         action_form("github-disconnect", "Disconnect", back=back, danger=True,
                     confirm="Disconnect GitHub? golem forgets the App's key, and can't reach its repos until one is connected again."),  # fmt: skip
-        "golem forgets the App's key. The App stays on GitHub until you delete it there.",
+        "The App stays on GitHub until you delete it there.",
     )
-    return settings_card("GitHub", rows, GITHUB_HOW, id="github")
-
-
-IMAGES_HOW = (
-    "<p>Each project's image is built by its CI on GitHub and fetched to this box when the project deploys. The images "
-    "of a project's latest releases stay on the box, so going back to one needs nothing built or downloaded. Older ones "
-    "are removed after each deploy, which frees their disk space.</p>"
-    "<p>A release whose image is gone can still be deployed: golem runs its build again first. A preview's image stays "
-    "while the preview is up. The size is about right: images that share layers are counted in full.</p>"
-)
+    return settings_card("GitHub", rows, id="github")
 
 
 def images_card(usage: dict) -> str:
@@ -107,43 +90,33 @@ def images_card(usage: dict) -> str:
         f"<form method=post action=/act class=inline>{_hidden(action='images-keep', back='/settings#images')}"
         f"<select id=images-keep name=value aria-label='{label}' onchange='this.form.submit()'>{options}</select></form>"
     )
-    kept = "Only the live release's image stays on this box." if keep == 1 else f"The images of each project's latest {keep} releases stay on this box, the live one included."
+    kept = "The live release only." if keep == 1 else f"The latest {keep} releases, the live one included."
     holding = [p for p in usage.get("projects") or [] if p.get("images")]
     if holding:
         count = sum(int(p["images"]) for p in holding)
         weigh = f"About {_size(int(usage.get('bytes', 0)))}: {count} image{'s' if count != 1 else ''} of {len(holding)} project{'s' if len(holding) != 1 else ''}."
     else:
         weigh = "No project's image is on this box yet."
-    rows = setting_row(label, pick, f"{kept} Older ones go at a project's next deploy.") + setting_row("Disk they use", "", weigh)
-    return settings_card("Images", rows, IMAGES_HOW, id="images")
+    rows = setting_row(label, pick, kept) + setting_row("Disk they use", "", weigh)
+    return settings_card("Images", rows, id="images")
 
 
 def work_card(paused: bool, workers: int, memory: int | None) -> str:
     """All work, paused or not, and how many agent steps run at once across projects, with what
     that leaves each of golem's memory."""
-    state = "Paused: nothing new starts until it's resumed." if paused else "Running: golem takes the next job when one finishes."
+    state = "Paused: nothing new starts." if paused else "Running."
     rows = setting_row("All work", action_form("resume-all" if paused else "pause-all", "Resume all" if paused else "Pause all", back="/settings"), state)
     options = "".join(f"<option{' selected' if n == workers else ''}>{n}</option>" for n in range(1, MAX_WORKERS + 1))
     pick = (
         f"<form method=post action=/act class=inline>{_hidden(action='workers', back='/settings#work')}"
         f"<select id=workers name=value aria-label='Parallel workers' onchange='this.form.submit()'>{options}</select></form>"
     )
-    if memory is None:
-        room, tight = "golem has no memory cap here: its workers share all of this machine's memory.", ""
-    else:
-        each = memory // workers
-        room = f"golem's memory cap is {_size(memory)}, shared by golem and every worker" + (f": about {_size(each)} each at {workers}." if workers > 1 else ".")
-        tight = (
-            "That's tight for a build and a browser each: raise GOLEM_MEM_LIMIT in golem's .env (then docker compose up -d), or run fewer."
-            if each < TIGHT
-            else ""
-        )
-    rows += setting_row("Parallel workers", pick, tight or "How many agent steps run at once, across projects.")
-    how = (
-        "<p>Each project's own steps still go one at a time. Each worker is a Claude Code process with its builds, dev servers "
-        f"and a browser, and more at once use your Claude plan faster. {escape(room)}</p>"
-    )
-    return settings_card("Work", rows, how, id="work")
+    tight = ""
+    if memory is not None and memory // workers < TIGHT:
+        tight = (f"About {_size(memory // workers)} of memory each: tight for a build and a browser. Raise GOLEM_MEM_LIMIT in "
+                 "golem's .env (then docker compose up -d), or run fewer.")  # fmt: skip
+    rows += setting_row("Parallel workers", pick, tight or "Agent steps at once, across projects.")
+    return settings_card("Work", rows, id="work")
 
 
 def _size(n: int) -> str:
@@ -203,19 +176,13 @@ def modes_tab(found: dict[str, modes.Mode], default_mode: str, signed_in: bool) 
             "Requests run in",
             select_form("mode", default_mode if default_mode in others else "", others, f"{own.name} (golem's own)",
                         {k: found[k].name for k in others}, action="default-mode", back="/settings/modes"),  # fmt: skip
-            "Unless a request or its project says another.",
         )
     items = "".join(
         f"<li><a href='/settings/modes/{escape(m.key)}'><b>{escape(m.name)}</b></a>{' <span class=badge>default</span>' if m.key == default else ''}"
         f"<span class=sub>{HARNESS.get(m.harness, m.harness)} · {escape(_first(m.about))}</span></li>"
         for m in found.values()
     )
-    how = (
-        "<p>How golem works: who does the agent steps, on which models, with which texts. A request runs in the mode it asks "
-        "for, else its project's default, else golem's. Each mode is files in golem's repo (<code>modes/</code>), and a job "
-        "keeps the mode it started in.</p>"
-    )
-    return settings_card("Modes", rows, how, id="modes", after=f"<ul class='links-list modes'>{items}</ul>")
+    return settings_card("Modes", rows, id="modes", after=f"<ul class='links-list modes'>{items}</ul>")
 
 
 def mode_page(m: modes.Mode, default: bool, used_by: list[tuple[str, str]], signed_in: bool) -> str:
@@ -249,7 +216,7 @@ def mode_page(m: modes.Mode, default: bool, used_by: list[tuple[str, str]], sign
     users = ", ".join(f"<a href='/p/{escape(slug)}/settings'>{escape(name)}</a>" for slug, name in used_by)
     used = settings_card(
         "Used by",
-        setting_row("golem's default", "Yes" if default else "No", "Requests that don't ask for a mode, on projects without one of their own.")
+        setting_row("golem's default", "Yes" if default else "No")
         + setting_row("The default for", users or "<span class=muted>No project</span>"),
     )
     return head + harness + models + prompts + workflows + used
@@ -292,9 +259,7 @@ def tags_card(tags: list[Tag], counts: dict[str, int], signed_in: bool) -> str:
         else "<p class=hint>Sign in to change them.</p>"
     )
     return (
-        "<section class='card settings' id=tags><h2>Tags</h2><p class=sub>The big-picture sorts of project, each in its "
-        "color on the projects page. golem gives each new idea one of these, or none, and adds one only for a broad sort "
-        "of project none of them covers. A topic or genre isn't a tag.</p>"
+        "<section class='card settings' id=tags><h2>Tags</h2><p class=sub>Sorts of project, each in its color on the projects page.</p>"
         + (f"<div class='tag-list{'' if signed_in else ' readonly'}'>{''.join(rows)}</div>" if rows else "<p class=empty>No tags.</p>")
         + add
         + "</section>"

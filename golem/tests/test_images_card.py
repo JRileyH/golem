@@ -45,9 +45,8 @@ def test_the_card_shows_the_number_kept_and_about_what_the_images_weigh(golem, a
     found = card(app)
     assert "<h2>Images</h2>" in found and "Images kept per project" in found
     assert "<option selected>3</option>" in found and found.count("<option") == 20  # 1 to 20, 3 to start
-    assert "The images of each project&#x27;s latest 3 releases stay on this box, the live one included. Older ones go at a project&#x27;s next deploy." in found
+    assert "The latest 3 releases, the live one included." in found
     assert "About 1.2 GB: 4 images of 2 projects." in found
-    assert "<summary>How it works</summary>" in found
     page = app.get("/settings").text
     assert page.index("id=github>") < page.index("id=images>") < page.index("id=work")  # after GitHub, before Work
 
@@ -64,7 +63,7 @@ def test_a_box_with_no_project_images_says_so(golem, app):
 def test_keeping_one_says_only_the_live_one_stays(golem, app):
     golem.deployer.keep = 1
     found = card(app)
-    assert "<option selected>1</option>" in found and "Only the live release&#x27;s image stays on this box." in found
+    assert "<option selected>1</option>" in found and "The live release only." in found
 
 
 def test_picking_a_number_sets_it_on_the_deployer(golem, app):

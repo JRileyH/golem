@@ -38,8 +38,7 @@ def page(project: Project, entries: list[memory.Entry], signals: dict[str, dict]
 
 def memories_card(project: Project, entries: list[memory.Entry], signals: dict[str, dict], events: list[dict], repo: str) -> str:
     if not entries:
-        return ("<section class=card><h2>Memories</h2><p class=empty>None yet. Workers write one only when knowing it at the start "
-                "would have changed what they did (skills/memory.md).</p></section>")  # fmt: skip
+        return "<section class=card><h2>Memories</h2><p class=empty>No memories yet.</p></section>"
     jobs: dict[str, list[int]] = {}
     for e in events:  # newest first
         seen = jobs.setdefault(e["name"], [])
@@ -85,7 +84,7 @@ def flags_card(project: Project, flags: list[dict]) -> str:
         for f in flags
     )
     return (f"<section class=card><h2>Flagged as wrong <span class=muted>{len(flags)}</span></h2><ul class=memory-story>{rows}</ul>"
-            "<p class=hint>Workers' word that a memory misled them. Upkeep's next run checks each against the code.</p></section>")  # fmt: skip
+            "<p class=hint>Upkeep checks these on its next run.</p></section>")  # fmt: skip
 
 
 def runs_card(project: Project, runs: list[dict], architect: set[str], repo: str, now: datetime) -> str:
@@ -135,7 +134,7 @@ def settings(project: Project, runs: list[dict], at: str, back: str, now: dateti
     nxt = upkeep.threshold(now, at) + timedelta(days=1)
     time = (f"<form method=post action=/act class=inline>{_hidden(action='upkeep-at', back=back)}"
             f"<select name=value aria-label='The time upkeep runs, UTC' onchange='this.form.submit()'>{hours}</select></form>")  # fmt: skip
-    rows += setting_row("Time, UTC", time, "For every project. Only once nothing's under way on it.")
+    rows += setting_row("Time, UTC", time, "For every project.")
     if project.upkeep == "nightly":
         rows += setting_row("Next", f"<span>{when(nxt, now)}</span>")
     asked = pending
@@ -148,18 +147,7 @@ def settings(project: Project, runs: list[dict], at: str, back: str, now: dateti
     last = next((r for r in runs if r["state"] not in ("asked", "running")), None)
     said = f"Last run {_day(last['created_at'])}: {_said(last)}." if last else "It hasn't run yet."
     rows += setting_row("Run now", now_control, said)
-    how = (
-        "<p>Memories go out of date: code moves, golem's tools change, and a lesson that once mattered stops mattering. "
-        "Each night (or when you press Run now), once nothing is under way on the project, golem checks its memories with "
-        "code, for free: the ones workers flagged as wrong, those naming files that are gone, those nobody has opened and "
-        "nothing they're about has changed in a month, always ones past what a prompt lists, and, after golem changes, "
-        "those about golem's tools. Only if it finds something does a small agent weigh it against the code: keep, "
-        "rewrite, merge, split, move it in or out of every prompt, retire it, or propose a test instead.</p>"
-        "<p>What it changes goes straight to main, memories alone, never forced, so it never touches work under way: "
-        "CI runs on it like any commit, and nothing is deployed. Every action says why here. A retired memory can be put "
-        "back from Retired, and your own calls are changed only where the code plainly contradicts them.</p>"
-    )
-    return settings_card("Upkeep", rows, how, id="upkeep")
+    return settings_card("Upkeep", rows, id="upkeep")
 
 
 def _said(run: dict) -> str:

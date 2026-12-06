@@ -33,13 +33,7 @@ SHOWN = 200
 ISSUE_URL_MAX = 7000  # characters in a new-issue link: GitHub turns much longer ones away
 DETAIL_MIN = 200  # a detail clipped shorter than this says nothing: left out instead
 
-ABOUT = (
-    "<p class=hint>What got in the way of golem's workers, about golem itself, not the projects: their own "
-    "reports (<code>golem report</code>, at most two a step), golem's incidents (a failed try at a step, "
-    "the loop guard, merges with main that keep conflicting, runs out of turns), counted up when the same "
-    "trouble comes again, and yours: <b>Create a report</b> on a stopped or failed step has an agent write "
-    "one from its logs.</p>"
-)
+ABOUT = "<p class=hint>Trouble with golem itself, not with the projects.</p>"
 
 
 @dataclass
@@ -83,11 +77,10 @@ def maintainers_page(rows: list[Report], state: str, source: str, now: datetime,
         if rows else "<p class=empty>No reports here.</p>"
     )  # fmt: skip
     if repo:
-        how = (f"<p class=hint>golem's maintainers fix golem itself. Open a report and <b>Send to maintainers</b> opens a new "
-               f"issue on <a href='https://github.com/{escape(repo)}/issues'>{escape(repo)}</a> with it filled in, to read over "
-               "and submit from your GitHub account: it can quote this golem's logs. Nothing is sent unless you submit it.</p>")  # fmt: skip
+        how = (f"<p class=hint><b>Send to maintainers</b> opens a filled-in issue on <a href='https://github.com/{escape(repo)}/issues'>"
+               f"{escape(repo)}</a>. Read it before you submit: it can quote this golem's logs.</p>")  # fmt: skip
     else:
-        how = "<p class=hint>golem doesn't know where its source is on GitHub (GOLEM_SOURCE: run <code>bin/bootstrap.sh</code> on the box).</p>"
+        how = "<p class=hint>Sending to maintainers needs GOLEM_SOURCE: run <code>bin/bootstrap.sh</code> on the box.</p>"
     return f"<section class=reports-page><h2 class=section-title>Reports</h2>{ABOUT}{how}{filters}{body}</section>"
 
 
@@ -127,27 +120,17 @@ def triage_card(t: Triage, now: datetime) -> str:
     in; then its latest jobs. Starting over is `just reset-reports` on the box (resetreports.py)."""
     toggle = action_form("triage", "On" if t.on else "Off", value="off" if t.on else "on", back="/reports")
     names = dict(t.modes)
-    rows = setting_row("Triage", toggle, "golem's own look at the new reports: what in golem causes them, and what to change.")
+    rows = setting_row("Triage", toggle, "Turns new reports into proposed fixes to golem.")
     if names:
         rows += setting_row("Mode", select_form("triage-mode", t.mode if t.mode in names else "", tuple(names), "golem's default mode", names,
                                                 action="triage-mode", back="/reports"))  # fmt: skip
-    how = (
-        f"<p>When golem has nothing else to do, at most every {_hours(triage.MIN_GAP)} hours, once {triage.BATCH} reports are "
-        f"new, the oldest has waited {_hours(triage.WAIT)} hours or one you asked for has waited "
-        f"{_hours(triage.ASKED_WAIT)} hour{'' if _hours(triage.ASKED_WAIT) == 1 else 's'}, "
-        f"It reads yours first. Its fixes join a backlog, the worst first; you see the top {triage.SHOWN_FIXES}, and the "
-        f"rest come up as you decide. It adds new reports to a fix already waiting rather than proposing it again, and "
-        f"re-rates it when the evidence says so. Past {triage.BACKLOG} waiting, the lowest are set aside.</p>"
-        "<p>After a big change to golem, start reports and triage over from the box: <code>just reset-reports</code> "
-        "(over ssh) says what it would delete and asks first.</p>"
-    )
     jobs = "".join(
         (f"<li><a href='/steps/{step}'>job #{j.id}</a>" if step else f"<li>job #{j.id}")
         + f" {escape(j.state)} · {span(now - datetime.fromisoformat(j.created_at))} ago · ${cost:.2f}</li>"
         for j, cost, step in t.jobs
     )
     lately = f"<p class=sub>Lately:</p><ol class=links-list>{jobs}</ol>" if jobs else ""
-    return settings_card("Triage", rows, how, id="triage", after=lately + learned(t.brief, now))
+    return settings_card("Triage", rows, id="triage", after=lately + learned(t.brief, now))
 
 
 def taken_card(taken: list[Proposal]) -> str:
@@ -170,9 +153,8 @@ def taken_card(taken: list[Proposal]) -> str:
             f"<div class=row-form><a class=button href='/reports/proposals/{p.id}'>The prompt</a>{fixed}{drop}</div></li>"
         )
     return (
-        "<section class='card taken' id=taken><h2>Fixes you took</h2><p class=sub>Each is closed by the commit that makes it: "
-        "its prompt asks for a <code>Golem-Fix</code> trailer, and golem marks it merged once main has it and fixed once "
-        f"it's running it. Mark fixed covers one made without it.</p><ol class=links-list>{rows}</ol></section>"
+        "<section class='card taken' id=taken><h2>Fixes you took</h2>"
+        f"<ol class=links-list>{rows}</ol></section>"
     )
 
 
@@ -201,21 +183,17 @@ def fix_page(p: Proposal, prompt: str) -> str:
     fixed = ""
     if p.state == "accepted":
         state = {
-            "": f"You took it: golem marks it merged once a commit on main ends with <code>Golem-Fix: {name}</code>.",
-            "merged": f"You took it, and it's on main as <code>{escape(p.fix_commit[:7])}</code>: fixed once golem is running it.",
+            "": f"You took it. Waiting for a commit with <code>Golem-Fix: {name}</code>.",
+            "merged": f"On main as <code>{escape(p.fix_commit[:7])}</code>: fixed once golem is running it.",
             "fixed": "Fixed: golem is running it.",
         }.get(p.stage, "You took it.")
         if p.stage != "fixed":
             fixed = f"<form method=post action=/act class=inline>{_hidden(action='fix-fixed', proposal=p.id, back=f'/reports/proposals/{p.id}')}<button>Mark fixed</button></form>"
     return (
-        f"<section class='card fix'><h2>{name}: {escape(p.title)}</h2><p class=sub>{state} Paste this into a Claude Code session "
-        f"in golem's repo: it has the fix and the reports it answers.</p><div class=row-form>{copy}{fixed}</div>"
+        f"<section class='card fix'><h2>{name}: {escape(p.title)}</h2><p class=sub>{state} Paste it into Claude Code "
+        f"in golem's repo.</p><div class=row-form>{copy}{fixed}</div>"
         f"<textarea id=fix readonly rows=24 aria-label='The prompt'>{escape(prompt)}</textarea></section>"
     )
-
-
-def _hours(delta) -> int:
-    return int(delta.total_seconds() // 3600)
 
 
 def _filters(name: str, current: str, choices: tuple[tuple[str, str], ...], keep: dict[str, str]) -> str:

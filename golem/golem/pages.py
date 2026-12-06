@@ -41,29 +41,21 @@ LIVE = " data-live"
 # What golem's own steps do, for their sheets.
 DOES = {
     "setup": "Makes sure the repo, the checkout and the job's issue exist.",
-    "lint": "Checks the job's checkout against golem's rules, in code: every page loads golem's widget (if the project's "
-    "setting says so). Always right before a push. If a rule's broken, a fix step goes in and the lint runs again.",
+    "lint": "Checks the checkout against golem's rules before a push.",
     "push": "Commits anything left and pushes the job's branch to GitHub.",
     "pr": "Opens a pull request for the work since the last merge.",
-    "checks": "Waits for CI to pass on the pull request. If it fails, a fix step goes in and the shipping steps run again.",
+    "checks": "Waits for CI to pass on the pull request.",
     "merge": "Squash-merges the pull request into main.",
-    "deploy": "Waits for CI on main, then deploys it. Done only once the site answers; if the deployer refuses it, a fix step goes in.",
-    "checkin": "Shows you the live site and waits for your reply. Skipping it means “looks good, carry on”.",
-    "choose": "Shows you the options the step before made and waits for your pick. "
-    "Your pick and what you say about it go to the next step, which builds it; asking for other options "
-    "makes another round. Skipping it lets the next step pick the strongest.",
-    "alert": "Tells you it's live. Always the last step, after the last deploy.",
-    "refresh": "Brings the checkout up to date with what's live, unless a job's work is under way in it.",
-    "test": "Runs the project's bin/test in the job's checkout: passes if it exits 0. If it fails, what it printed goes to the next block (a Fix, usually).",
-    "answer": "Sends you the answer. A question changes nothing: no commits, pushes or deploys.",
-    "sync": "Brings the job's branch up to date with main where its turn at building or shipping begins, when "
-    "changes on a project take turns. If what shipped since conflicts with it, a resolve step goes in to merge them.",
-    "promote": "A staged change, its preview up at the live site's address for you only, waits for you to promote it (it "
-    "ships to the live site from its push on), change it (what you'd change goes back to the block that built it, and its "
-    "preview's built again) or drop it (its PR closes). Should anything else go live first, its preview is "
-    "built again on top, on a fresh copy of the live data, so what you promote is what you saw.",
-    "pick": "A trial's arm, its work on its PR, waits for your pick on the Trials page. The arm you pick ships from "
-    "its push on; the other closes its PR.",
+    "deploy": "Waits for CI on main, then deploys it.",
+    "checkin": "Waits for you to try the live site. Skipping means it looks good.",
+    "choose": "Waits for your pick of the options. Skipping lets the next step pick.",
+    "alert": "Tells you it's live.",
+    "refresh": "Brings the checkout up to date with what's live.",
+    "test": "Runs the project's bin/test.",
+    "answer": "Sends you the answer. Nothing is changed or deployed.",
+    "sync": "Brings the job's branch up to date with main.",
+    "promote": "Waits for you to promote, change or drop the staged change.",
+    "pick": "Waits for your pick on the Trials page.",
 }
 
 
@@ -256,7 +248,7 @@ ICONS_SVG = {
 
 def signin_card(back: str) -> str:
     return (
-        "<section class='card signin-card'><h2>Sign in</h2><p class=sub>To talk to golem, answer it and change things.</p>"
+        "<section class='card signin-card'><h2>Sign in</h2>"
         f"<form method=post action=/login class=row-form><input type=hidden name=back value='{escape(back)}'>"
         "<input type=password name=password placeholder=Password autocomplete=current-password required aria-label=Password>"
         "<button class=primary>Sign in</button><label class=keep><input type=checkbox name=keep value=1 checked> "
@@ -451,7 +443,9 @@ def sheet(d: SheetData, signed_in: bool, now: datetime) -> str:
     elif s.started_at:
         facts.append(("So far", span(now - _dt(s.started_at))))
     if d.engine:
-        facts.append(("Runs on", f"{d.engine} <span class=muted>(model from {escape(d.engine.model_from)}, effort from {escape(d.engine.effort_from)})</span>"))
+        e = d.engine
+        source = f"from {escape(e.model_from)}" if e.model_from == e.effort_from else f"model from {escape(e.model_from)}, effort from {escape(e.effort_from)}"
+        facts.append(("Runs on", f"{e} <span class=muted>({source})</span>"))
     tally = lane.tallies.get(s.id)
     if tally and tally.runs:
         facts.append(("Usage", f"{_money(tally.cost)} · {_count(tally.tokens)} tokens · {tally.runs} run{'s' if tally.runs != 1 else ''}"))
@@ -569,9 +563,7 @@ def report_part(d: SheetData, back: str) -> str:
         f"<form method=post action=/act class='reply report-ask'>{_hidden(action='report-step', job=d.lane.job.id, step=d.step.id, back=back)}"
         "<textarea name=value rows=2 maxlength=2000 placeholder='What did you see? (optional) It hung for an hour on…' "
         "aria-label='What you saw (optional)'></textarea><button>Create a report</button></form>"
-        + ("<p class=hint>For trouble with golem itself: an agent reads this step's logs and files a report for golem's triage.</p>" if d.dev else
-           "<p class=hint>For trouble with golem itself: an agent reads this step's logs and files a report, which you can send "
-           "to golem's maintainers from the Reports page.</p>")  # fmt: skip
+        + "<p class=hint>For trouble with golem itself, not the project. An agent writes it up from this step's logs.</p>"
     )
 
 
@@ -752,14 +744,12 @@ def setting_row(label: str, control: str, hint: str = "") -> str:
     return f"<div class=setting><span class=label>{escape(label)}{note}</span><span class=control>{control}</span></div>"
 
 
-def settings_card(title: str, rows: str, how: str = "", id: str = "", after: str = "") -> str:
-    """A group of setting rows in one card, then anything `after` them (a list), with any long
-    explanation folded at the bottom."""
-    fold = f"<details class=how><summary>How it works</summary>{how}</details>" if how else ""
-    return f"<section class='card settings group'{f' id={id}' if id else ''}><h2>{escape(title)}</h2><div class=rows>{rows}</div>{after}{fold}</section>"
+def settings_card(title: str, rows: str, id: str = "", after: str = "") -> str:
+    """A group of setting rows in one card, then anything `after` them (a list)."""
+    return f"<section class='card settings group'{f' id={id}' if id else ''}><h2>{escape(title)}</h2><div class=rows>{rows}</div>{after}</section>"
 
 
-CHANGE_HINT = "Or say what to change: it's built again on its branch and comes back here for you to look at."  # a staged change's
+CHANGE_HINT = "Or say what to change."  # a staged change's
 
 
 def reply_form(job: Job, placeholder: str, back: str, action: str = "note") -> str:

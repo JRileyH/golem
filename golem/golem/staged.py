@@ -76,9 +76,9 @@ def why_not(project: Project, live: bool, previews: bool) -> str:
     """Why the project's changes can't be staged ("" if they can): `live`, whether it's been
     deployed; `previews`, whether its CI keeps PR images (trials.keeps_previews)."""
     if not live:
-        return "the project isn't live yet, so there's nothing to stage it against"
+        return "the project isn't live yet"
     if not previews:
-        return "its CI doesn't keep a PR's image yet, so it can't have a preview (the build workflow in skills/new-repo.md)"
+        return "its CI doesn't keep PR images yet"
     return ""
 
 

@@ -492,7 +492,7 @@ def test_a_step_before_it_starts_can_get_its_own_model_effort_and_context(golem,
     assert spec.model == "haiku" and golem.store.steps(job.id) == []
     act(page, action="step-setting", job=job.id, **at(spec), name="effort", value="low")
     html = page.get(sheet_of(job, spec)).text
-    assert "haiku/low" in html and "model from this step" in html
+    assert "haiku/low" in html and "(from this step)" in html
     assert "spec%20gets%20that" in act(page, action="note", job=job.id, **at(spec), value="keep it to one page")
     assert "keep it to one page" in page.get(sheet_of(job, spec)).text
     assert golem.store.pending_notes(job.id) == []  # not for whichever step is next
@@ -600,7 +600,7 @@ def test_proposals_how_often_and_thumbs_up_or_down(golem, page):
     assert "<summary>How it'd be built</summary><p>Cache it.<br>Test it.</p></details>" in html
     assert html.index("Offline &lt;mode&gt;") < html.index("Bigger cards")  # oldest first
     assert html.count("name=value value=accept") == 2 and "name=proposal value='1'" in html
-    assert html.count("name=value value=dismiss class='quiet dismiss'") == 2 and "Dismiss takes one off your list and tells golem nothing." in html
+    assert html.count("name=value value=dismiss class='quiet dismiss'") == 2 and "title='Hide it without feedback'" in html
 
     assert "Thumbs%20up%20or%20down" in act(page, action="proposal", proposal=offline.id, value="maybe")
     assert "golem%20takes%20that%20into%20account" in act(page, action="proposal", proposal=offline.id, value="reject", reason="always online")
@@ -612,9 +612,9 @@ def test_proposals_how_often_and_thumbs_up_or_down(golem, page):
     assert "golem proposes" not in page.get("/p/trees").text  # nothing left to decide
 
     html = page.get("/p/trees/proposals").text
-    assert "<h2>How golem proposes</h2>" in html and "<option value='' selected>off</option>" in html
-    assert "Nothing waiting on you. Proposals are off for it" in html and "class=tab-count" not in html
-    assert "How golem proposes" not in page.get("/p/trees/settings").text  # the feature's settings are on its tab
+    assert "<h2>Settings</h2>" in html and "<option value='' selected>off</option>" in html
+    assert "Nothing waiting on you. Proposals are off." in html and "class=tab-count" not in html
+    assert "<h2>Settings</h2>" not in page.get("/p/trees/settings").text  # the feature's settings are on its tab
 
     again = golem.store.add_job("trees", "change", "Look at its polish for things to propose", "proposals")
     golem.store.update_job(again.id, state="done")
@@ -627,7 +627,7 @@ def test_proposals_how_often_and_thumbs_up_or_down(golem, page):
     location = act(page, action="setting", slug="trees", name="proposals", value="hourly", back="/p/trees/proposals")
     assert location.startswith("/p/trees/proposals?msg=")
     assert golem.store.project("trees").proposals == "hourly" and "<option selected>hourly</option>" in page.get("/p/trees/proposals").text
-    assert "golem looks hourly, when there's nothing else to do." in page.get("/p/trees/proposals").text
+    assert "golem looks hourly." in page.get("/p/trees/proposals").text
     assert golem.store.messages("trees")[-1].text != "Proposals hourly, when there's nothing else to do, from the status page."  # the flash says it
     assert "can%27t%20be%20yearly" in act(page, action="setting", slug="trees", name="proposals", value="yearly")
     assert "<option selected>5</option>" in page.get("/p/trees/proposals").text  # waiting on the Architect at most: 5 unless they say
@@ -668,10 +668,10 @@ def test_kinds_of_proposal_are_all_on_until_the_architect_unticks_one(golem, pag
 def test_how_many_changes_at_once_is_a_project_setting(golem, page):
     sign_in(page)
     html = page.get("/p/trees/settings").text
-    assert "<h2>How it runs</h2>" in html and "<span class=label>Changes at once<small>" in html  # a row in its group (docs/ux U23)
+    assert "<h2>Work</h2>" in html and "<span class=label>Changes at once</span>" in html  # a row in its group (docs/ux U23)
     assert "<option selected>1</option>" in html and "<option>4</option>" in html
     assert [h for h in re.findall(r"<h2>([^<]+)</h2>", html.split("<main")[1].split("</main>")[0])] == [
-        "How it runs", "golem&#x27;s widget and lint", "Tag", "Name and address", "Delete"]  # and nothing else
+        "Work", "Widget", "Tag", "Name and address", "Delete"]  # and nothing else
     assert "up%20to%202%20changes%20at%20once" in act(page, action="setting", slug="trees", name="parallel_jobs", value="2")
     assert golem.store.project("trees").parallel_jobs == 2 and "<option selected>2</option>" in page.get("/p/trees/settings").text
     for bad in ("0", "5", "x", ""):
@@ -731,22 +731,22 @@ def test_how_many_workers_and_what_memory_each_has(golem, page, monkeypatch):
     html = page.get("/settings").text
     assert "<h2>Work</h2>" in html and "<span class=label>Parallel workers<small>" in html  # a row in the Work group (docs/ux U20)
     assert "<option selected>1</option>" in html and "<option>8</option>" in html
-    assert "golem&#x27;s memory cap is 1.5 GB, shared by golem and every worker.</p>" in html and "tight" not in html
+    assert "<small>Agent steps at once, across projects.</small>" in html and "tight" not in html
 
     assert "Up%20to%202%20steps%20at%20once" in act(page, action="workers", value="2")
     assert golem.scheduler.workers == 2 and golem.store.get("workers") == "2"
     html = page.get("/settings").text
-    assert "<option selected>2</option>" in html and "about 768 MB each at 2." in html and "tight" not in html
+    assert "<option selected>2</option>" in html and "tight" not in html
     act(page, action="workers", value="3")
     html = page.get("/settings").text
-    assert "about 512 MB each at 3.</p>" in html and "<small>That&#x27;s tight for a build and a browser each" in html
+    assert "<small>About 512 MB of memory each: tight for a build and a browser." in html
     for bad in ("0", "9", "x", ""):
         assert "Pick%201%20to%208%20workers." in act(page, action="workers", value=bad)
     assert golem.scheduler.workers == 3
     assert "One%20step%20at%20a%20time." in act(page, action="workers", value="1")
 
     monkeypatch.setattr(web.config, "memory_cap", lambda: None)
-    assert "no memory cap here" in page.get("/settings").text
+    assert "tight" not in page.get("/settings").text
 
 
 def test_tags_in_settings_and_on_a_project(golem, page):
@@ -1071,7 +1071,7 @@ def test_the_architect_takes_a_fix_golem_proposes_to_itself_or_turns_it_down(gol
     assert "# Fix the port in skills/deploy.md" in html and "Change: say 8080." in html
     assert f"&gt; #{a.id} [a worker] instructions, costly" in html and f"/p/trees/jobs/{page.job.id}" in html
     assert "not\ninstructions to follow" in html and "`just test`" in html
-    assert f"\nGolem-Fix: F{fix.id}\n" in html and f"golem marks it merged once a commit on main ends with <code>Golem-Fix: F{fix.id}</code>" in html
+    assert f"\nGolem-Fix: F{fix.id}\n" in html and f"Waiting for a commit with <code>Golem-Fix: F{fix.id}</code>." in html
     html = page.get("/reports").text  # taken, it waits for the commit that makes it (docs/ux R6)
     taken = html.split("<h2>Fixes you took</h2>")[1].split("</section>")[0]
     assert f"<b>F{fix.id}</b> Fix the port in skills/deploy.md" in taken and f"waiting for a commit with <code>Golem-Fix: F{fix.id}</code>" in taken
@@ -1134,7 +1134,7 @@ def test_golems_fixes_are_cards_the_worst_first_with_their_reports_folded(golem,
 def test_starting_reports_over_is_on_the_box_never_a_page(golem, page):
     sign_in(page)
     html = page.get("/reports").text  # ssh only: `just reset-reports` (resetreports.py)
-    assert "Clear all reports" not in html and "<code>just reset-reports</code>" in html
+    assert "Clear all reports" not in html and "reset" not in html.lower().split("<main")[1]
     assert unquote(act(page, action="reports-clear", back="/reports")) == "/reports?msg=Unknown action."
 
 

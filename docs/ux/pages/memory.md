@@ -39,7 +39,6 @@ did and why, the ones it retired with a way back, and when it runs.
 │ │ Time, UTC                   [08:00 ▾]                │ │
 │ │ Next                        in 23 hours              │ │
 │ │ Run now                     [Run now]                │ │
-│ │ ▸ How it works                                        │ │
 │ └──────────────────────────────────────────────────────┘ │
 └──────────────────────────────────────────────────────────┘
 ```
@@ -51,7 +50,7 @@ did and why, the ones it retired with a way back, and when it runs.
    with it, and its summary. Open, it shows its text and what golem has seen of it (`Seen`: listed
    in prompts, opened, code it's about changed, flagged), what it's about, the tests that check
    it, since when, the jobs that used it lately (each a link to the job), and its file on GitHub.
-   Empty: "None yet…".
+   Empty: "No memories yet."
 2. **Flagged as wrong** (while any wait): each flag's memory, the worker's words and its job.
    Upkeep's next run weighs each; once it has, it's gone from here.
 3. **What upkeep did** (once it has run): its last runs, each a fold: when, why (nightly or
@@ -64,7 +63,7 @@ did and why, the ones it retired with a way back, and when it runs.
 5. **Upkeep** (a settings card): **When** (`setting upkeep`: Off, Only when you press Run now,
    Nightly at HH:MM UTC); **Time, UTC** (`upkeep-at`, golem-wide: every project set to Nightly);
    **Next** (nightly only); **Run now** (`upkeep-now`), which says "Under way" or "As soon as
-   nothing is under way on it" once asked, with how the last run went under it; and How it works.
+   nothing is under way on it" once asked, with how the last run went under it.
 
 ## How you get here
 

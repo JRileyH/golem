@@ -52,7 +52,6 @@ def new_form(c: Choices, f: Filled) -> str:
         "<form method=post action=/new class='card new-form'>"
         + _error(f, "")
         + "<h2>A new project</h2>"
-        + "<p class=sub>Name it and say what it's for; golem writes its summary and starts straight away.</p>"
         + _field("Name", f"<input id=new-name name=name required maxlength=60 autocomplete=off value='{escape(f.get('name'))}' placeholder='Tree Cards'>", f, "name")
         + _field("Address", f"<div class=slug-row><input id=new-slug name=slug maxlength=31 pattern='[a-z0-9][a-z0-9-]{{1,30}}' autocomplete=off"
                  f" value='{escape(f.get('slug'))}' placeholder='tree-cards'{edited}><span class=muted>its web address, and its repo in github.com/{escape(c.org)}</span></div>", f, "slug")  # fmt: skip
@@ -73,7 +72,7 @@ def adopt_form(c: Choices, f: Filled) -> str:
         f"<details class='card adopt'{opened}><summary>Adopt a repo golem didn't make</summary>"
         "<form method=post action=/new/adopt class=new-form>"
         + _error(f, "")
-        + f"<p class=sub>A repo in github.com/{escape(c.org)}. golem checks it over first, takes it on if it can, and says what's in the way if it can't.</p>"
+        + f"<p class=sub>A repo in github.com/{escape(c.org)}.</p>"
         + _field("Repo", f"<input name=repo required maxlength=31 autocomplete=off value='{escape(f.get('repo'))}' placeholder='mimic'>", f, "repo")
         + _field("What it is (optional)", f"<textarea name=words rows=2 placeholder='Cards for my table, by its README otherwise'>{escape(f.get('words'))}</textarea>", f, "words")
         + "<div class=new-row>"
