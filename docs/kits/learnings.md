@@ -120,3 +120,13 @@ Changed: `codebase` marks three parts; modes can't change them; `review.md` reac
 review steps under "What the kit's checks can't see"; the `auth` generator; recipes;
 `golem kit docs --kit`; a `surface` token so the starter's cards and fields follow a
 dark theme.
+
+## 2026-12-12: versions
+
+Saw: the plan said a patch is text only, but the patch that's most likely is a fix to
+a guard file (`bin/test` working around a read-only browser folder was exactly that, in
+K0). A guard can change in a patch as long as what passes doesn't, and golem applies it
+on the next job's branch. Reading the version from the checkout, not the project row,
+means a patch can't be lost by a job that never ships.
+Changed: `kits.patch`, `newer_patch`, `newer_minor`, `checkout_version`;
+`Scheduler.kit_patch` in setup; jobs' `kit` and `kit_version`; Insights' Usage by kit.

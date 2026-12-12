@@ -237,8 +237,8 @@ blocks:
 text, the kit's parts in place of golem's codebase parts, and, for Review, the kit's
 `review.md`. Unlike a mode's texts, a kit's are read when each step runs, not frozen
 when the job starts: on Auto the kit is chosen partway through the job's own plan step.
-A step before the choice on Auto is told the kits to choose from instead. Each job will
-record the kit and version it ran on, for Insights (not in K1).
+A step before the choice on Auto is told the kits to choose from instead. Each job
+records the kit and version it ran on, for Insights.
 
 ## Generators
 
@@ -412,11 +412,15 @@ skeleton step's first lines). Kits take the second.
 
 A kit's version is semver, of the kit:
 
-- **Patch** (`1.0.0` → `1.0.1`): text only (`prompts/`, `docs/`). Nothing in any
-  project's repo changes. Projects on `1.0.x` move to the newest patch at the start of
-  their next job, and the job records which one it ran.
+- **Patch** (`1.0.0` → `1.0.1`): the kit's text (`prompts/`, `docs/`), its
+  generators, and its own files (guards) where what passes doesn't change: a fix to
+  `bin/test`, a config comment, `.golem/kit.json`. Nothing a project owns changes.
+  At the start of a project's next job, golem rewrites the guards to the newest patch
+  on the job's branch (`Scheduler.kit_patch`), so it ships with the job; the version is
+  read from the checkout's `.golem/kit.json`, so a patch whose job never shipped is
+  applied again by the next. Each job records the kit and version it ran on.
 - **Minor and major**: anything that changes what's in a repo or what passes: the
-  starter, guard files, generators' output, kit rules, pins. Minor when on-kit code
+  starter's other files, a guard that checks more, the kit rules, pins. Minor when on-kit code
   needs no change to pass; major when it does (a framework's own major, a new rule).
   These reach a project only through an **upgrade kit** job.
 
@@ -698,7 +702,7 @@ Once two or three built-in kits have shown what a kit is:
 | `workflows/stages/plan.md` | "Choose the stack" becomes "pick the kit" on Auto |
 | `skills/new-repo.md` | Its stack-specific text moves to `kits/none/`; it keeps what every project must have |
 | Web app | Kit field on the New project form; kit and version, off-kit share and upgrade on a project's page; Settings → Kits. Placed by `docs/ux/`'s rules, the book updated with it |
-| Insights | Each job's kit and version; per-change cost by kit |
+| Insights | Each job's kit and version; per-change cost by kit (built 2026-12-12: Usage shows a typical change's cost by kit once there's more than one) |
 
 ## Build order
 

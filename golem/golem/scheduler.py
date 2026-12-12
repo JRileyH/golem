@@ -1354,6 +1354,7 @@ class Scheduler:
             job = self.store.update_job(job.id, issue=issue)
         if job.kind == "adopt":
             await self.write_brief(job, project)
+        job = await self.kit_patch(job, project)
         job, ships = self.stage(job, project)
         if job.workflow == "options":
             await self.say(project, _also(f"Making options: {plan.title(job)}", ships), notice=True)
@@ -1401,10 +1402,34 @@ class Scheduler:
                 return Outcome("error", problem=f"The {kit.key} starter couldn't be laid down: {e}")
             await self.workspace.commit_all(project.slug, kits.STARTER_COMMIT.format(name=kit.name, key=kit.key, version=kit.version), job=tree)
         self.store.update_project(project.slug, kit=kit.key, kit_version=kit.version)
+        self.store.update_job(job.id, kit=kit.key, kit_version=kit.version)
         if kit.key == kits.NONE:
             return Outcome("done", "Kit-less: its stack is picked for it, as golem did before kits.")
         await self.say(project, f"It's built on the {kit.name} kit ({kit.label}): {kit.about}" + (f" Why: {why}" if why else ""))
         return Outcome("done", f"Laid down the {kit.name} kit ({kit.label}): {len(written)} files.")
+
+    async def kit_patch(self, job: Job, project: Project) -> Job:
+        """The job, with the kit its project's code is on recorded (for Insights). If golem has a
+        later patch of that kit, its own files are brought up to it first, on the job's branch, so
+        the patch ships with the job's work: a patch changes nothing the project owns (kits.patch).
+        The version is the checkout's (`.golem/kit.json`), so a patch whose job never shipped is
+        applied again by the next."""
+        project = self.store.project(project.slug) or project
+        kit = kits.get(project.kit) if project.kit else None
+        have = project.kit_version
+        if kit is not None and kit.starter is not None and job.worktree and have:
+            root = self.checkout(project, job)
+            have = kits.checkout_version(root) or have
+            if kits.newer_patch(have, kit):
+                tree = self.tree(job)
+                await self.workspace.start_branch(project.slug, self.branch(job), job=tree)
+                written = await asyncio.to_thread(kits.patch, kit, root, self.kit_values(project, kit))
+                if written:
+                    await self.workspace.commit_all(project.slug, f"{kit.name} {have} → {kit.version}: the kit's own files", job=tree)
+                self.store.update_project(project.slug, kit_version=kit.version)
+                await self.say(project, f"Brought its kit up to {kit.label} ({len(written)} of the kit's own files): it ships with this change.", notice=True)
+                have = kit.version
+        return self.store.update_job(job.id, kit=project.kit, kit_version=have)
 
     def kit_values(self, project: Project, kit: kits.Kit) -> dict[str, str]:
         """The vars a kit's files are filled in with, for a project (kits.values)."""

@@ -118,12 +118,13 @@
 
 {# --- usage --- #}
 
-{% macro usage(total, per_change, stages, models, besides) %}
+{% macro usage(total, per_change, stages, models, besides, kits=none) %}
 <section class='card usage'><h2>Usage</h2>
   <p class=sub>Claude usage at API prices.</p>
   <p><b>{{ total }}</b> on these changes · <b>{{ per_change }}</b> a typical change</p>
   {% if stages is not none %}<p class=sub>By step: {{ stages }}</p>{% endif %}
   {% if models is not none %}<p class=sub>By model: {{ models }}</p>{% endif %}
+  {% if kits is not none %}<p class=sub>A typical change, by kit: {{ kits }}</p>{% endif %}
   {% if besides %}<p class=sub>Besides changes, in this window: {{ besides }}</p>{% endif %}
 </section>
 {% endmacro %}

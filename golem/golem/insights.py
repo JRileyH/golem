@@ -201,6 +201,7 @@ class Usage:
     per_change: float = 0.0  # the median change's
     stages: list[tuple[str, float]] = field(default_factory=list)  # cost by step name, most first
     models: list[tuple[str, float]] = field(default_factory=list)  # by model and effort, most first
+    kits: list[tuple[str, float, int]] = field(default_factory=list)  # a typical change's cost on each kit, and how many changes
 
 
 def usage(changes: list[JobTime]) -> Usage:
@@ -214,7 +215,11 @@ def usage(changes: list[JobTime]) -> Usage:
                 models[r["model"]] += r["cost_usd"] or 0.0
     total = sum(c.cost for c in changes)
     ranked = lambda d: sorted(((k, v) for k, v in d.items() if v), key=lambda x: -x[1])  # noqa: E731
-    return Usage(total, median(c.cost for c in changes) if changes else 0.0, ranked(stages), ranked(models))
+    on: dict[str, list[float]] = defaultdict(list)
+    for c in changes:
+        on[c.job.kit or "before kits"].append(c.cost)
+    by_kit = sorted(((k, median(v), len(v)) for k, v in on.items()), key=lambda x: -x[2])
+    return Usage(total, median(c.cost for c in changes) if changes else 0.0, ranked(stages), ranked(models), by_kit)
 
 
 def window(days: int | None) -> str:

@@ -45,13 +45,9 @@ class Context:
     changed: tuple[tuple[str, str], ...] = ()  # (status, path) of files changed since main, by git (lint.changes)
 
 
-def same_minor(a: str, b: str) -> bool:
-    return a.split(".")[:2] == b.split(".")[:2]
-
-
 def guards(c, k: Context):
     """Each guard file is the kit's, its vars filled in: a worker can't loosen a check by editing its config."""
-    if not same_minor(k.version, k.kit.version):
+    if not kits.same_minor(k.version, k.kit.version):
         return Found(checked=f"the kit's files: this project is on {k.kit.key} {k.version}, golem has {k.kit.version} (an upgrade job moves it)")
     assert k.kit.starter is not None
     values = {**k.values, "kit.version": k.version}
@@ -163,7 +159,7 @@ def pins(c, k: Context):
         return Found(["package.json: not JSON golem can read"])
     deps = {**(package.get("dependencies") or {}), **(package.get("devDependencies") or {})}
     pinned = {name: v for name, v in k.kit.pins.items() if name != "node"}
-    if not same_minor(k.version, k.kit.version):
+    if not kits.same_minor(k.version, k.kit.version):
         return Found(checked=f"pins: this project is on {k.kit.key} {k.version}, golem has {k.kit.version}")
     wrong = [f"package.json: {name} is {deps[name]}; the kit pins {v}" if name in deps else f"package.json: no {name}; the kit pins {v}"
              for name, v in pinned.items() if deps.get(name) != v]  # fmt: skip

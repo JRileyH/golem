@@ -77,7 +77,10 @@ CREATE TABLE IF NOT EXISTS jobs (
     release TEXT NOT NULL DEFAULT '',    -- how its request said to ship it: staged | live (yolo); '' for its project's way (staged.py)
     staged TEXT NOT NULL DEFAULT '',     -- a staged change, where it is: building | staged | promote | drop; '' for one that isn't (staged.py)
     seen TEXT NOT NULL DEFAULT '',       -- a staged change: the commit of its preview the Architect last looked at in golem's widget
-    pointed TEXT NOT NULL DEFAULT ''     -- JSON: asked from golem's widget, the page and what they pointed at on it (pointing.py); '' otherwise
+    pointed TEXT NOT NULL DEFAULT '',    -- JSON: asked from golem's widget, the page and what they pointed at on it (pointing.py); '' otherwise
+    -- The kit its project's code was on when it ran (kits.py), and that kit's version: for Insights, by kit. '' before it set up.
+    kit TEXT NOT NULL DEFAULT '',
+    kit_version TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS notes (
     id INTEGER PRIMARY KEY,
@@ -385,6 +388,8 @@ MIGRATIONS = {
         "staged": "TEXT NOT NULL DEFAULT ''",
         "seen": "TEXT NOT NULL DEFAULT ''",
         "pointed": "TEXT NOT NULL DEFAULT ''",
+        "kit": "TEXT NOT NULL DEFAULT ''",
+        "kit_version": "TEXT NOT NULL DEFAULT ''",
     },
     "proposals": {
         "issue": "INTEGER",
@@ -672,6 +677,8 @@ class Job:
     staged: str = ""
     seen: str = ""  # a staged change: its preview's commit the Architect last looked at in golem's widget
     pointed: str = ""  # JSON: asked from golem's widget, the page and what they pointed at on it (pointing.py)
+    kit: str = ""  # the kit its project's code was on when it ran (kits.py); "" until it set up
+    kit_version: str = ""  # that kit's version
 
 
 # A job's columns but those only its own page needs (its graph and vars, which can be large): for listing many.

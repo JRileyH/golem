@@ -186,8 +186,9 @@ def usage(r: Report) -> Markup | str:
     if not u.total and not besides:
         return ""
     share = lambda rows: " · ".join(f"{k} {round(100 * v / u.total)}%" for k, v in rows[:4] if v / (u.total or 1) >= 0.03)  # noqa: E731
+    kits = " · ".join(f"{k} {_money(v)} ({n})" for k, v, n in u.kits) if len(u.kits) > 1 else None  # one kit says nothing more
     return T.usage(_money(u.total), _money(u.per_change), share(u.stages) if u.stages else None,
-                   share(u.models) if u.models else None, besides)  # fmt: skip
+                   share(u.models) if u.models else None, besides, kits)  # fmt: skip
 
 
 def _s(seconds: float) -> str:

@@ -37,6 +37,7 @@ FOLDER = Path(__file__).resolve().parents[2] / "kits"  # in a checkout; Settings
 NONE = "none"  # the kit-less kit: golem's way before kits (skills/new-repo.md)
 FORMAT = 1  # the kit format golem reads
 KEY_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
+KIT_JSON = ".golem/kit.json"  # in a project on a kit: which kit, at which version (a guard file)
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+(-[0-9a-z.]+)?$")
 KIT_KEYS = {"key", "name", "version", "format", "about", "for", "pins", "dependencies", "generators", "zones", "guards", "vars", "replaces"}
 REQUIRED = {"key", "name", "version", "format", "about", "for"}
@@ -326,6 +327,56 @@ def lay(kit: Kit, root: Path, found: dict[str, str]) -> list[str]:
         target.write_bytes(data)
         target.chmod((kit.starter / rel).stat().st_mode & 0o777)  # bin/test stays executable
     return list(files)
+
+
+# --- versions ------------------------------------------------------------------------------------
+# A patch (0.1.0 → 0.1.1) changes only the kit's own files (its guards), its prompts, docs and
+# generators: golem applies it by itself, at the start of a project's next job. A minor or major
+# version changes code the project owns, so it takes an upgrade job (kit_upgrade.yml).
+
+
+def same_minor(a: str, b: str) -> bool:
+    return a.split(".")[:2] == b.split(".")[:2]
+
+
+def _numbers(version: str) -> tuple[int, ...]:
+    return tuple(int(n) for n in version.split("-")[0].split(".")) if VERSION_RE.match(version) else ()
+
+
+def newer_patch(have: str, kit: Kit) -> bool:
+    """Whether golem's kit is a later patch of the version a project is on."""
+    return bool(_numbers(have)) and same_minor(have, kit.version) and _numbers(kit.version) > _numbers(have)
+
+
+def newer_minor(have: str, kit: Kit) -> bool:
+    """Whether golem's kit is a later minor or major version than a project's: an upgrade job's to apply."""
+    return bool(_numbers(have)) and not same_minor(have, kit.version) and _numbers(kit.version) > _numbers(have)
+
+
+def checkout_version(root: Path) -> str:
+    """The kit version a checkout says it's on (`.golem/kit.json`); "" if it doesn't say."""
+    try:
+        found = json.loads((root / KIT_JSON).read_text())
+    except (OSError, ValueError):
+        return ""
+    return str(found.get("version") or "") if isinstance(found, dict) else ""
+
+
+def patch(kit: Kit, root: Path, found: dict[str, str]) -> list[str]:
+    """The kit's own files (its guards) in a checkout made the kit's copy, vars filled in: the ones
+    that changed. Nothing else is touched: the rest of the starter is the project's since it was laid."""
+    if kit.starter is None:
+        return []
+    written = []
+    for rel in kit.guards:
+        data, target = _filled(kit.starter / rel, found), root / rel
+        if target.is_file() and target.read_bytes() == data:
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        target.chmod((kit.starter / rel).stat().st_mode & 0o777)
+        written.append(rel)
+    return written
 
 
 def _filled(path: Path, found: dict[str, str]) -> bytes:

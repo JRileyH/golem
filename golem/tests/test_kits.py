@@ -4,8 +4,10 @@ kit is told, and `golem kit` (cli.py)."""
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import os
+import shutil
 import sqlite3
 
 import pytest
@@ -272,8 +274,6 @@ def test_a_mode_may_not_change_how_a_kits_code_is_built(tmp_path):
 
 
 def test_a_generators_recipe_must_be_one_of_the_kits_docs(tmp_path):
-    import shutil
-
     shutil.copytree(REPO / "kits/rr-app", tmp_path / "rr-app")
     (tmp_path / "rr-app/docs/recipes/accounts.md").unlink()
     with pytest.raises(kits.KitError, match="generators/auth: its recipe recipes/accounts isn't in docs/"):
@@ -297,3 +297,42 @@ def test_projects_from_before_kits_are_kit_less_and_new_ones_say(tmp_path):
     assert (store.project("old").kit, store.project("old").kit_version) == ("none", "")
     assert store.add_project("new", "New", "After.").kit == ""  # Auto
     assert store.add_project("picked", "Picked", "After.", kit="rr-app").kit == "rr-app"
+
+
+# --- versions ---------------------------------------------------------------------------------
+
+
+def test_a_later_patch_of_its_kit_ships_with_the_next_change(own):
+    golem = own
+
+    async def go():
+        golem.harness.script = answers()
+        first = await golem.new_project("a flashcard game for trees", kit="rr-app")
+        await golem.finish()  # through the first ship, to the check-in
+        golem.store.update_job(first.id, state="done")
+        shutil.copytree(golem.workspace.tree_path(first.id), golem.workspace.path("tree-cards"), dirs_exist_ok=True)  # main, as merged
+        was = golem.store.project("tree-cards").kit_version
+        folder = golem.settings.process_dir / "kits/rr-app"
+        (folder / "kit.yml").write_text((folder / "kit.yml").read_text().replace(f"version: {was}", "version: 0.1.99"))
+        oxlint = folder / "starter/.oxlintrc.json"
+        oxlint.write_text(oxlint.read_text().replace('"categories": {', '"categories": {\n    "perf": "error",'))
+        job = await golem.ask("tree-cards", "add a quiz", workflow="change")
+        await golem.until("change")
+        tree = golem.workspace.tree_path(job.id)
+        assert kits.checkout_version(tree) == "0.1.99" and '"perf": "error"' in (tree / ".oxlintrc.json").read_text()
+        assert (golem.store.job(job.id).kit, golem.store.job(job.id).kit_version) == ("rr-app", "0.1.99")
+        assert golem.store.project("tree-cards").kit_version == "0.1.99"
+        assert "Brought its kit up to rr-app 0.1.99 (2 of the kit's own files): it ships with this change." in golem.chat.texts("tree-cards")
+        assert (golem.store.job(first.id).kit, golem.store.job(first.id).kit_version) == ("rr-app", was)
+
+    run(go())
+
+
+def test_versions_say_which_a_project_may_take_by_itself():
+    kit = kits.get("rr-app")
+    assert kit is not None
+    at = lambda v: dataclasses.replace(kit, version=v)  # noqa: E731
+    assert kits.newer_patch("1.2.3", at("1.2.4")) and not kits.newer_patch("1.2.3", at("1.3.0"))
+    assert not kits.newer_patch("1.2.3", at("1.2.3")) and not kits.newer_patch("1.2.4", at("1.2.3"))
+    assert kits.newer_minor("1.2.3", at("1.3.0")) and kits.newer_minor("1.2.3", at("2.0.0")) and not kits.newer_minor("1.2.3", at("1.2.9"))
+    assert kits.newer_patch("1.2.3", at("1.2.10"))  # by number, not text
