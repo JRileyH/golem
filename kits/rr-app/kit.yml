@@ -1,0 +1,95 @@
+key: rr-app
+name: React Router app
+version: 0.1.0
+format: 1
+about: A web app with a server and a database, server-rendered React.
+for: >-
+  Web apps with pages and data: accounts, lists, forms, dashboards, anything that
+  keeps shared data on a server.
+
+# The exact versions; docs/stack.md says what each means for code written against it.
+pins:
+  node: "24"
+  react-router: 8.5.4
+  "@react-router/dev": 8.5.4
+  "@react-router/fs-routes": 8.5.4
+  "@react-router/node": 8.5.4
+  "@react-router/serve": 8.5.4
+  react: 19.3.1
+  react-dom: 19.3.1
+  drizzle-orm: 1.0.0-rc.6
+  drizzle-kit: 1.0.0-rc.6
+  zod: 4.6.7
+  tailwindcss: 4.3.5
+  "@tailwindcss/vite": 4.3.5
+  typescript: 7.0.2
+  vite: 8.4.2
+  vitest: 5.1.2
+  "@playwright/test": 1.66.0
+  oxlint: 1.97.0
+  oxlint-tsgolint: 7.0.2009
+  isbot: 5.2.5
+  "@types/node": 26.6.12
+  "@types/react": 19.3.3
+  "@types/react-dom": 19.3.0
+
+# Packages a project may add without it counting as off-kit.
+dependencies:
+  allowed: []
+
+generators: []  # K2
+
+# The map, as code: what lives where. Kit rules read this (K3).
+zones:
+  - {path: "app/routes/*.tsx", kind: route, test: "tests/routes/{stem}.test.ts"}
+  - {path: "app/routes/*.ts", kind: resource-route, test: "tests/routes/{stem}.test.ts"}
+  - {path: "app/models/*.server.ts", kind: model, test: "tests/models/{stem}.test.ts"}
+  - {path: "app/components/ui/*.tsx", kind: ui}
+  - {path: "app/components/*/*.tsx", kind: component}
+  - {path: "app/db/schema/*.ts", kind: table}
+  - {path: "app/db/migrations/*/*", kind: migration}
+  - {path: "app/lib/*.ts", kind: helper}
+  - {path: "app/styles/*.css", kind: style}
+  - {path: "app/custom/**", kind: custom}
+  - {path: "tests/routes/*.test.ts", kind: test}
+  - {path: "tests/models/*.test.ts", kind: test}
+  - {path: "tests/components/**", kind: test}
+  - {path: "tests/e2e/*.spec.ts", kind: journey}
+  - {path: "docs/**", kind: docs}
+  - {path: "public/**", kind: asset}
+
+# Files the kit owns: they must match the kit's copy, vars filled in (K3).
+guards:
+  - .golem/kit.json
+  - .github/workflows/build.yml
+  - .oxlintrc.json
+  - .dockerignore
+  - Dockerfile
+  - bin/test
+  - tsconfig.json
+  - vite.config.ts
+  - vitest.config.ts
+  - playwright.config.ts
+  - react-router.config.ts
+  - drizzle.config.ts
+  - app/routes.ts
+  - app/app.css
+  - app/db/client.server.ts
+  - scripts/db-remake.ts
+  - tests/support/args.ts
+
+# What the starter's files may hold, filled in by golem: `{{name}}` with no spaces.
+# `${{ … }}` (GitHub Actions' own) is left alone, and an unknown name is an error.
+vars:
+  slug: the project's slug (its repo and image name)
+  name: the project's name, as written
+  name.json: the name as a JSON string, quotes included (safe in code)
+  summary: one line on what it is
+  summary.json: the summary as a JSON string
+  golem.url: the project's live address
+  golem.widget: golem's widget script address
+  golem.platform: the server's image platform (linux/arm64)
+  kit.version: this kit's version
+
+# The starter replaces only these if the repo has them already (golem's new-repo stub).
+replaces: [README.md]

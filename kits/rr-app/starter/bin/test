@@ -1,0 +1,19 @@
+#!/bin/sh
+# Every check this project has, from a fresh checkout: CI and golem's Test steps run this.
+set -e
+cd "$(dirname "$0")/.."
+
+npm ci --no-fund --no-audit
+npm run typecheck
+npm run lint
+npm run db:check
+npm test
+npm run build
+
+# The browser journeys run against the built app.
+if [ -n "$CI" ]; then
+  npx playwright install --with-deps chromium
+else
+  npx playwright install chromium
+fi
+npm run e2e

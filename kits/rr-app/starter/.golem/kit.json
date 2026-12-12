@@ -1,0 +1,4 @@
+{
+  "kit": "rr-app",
+  "version": "{{kit.version}}"
+}

@@ -1,0 +1,13 @@
+/* The project's look: colours, type and shape, as Tailwind theme tokens. A design pass
+   sets these from docs/design.md; pages and the UI parts use the tokens, never raw values. */
+@theme {
+  --font-sans: ui-sans-serif, system-ui, sans-serif;
+  --color-page: oklch(98.5% 0.002 248);
+  --color-ink: oklch(21% 0.034 265);
+  --color-muted: oklch(55% 0.027 265);
+  --color-line: oklch(92.8% 0.006 265);
+  --color-brand: oklch(55% 0.2 265);
+  --color-brand-ink: oklch(98.5% 0.002 248);
+  --color-danger: oklch(57.7% 0.245 27);
+  --radius-ui: 0.5rem;
+}

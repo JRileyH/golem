@@ -11,6 +11,32 @@ Saw: …
 Changed: … (kit@version, or the plan's section)
 ```
 
+## 2026-12-12: K0, the rr-app starter by hand
+
+Saw:
+- TypeScript 7.0.2 and React Router 8.5's type generation work together; `href()` to a
+  route that doesn't exist fails the compiler.
+- Oxlint 1.97 with `--type-aware` catches every way round the compiler (`any`, `!`,
+  `as` but not `as const`, `@ts-ignore`, unsafe use of untyped values, floating
+  promises) and the folder boundaries (`no-restricted-imports` per folder). Its React
+  plugin still has `react-in-jsx-scope` (pre-2020 JSX) on in `correctness`: off. An
+  `oxlint-disable` comment does silence a rule, so the kit rule against off-switch
+  comments is needed.
+- Drizzle 1.0 rc.6 on `node:sqlite`: migrations are `<stamp>_<name>/migration.sql` +
+  `snapshot.json`. Two branches adding a migration each merge with no git conflict
+  (the schema file, if both edited one table, is a real conflict). `drizzle-kit check`
+  catches two branches adding the same column on SQLite, and `db:remake` (drop the
+  branch's own folders, generate once) fixes it, leaving main's alone.
+- No native modules, so the image builds on CI's machine and copies onto arm64 or
+  amd64 as is: an amd64 image built on an arm64 Mac loads. 37 MB of memory running.
+- golem's `{{var}}` looks like GitHub Actions' `${{ … }}`: the filler must skip a `{{`
+  after `$`, and allow only known names.
+- A project name with quotes broke nothing because it lands in code only as a JSON
+  string (`{{name.json}}`) in `app/lib/site.ts`.
+- Playwright's image (1.66, noble) runs Node 26, fine for React Router (needs 22.22+).
+Changed: rr-app 0.1.0; the plan's layout (no separate migrate file; `site.ts`,
+`tests/support/args.ts`, `scripts/db-remake.ts`), vars, and the notes example's fate.
+
 ## 2026-12-12: TypeScript 7 rules out typescript-eslint, for now
 
 Saw: TypeScript 7.0 (the native compiler) is `latest` on npm (7.0.2). typescript-eslint

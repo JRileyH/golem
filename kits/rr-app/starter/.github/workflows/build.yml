@@ -1,0 +1,55 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0  # db:check and db:remake compare this branch's migrations with main's
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ hashFiles('package-lock.json') }}
+      - run: bin/test
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}  # a PR's own commit, as its tag says
+      - uses: docker/setup-qemu-action@v3  # the runner is x86; the server may not be
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: false  # no build record kept as an artifact of its own
+        with:
+          context: .
+          platforms: {{golem.platform}}
+          tags: golem.local/${{ github.event.repository.name }}:${{ github.event.pull_request.head.sha || github.sha }}
+          outputs: type=docker,dest=${{ runner.temp }}/image.tar
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'preview')
+        with:
+          name: golem-image
+          path: ${{ runner.temp }}/image.tar
+          retention-days: 1
+          compression-level: 0  # an image's layers are compressed already
+          if-no-files-found: error

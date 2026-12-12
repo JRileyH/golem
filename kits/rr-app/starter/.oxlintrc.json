@@ -1,0 +1,98 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "import", "oxc", "unicorn"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "ignorePatterns": ["build/**", ".react-router/**", "node_modules/**", "app/db/migrations/**"],
+  "rules": {
+    "typescript/no-explicit-any": "error",
+    "typescript/no-non-null-assertion": "error",
+    "typescript/ban-ts-comment": [
+      "error",
+      { "ts-expect-error": true, "ts-ignore": true, "ts-nocheck": true, "ts-check": false }
+    ],
+    "typescript/consistent-type-assertions": ["error", { "assertionStyle": "never" }],
+    "typescript/no-unsafe-argument": "error",
+    "typescript/no-unsafe-assignment": "error",
+    "typescript/no-unsafe-call": "error",
+    "typescript/no-unsafe-member-access": "error",
+    "typescript/no-unsafe-return": "error",
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/await-thenable": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "import/no-cycle": "error",
+    "react/rules-of-hooks": "error",
+    "react/react-in-jsx-scope": "off",
+    "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
+    "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }]
+  },
+  "overrides": [
+    {
+      "files": ["app/components/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["~/models/*", "~/db/*", "~/routes/*", "*.server", "*.server.ts"],
+                "message": "Components only draw what they're given: data comes from the route's loader (the map in docs: components may import components and lib)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["app/routes/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["~/db/*"],
+                "message": "Routes reach the database through a model (app/models/<name>.server.ts), never directly."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["app/models/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["~/routes/*", "~/components/*", "react", "react-router"],
+                "message": "Models read and write data and know nothing of pages: they import the database and lib only."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["app/lib/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["~/models/*", "~/db/*", "~/routes/*", "~/components/*", "*.server", "*.server.ts"],
+                "message": "lib is plain helpers with no I/O: it imports nothing of the app's but other lib files."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

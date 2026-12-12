@@ -131,6 +131,8 @@ kits/<key>/
 
 ### `kit.yml`
 
+Shortened here; `kits/rr-app/kit.yml` is the real one.
+
 ```yaml
 key: rr-app
 name: React Router app
@@ -174,11 +176,23 @@ guards:                       # files that must match the kit's copy exactly
   - bin/test
   - .github/workflows/build.yml
   - app/db/client.server.ts
-  - app/db/migrate.server.ts
   - .golem/kit.json
 
-vars: [name, slug, summary, golem.widget, golem.platform, golem.url]
+vars:                         # what golem fills into the starter
+  slug: the project's slug
+  name.json: the name as a JSON string, quotes included (safe in code)
+  golem.widget: golem's widget script address
+  # …
+
+replaces: [README.md]         # the only files the starter may overwrite in a new repo
 ```
+
+**Vars** are `{{name}}` with no spaces, and only names `vars` lists: golem refuses a
+starter with one it doesn't know. `${{ … }}` is GitHub Actions' own and left alone.
+Text that lands in code takes the `.json` form, a JSON string with its quotes, which
+is always a valid TypeScript string however the Architect wrote the name. So the
+starter keeps the name and summary in one place (`app/lib/site.ts`) and everything
+else imports them.
 
 ## How a project gets a kit
 
@@ -489,17 +503,19 @@ app/
   components/
     ui/                       the kit's UI parts: Button, Field, Input, Card, Dialog, Table…
     <feature>/                a feature's own components
-  models/<name>.server.ts     reading and writing one table: the only code that touches the database
+  models/<name>.server.ts     one table's reading and writing, and the zod schemas for what it accepts:
+                              the only code that touches the database
   db/
     schema/<name>.ts          a Drizzle table per file
-    migrations/<stamp>_<name>/  a migration each (drizzle-kit's), applied at start
-    client.server.ts          the connection (guard)
-    migrate.server.ts         runs migrations (guard)
+    migrations/<stamp>_<name>/  a migration each (drizzle-kit's)
+    client.server.ts          the connection; brings the database up to date on start (guard)
   auth/                       accounts, when the project has them (from the recipe)
-  lib/                        plain helpers, no I/O
+  lib/                        plain helpers, no I/O; site.ts holds the project's name and summary
   styles/theme.css            Tailwind's theme: the design pass's tokens
   custom/                     the custom zone
+scripts/db-remake.ts          this branch's migrations made again on top of main's (guard)
 tests/
+  support/args.ts             what React Router passes a loader or action, for tests (guard)
   routes/<route>.test.ts      a route's loader and action, by calling them
   models/<name>.test.ts       against a fresh in-memory database
   components/…                where a component has behaviour of its own
@@ -509,8 +525,11 @@ docs/                         golem's usual: brief, specs, memory, design
 
 The starter has one feature done this way end to end (a small list of notes: table,
 model, a list page, a form, their tests, one journey), so the first thing every worker
-copies is right. The skeleton step replaces it with the project's own landing page; the
-generators keep the shape.
+copies is right. The starter commit goes on the new project's first job branch, not
+main, so its notes migration is that branch's own until it ships. The skeleton step
+turns the notes into the project's first real kind of thing in the same shape (or
+deletes them), and `db:remake` swaps the notes migration for the project's own. No
+project ever ships a notes table it doesn't need.
 
 ### Generators
 
@@ -673,7 +692,7 @@ conflicts), stop and rethink before K2.**
 
 | Step | What | Done when |
 | --- | --- | --- |
-| **K0** | `rr-app` starter by hand, as a template repo: the stack, its project checks, the example feature, Dockerfile, build workflow; the stack card's first draft | It passes `bin/test`, CI builds the image, the deployer runs it, the widget shows |
+| **K0** | `rr-app` starter by hand, as a template repo: the stack, its project checks, the example feature, Dockerfile, build workflow; the stack card's first draft | It passes `bin/test`, CI builds the image, the deployer runs it, the widget shows. **Local half done 2026-12-12** (`kits/rr-app/`, 0.1.0): `bin/test` green from a clean filled-in copy, image runs at 37 MB and keeps its data, amd64 build from arm64 loads, golem's lint passes. CI, deployer and widget on a real box still to do |
 | **K1** | Kits in golem, the least that works: `kits/`, `kit.yml`, `none`, `Project.kit`, the `starter` block, `golem kit choose`, `instructions.md` in prompts | A new project on Auto gets `rr-app`'s starter and the map in every step |
 | **Bench 1** | The bench on `none` and on `rr-app` (starter and map only) | The kill line, decided |
 | **K2** | Generators and `golem kit add`; `golem kit selftest` | Workers use them unprompted in the bench's changes |
@@ -689,23 +708,20 @@ needs each.
 
 ## Open questions
 
-Settled on 2026-12-12: migrations (Drizzle 1.0's folders, remade on top of main; see
-"Migrations"), the driver (`node:sqlite`), the compiler (TypeScript 7, so Oxlint for
-lint). K0 checks each works as written.
+Settled on 2026-12-12, and shown working in K0: migrations (Drizzle 1.0's folders,
+remade on top of main; see "Migrations"), the driver (`node:sqlite`), the compiler
+(TypeScript 7, with React Router's type generation), lint (Oxlint: every rule the kit
+needs, type-aware ones too). `learnings.md` has what K0 showed.
 
 1. **Drizzle 1.0 is a release candidate** (rc.6 today); 0.45, the stable one, has
    neither `node:sqlite` nor journal-free migrations. Pin the RC exactly; move to 1.0
-   when it's out (a kit patch or minor). Its docs describe `drizzle-kit check` and
-   conflict repair for PostgreSQL: K0 checks they work for SQLite.
-2. **Oxlint's rules**: K0 checks it has each rule the kit needs (no `any`, no
-   non-null assertions, no type assertions but `as const`, no `@ts-` comments,
-   restricted imports per folder, the type-aware unsafe-use rules).
-3. **Playwright in CI** costs Actions minutes (the browser install). Keep the journeys
-   few; measure in K0.
-4. **Is the whole `Dockerfile` a guard?** A project may need a system package. v1:
+   when it's out (a kit patch or minor).
+2. **Playwright in CI** costs Actions minutes (the browser install). Keep the journeys
+   few; measure on the first real CI run.
+3. **Is the whole `Dockerfile` a guard?** A project may need a system package. v1:
    yes, and needing one is a kit change, or the custom route. Revisit if it bites.
-5. **The design pass on `rr-app`**: its guide becomes `docs/design.md` as now; its
+4. **The design pass on `rr-app`**: its guide becomes `docs/design.md` as now; its
    restyle edits `app/styles/theme.css` and the UI parts. The kit's `makes.restyle`
    part says so. Check it in Bench 1.
-6. **Off-kit share's threshold** for a report to triage. Pick after Bench 2, from
+5. **Off-kit share's threshold** for a report to triage. Pick after Bench 2, from
    real numbers.
