@@ -728,10 +728,34 @@ extraordinarily more expensive than kit-less do we stop and work out why.
 | **K5** | Upgrade kit job, tested with a kit minor that turns on a React Router future flag | A project moves versions with its tests passing, staged. **Built 2026-12-12** with golem's fakes: the `kit-upgrade` block, `kit_upgrade.yml` (always staged), `builds: upgrade`, `golem kit changes --since`, Project settings → Kit with Upgrade. The real test is the first real minor (React Router 9's flags): the final test can't prove it, as there's no newer rr-app to move to |
 | **K6** | Switch kits job, tested on a `none` project | A `none` app rebuilt on `rr-app`, its behaviour checks passing. **Built 2026-12-12** with golem's fakes: `kit_switch.yml` (record, the Architect's go, `kit-switch`, rebuild, review, staged), `on_kit`, the project moving on merge, Project settings → Switch kits; rr-app's Playwright runs `tests/behavior/` and takes `BASE_URL`. A real switch is a candidate for the final test |
 | **K7** | Installable kits | A kit installed from a repo, at a tag. **Built 2026-12-12**: `kits.install`/`remove`, the loader reading golem's and installed kits, `GOLEM_KITS` as a list for workers, golem Settings → Kits and a Kit page; tested with local repos |
-| **Final test** | A real app on `rr-app`, from the New project form through a few changes; every worker's log and the code read after | What it shows goes in `learnings.md`, and what to tune next |
+| **Final test** | The bench (`kits/bench/`) on a real box: its brief from the New project form on **Auto**, then its eight changes; every worker's log and the code read after | What it shows goes in `learnings.md`, and what to tune next |
 
 The web app's parts (Kit field, project page, Settings → Kits) come with the step that
 needs each.
+
+### What only the final test can prove
+
+golem's tests run every kit step with fakes, and each kit's code ran in a sandbox
+(`golem kit selftest`, the recipes). These need real workers, GitHub, CI and the
+deployer:
+
+- **Choosing:** a real plan step on Auto runs `golem kit choose` and picks `rr-app`
+  for the bench's brief, and the `starter` block lays it down.
+- **The starter ships:** its first commit passes the project's CI (`bin/test`, the
+  image build for the box's platform) and the deployer runs it: `/healthz`, the data
+  volume, the widget on every page.
+- **Workers keep to the kit unprompted:** `golem kit add` for new parts, KIT-TODOs
+  filled, files where the map puts them, the lint's kit rules passing first time or
+  fixed in one loop, recipes followed (accounts, uploads, pagination).
+- **Migrations:** the skeleton step's first migration, a column added to a table
+  with rows (change 2), and two at once (changes 5 and 6) remade with `db:remake`.
+- **Staged changes** on a kit project: previews on a copy of the live data.
+- **Cost and time:** per change, against what golem's changes cost before kits. If
+  it's extraordinarily more expensive, stop and work out why.
+
+Not provable on the bench: an upgrade (there's no newer `rr-app` yet) and a switch
+(the bench starts on its kit). A switch can be tried after it, on a small kit-less
+project, from Project settings → Switch kits.
 
 ## Open questions
 
