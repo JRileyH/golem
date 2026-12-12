@@ -454,7 +454,7 @@ def create_app(
         """golem Settings' Kits tab (kitspage.py): golem's kits and the installed ones, and installing one."""
         signed = signed_in(request)
         try:
-            found, problem = kits.load(), ""
+            found, problem = kits.load(), "; ".join(f"{k}: {why}" for k, why in kits.broken().items())
         except kits.KitError as e:
             found, problem = {}, str(e)
         on = {k: [p.name for p in store.projects() if p.kit == k] for k in found}

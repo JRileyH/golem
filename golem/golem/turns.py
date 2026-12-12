@@ -39,6 +39,9 @@ class Turn:
     started: str  # when the first of its steps started; "" if none has yet
 
 
+SWITCH = "kit_switch"  # the workflow that moves a project to another kit (scheduler.SWITCH)
+
+
 def wants(store: Store, job: Job) -> Turn | None:
     """The turn the job's current step needs, if any: only changes take turns, and a trial's arm
     only once the Architect's picked it (trials.py): until then its work never goes near main. A
@@ -86,7 +89,8 @@ def behind(store: Store, job: Job) -> Job | None:
     """For a change that hasn't started: the older change still under way that it waits for
     before it can, if any. A project takes one change at a time unless it allows more
     (parallel_jobs), and a new project, an adoption or a job from before trees runs alone; with
-    room beside the others, changes take turns instead (blocked_by). Questions and proposals only
+    room beside the others, changes take turns instead (blocked_by). A switch of kits runs alone
+    the same way: it waits for every older change, and every newer one waits for it. Questions and proposals only
     look, so they wait for nothing; and a change under way already carries on."""
     if job.start in LOOKS or store.steps(job.id):
         return None
@@ -95,8 +99,10 @@ def behind(store: Store, job: Job) -> Job | None:
         return None
     project = store.project(job.slug)
     allowed = max(project.parallel_jobs, 1) if project else 1
-    alone = next((j for j in older if j.kind in ("new", "adopt") or not j.worktree), None)
-    if alone or len(older) >= allowed:
+    # A switch of kits runs alone too: it rebuilds the whole app, so a change beside it would be
+    # made on the old kit and clash with the rebuild when it caught up.
+    alone = next((j for j in older if j.kind in ("new", "adopt") or not j.worktree or j.workflow == SWITCH), None)
+    if alone or len(older) >= allowed or job.workflow == SWITCH:
         return alone or older[0]
     return None
 

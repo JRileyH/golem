@@ -57,7 +57,7 @@ zones:
   - {path: "tests/models/*.test.ts", kind: test}
   - {path: "tests/components/*/*.test.tsx", kind: test}
   - {path: "tests/e2e/*.spec.ts", kind: journey}
-  - {path: "tests/behavior/*.spec.ts", kind: behavior}  # what the app did before a switch of kits, kept as checks
+  - {path: "tests/behavior/**", kind: behavior}  # what the app did before a switch of kits, kept as checks
   - {path: "app/root.tsx", kind: document}
   - {path: "app/entry.server.tsx", kind: document}
   - {path: "app/entry.client.tsx", kind: document}

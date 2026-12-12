@@ -105,6 +105,10 @@ WORKER_ENV_DENY = frozenset({"DEPLOYER_ADMIN_SECRET", "GOLEM_WEB_PASSWORD", "GH_
 ANNOUNCED = {"pr", "deploy", "choose"}
 # Steps that work in the job's tree (made by setup, vet or refresh, the first step).
 USES_TREE = ("agent", "test", "lint", "push", "merge", "deploy", "alert", "sync")
+class Unstageable(Exception):
+    """A job that's only ever staged (staged.ALWAYS) on a project whose changes can't be: why."""
+
+
 SWITCH = "kit_switch"  # the workflow that moves a project to another kit (kits.py, do_kit_switch)
 TREE_STEPS = ("setup", "vet", "starter", "kit-upgrade", "kit-switch", "agent", "test", "sync", "push", "merge")  # steps after which the branch's commit is kept
 
@@ -451,12 +455,17 @@ class Scheduler:
             return job, ""
         if job.staged:
             return job, "It'll be staged: a preview for you to promote."
+        always = job.workflow in staged.ALWAYS  # moving its kit: never straight to live
         if self.store.card(project.slug) is None:  # not live yet: nothing to stage it against, and nothing to say
+            if always:
+                raise Unstageable("it isn't live yet")
             return job, ""
         if not staged.chosen(job, project):
             return job, "YOLO: straight to the live site."
         why = staged.why_not(project, True, trials.keeps_previews(self.checkout(project, job)))
         if why:
+            if always:
+                raise Unstageable(why)
             return job, f"Straight to the live site, not staged: {why}."
         snap = plan.snapshot(job)
         if snap is None or staged.BLOCK in snap["nodes"]:
@@ -1358,7 +1367,10 @@ class Scheduler:
         if job.kind == "adopt":
             await self.write_brief(job, project)
         job = await self.kit_patch(job, project)
-        job, ships = self.stage(job, project)
+        try:
+            job, ships = self.stage(job, project)
+        except Unstageable as e:
+            return Outcome("error", problem=f"Moving a project's kit is only ever staged, for you to try on a preview first, and this one can't be: {e}.")
         if job.workflow == "options":
             await self.say(project, _also(f"Making options: {plan.title(job)}", ships), notice=True)
         elif job.workflow == "design":
@@ -1421,16 +1433,14 @@ class Scheduler:
         if kit is None or kit.starter is None:
             return Outcome("skipped", f"Nothing to upgrade: it isn't on a kit with files of its own ({project.kit or 'none chosen yet'}).", port="current")
         root = self.checkout(project, job)
-        have = kits.checkout_version(root) or project.kit_version
+        have = job.kit_version or kits.checkout_version(root) or project.kit_version  # main's, as setup read it: a retry starts from it too
         if not (kits.newer_minor(have, kit) or kits.newer_patch(have, kit)):
             return Outcome("skipped", f"Nothing to upgrade: it's on {kit.key} {have}, and golem has {kit.version}.", port="current")
         tree = self.tree(job)
         await self.workspace.start_branch(project.slug, self.branch(job), job=tree)
         written = await asyncio.to_thread(kits.patch, kit, root, self.kit_values(project, kit))
-        if written:
-            await self.workspace.commit_all(project.slug, f"{kit.name} {have} → {kit.version}: the kit's own files", job=tree)
-        self.store.update_project(project.slug, kit_version=kit.version)
-        self.store.update_job(job.id, kit_version=kit.version)
+        await self.workspace.commit_all(project.slug, f"{kit.name} {have} → {kit.version}: the kit's own files", job=tree)  # any left by a try before
+        # The project moves when this merges (do_merge): dropped, it stays where it was.
         notes = kits.changes_since(kit, have) or f"(The changelog says nothing between {have} and {kit.version}.)"
         context = f"From {kit.key} {have} to {kit.version}. golem has rewritten the kit's own files ({', '.join(written) or 'none changed'}).\n\n{notes}"
         return Outcome("done", f"Moved the kit's own files from {have} to {kit.version}: {len(written)} changed.", context=context)
@@ -1468,9 +1478,9 @@ class Scheduler:
         return Outcome("done", f"Laid down {kit.label} in place of the old code: {len(gone)} files out, {len(written)} in.", context=context)
 
     def on_kit(self, job: Job, project: Project) -> Project:
-        """The project as the job's code sees it: on the job's kit when that's another (a switch of
-        kits, after its starter's laid down), else as it is."""
-        if job.kit and job.kit != project.kit:
+        """The project as the job's code sees it: a switch of kits, once its starter's laid down, on
+        its new kit; every other job on the project's, which a merged switch changes under it."""
+        if job.workflow == SWITCH and job.kit and job.kit != project.kit:  # only a switch is ever on another kit than main's
             return replace(project, kit=job.kit, kit_version=job.kit_version)
         return project
 
@@ -1492,9 +1502,7 @@ class Scheduler:
                 tree = self.tree(job)
                 await self.workspace.start_branch(project.slug, self.branch(job), job=tree)
                 written = await asyncio.to_thread(kits.patch, kit, root, self.kit_values(project, kit))
-                if written:
-                    await self.workspace.commit_all(project.slug, f"{kit.name} {have} → {kit.version}: the kit's own files", job=tree)
-                self.store.update_project(project.slug, kit_version=kit.version)
+                await self.workspace.commit_all(project.slug, f"{kit.name} {have} → {kit.version}: the kit's own files", job=tree)
                 await self.say(project, f"Brought its kit up to {kit.label} ({len(written)} of the kit's own files): it ships with this change.", notice=True)
                 have = kit.version
         return self.store.update_job(job.id, kit=project.kit, kit_version=have)
@@ -1652,6 +1660,11 @@ class Scheduler:
         theirs += list(self.store.memory_tombstones(project.slug, "project"))  # retired: golem memory show says why
         kit = kits.get(project.kit)
         values = self.kit_values(project, kit) if kit is not None else None
+        have = kits.checkout_version(root)
+        if kit is not None and kit.starter is not None and job.worktree and kits.newer_patch(have, kit):
+            # golem was updated to a newer patch since this job set up: its own files come up to it, as at setup
+            await asyncio.to_thread(kits.patch, kit, root, values or {})
+            await self.workspace.commit_all(project.slug, f"{kit.name} {have} → {kit.version}: the kit's own files", job=self.tree(job))
         results = await asyncio.to_thread(lint.run, root, project, golem, theirs, values)
         if not results:
             return Outcome("skipped", "Nothing to check: golem's widget is off for this project, and it has no memories.", port="pass")

@@ -221,6 +221,8 @@ def write(root: Path, planned: dict[str, str]) -> list[str]:
     """A generator's files, written into a checkout: none if any is there already."""
     if there := [p for p in planned if (root / p).exists()]:
         raise GeneratorError(f"already there: {', '.join(there)}. A generator never overwrites: pick another name, or edit those by hand.")
+    if outside := [p for p in planned if not (root / p).resolve().is_relative_to(root.resolve())]:
+        raise GeneratorError(f"{', '.join(outside)} would be written outside the project")
     for path, text in planned.items():
         (root / path).parent.mkdir(parents=True, exist_ok=True)
         (root / path).write_text(text)

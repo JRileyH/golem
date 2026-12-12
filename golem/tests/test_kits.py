@@ -323,7 +323,7 @@ def test_a_later_patch_of_its_kit_ships_with_the_next_change(own):
         tree = golem.workspace.tree_path(job.id)
         assert kits.checkout_version(tree) == "0.1.99" and '"perf": "error"' in (tree / ".oxlintrc.json").read_text()
         assert (golem.store.job(job.id).kit, golem.store.job(job.id).kit_version) == ("rr-app", "0.1.99")
-        assert golem.store.project("tree-cards").kit_version == "0.1.99"
+        assert golem.store.project("tree-cards").kit_version == was  # until it merges
         assert "Brought its kit up to rr-app 0.1.99 (2 of the kit's own files): it ships with this change." in golem.chat.texts("tree-cards")
         assert (golem.store.job(first.id).kit, golem.store.job(first.id).kit_version) == ("rr-app", was)
 
@@ -381,7 +381,7 @@ def test_an_upgrade_moves_the_kits_files_then_an_agent_follows_the_changelog_sta
         assert "Move this project's code to the newer version of its kit" in agent.prompt
         assert "## 0.2.0\n\nTurns on `v9_middleware`" in agent.prompt and f"From rr-app {was} to 0.2.0" in agent.prompt
         assert f"## {was}" not in agent.prompt  # only what's after the project's version
-        assert (golem.store.project("tree-cards").kit_version, golem.store.job(job.id).kit_version) == ("0.2.0", "0.2.0")
+        assert golem.store.project("tree-cards").kit_version == was  # it moves when the upgrade merges, on promote
         from golem import staged
 
         assert staged.chosen(golem.store.job(job.id), golem.store.project("tree-cards"))  # always tried on a preview first
@@ -555,3 +555,81 @@ def _project(golem):
 
 def _job(golem):
     return golem.store.add_job("trees", "change", "x", "feature")
+
+
+# --- from the review of K3–K7 --------------------------------------------------------------------
+
+
+def test_a_kit_cant_reach_outside_itself_or_the_project(tmp_path):
+    linked = a_kit(tmp_path / "a", files={"README.md": "x"})
+    (linked / "tiny/starter/leak.txt").symlink_to("/etc/hosts")
+    with pytest.raises(kits.KitError, match="leak.txt is a link"):
+        kits.load(linked)
+    yml = "key: tiny\nname: T\nversion: 0.1.0\nformat: 1\nabout: a\nfor: b\nguards: [../escape.txt]\n"
+    escaping = a_kit(tmp_path / "b", yml=yml, files={"../escape.txt": "x", "README.md": "x"})
+    with pytest.raises(kits.KitError, match=r"\.\./escape.txt isn't a path inside a project"):
+        kits.load(escaping)
+
+
+def test_a_broken_installed_kit_is_left_out_not_fatal(tmp_path):
+    into = tmp_path / "installed"
+    kits.installed_in(into)
+    kits.install(str(kit_repo(tmp_path)), "v0.1.0", into)
+    (into / "tiny/kit.yml").write_text((into / "tiny/kit.yml").read_text() + "unknown: 1\n")  # as a stricter golem would read it
+    assert "tiny" not in kits.load() and "rr-app" in kits.load()
+    assert "doesn't know unknown" in kits.broken()["tiny"]
+
+
+def test_only_a_switch_is_on_another_kit_than_its_projects(golem):
+    golem.store.add_project("trees", "Trees", "x")
+    golem.store.update_project("trees", kit="rr-app", kit_version="0.1.0")
+    job = golem.store.add_job("trees", "change", "x", "feature")
+    golem.store.update_job(job.id, kit="none")  # set up before a switch merged under it
+    assert golem.scheduler.on_kit(golem.store.job(job.id), golem.store.project("trees")).kit == "rr-app"
+    golem.store.update_job(job.id, workflow="kit_switch", kit="other")
+    assert golem.scheduler.on_kit(golem.store.job(job.id), golem.store.project("trees")).kit == "other"
+
+
+def test_a_switch_runs_alone_on_its_project(golem):
+    from golem import turns
+
+    golem.store.add_project("trees", "Trees", "x")
+    golem.store.update_project("trees", parallel_jobs=4)
+    before = golem.store.add_job("trees", "change", "a", "feature")
+    switch = golem.store.add_job("trees", "change", "b", "feature")
+    after = golem.store.add_job("trees", "change", "c", "feature")
+    for j in (before, switch, after):
+        golem.store.update_job(j.id, worktree=1)
+    golem.store.update_job(switch.id, workflow="kit_switch")
+    assert turns.behind(golem.store, golem.store.job(switch.id)).id == before.id
+    assert turns.behind(golem.store, golem.store.job(after.id)).id == switch.id
+
+
+def test_a_switch_never_ships_live_on_a_project_that_cant_stage(golem):
+    async def go():
+        golem.store.add_project("trees", "Trees", "x")
+        golem.store.update_project("trees", kit="none")
+        golem.harness.script = answers()
+        job = await golem.ask("trees", "switch it to rr-app", workflow="kit_switch")
+        await golem.step()
+        setup = next(s for s in golem.store.steps(job.id) if s.kind == "setup")
+        assert setup.state != "done" and "only ever staged" in (setup.problem or setup.error or "")
+
+    run(go())
+
+
+def test_a_job_set_up_before_golem_got_a_newer_patch_gets_it_at_its_lint(own):
+    golem = own
+
+    async def go():
+        await shipped_project(golem)
+        job = await golem.ask("tree-cards", "add a quiz", workflow="change")
+        await golem.until("change")
+        bump(golem, "0.1.99", "A lint rule on.")
+        await golem.until("push")
+        lint = next(s for s in golem.store.steps(job.id) if s.kind == "lint")
+        assert lint.state == "done", lint.problem
+        tree = golem.workspace.tree_path(job.id)
+        assert kits.checkout_version(tree) == "0.1.99" and '"perf": "error"' in (tree / ".oxlintrc.json").read_text()
+
+    run(go())

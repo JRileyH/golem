@@ -165,3 +165,25 @@ checked against a plain pattern and the URL must be https (or a local folder) so
 neither can be read as a git option.
 Changed: `kits.install`, `kits.remove`, `kits.folders`, `Settings.installed_kits`,
 golem Settings → Kits, the Kit page, `kit-install`/`kit-remove` actions.
+
+## 2026-12-12: a review of K3–K7 before the final test
+
+An independent review found eight problems; all fixed, each with a test:
+- **An installed kit could reach outside itself:** a guard `../x` was written beside the
+  checkout by the patch at setup, and a starter or doc that was a link to a host file
+  was read into projects and prompts. Kits now refuse links and paths outside a project,
+  and laying or patching checks every target stays inside the checkout.
+- **Jobs set up before a switch merged** were told and linted as the old kit: only a
+  switch job is ever on another kit than its project's.
+- **"Always staged" wasn't:** on a project not live, or whose CI keeps no previews, an
+  upgrade or switch went straight to live. Its setup now stops and says why.
+- **Upgrade state:** the project's version moved before the upgrade merged, and a retry
+  could find nothing to do; the version now moves only at merge, and the block starts
+  from main's version as setup read it.
+- **One unreadable installed kit broke every project:** it's now left out and shown on
+  Settings → Kits.
+- **A switch beside other changes** would have them made on the old kit and clash with
+  the rebuild: a switch runs alone, as a new project does.
+- **A job straddling a golem update to a newer patch** failed its lint on the kit's own
+  files: lint brings them up to the patch first.
+- `tests/behavior/**` is a zone, so a record step's helpers have a place.

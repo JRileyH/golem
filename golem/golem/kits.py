@@ -152,6 +152,7 @@ class Kit:
 # --- reading the files -------------------------------------------------------------------------
 
 _LOADED: dict[tuple, dict[str, Kit]] = {}
+_BROKEN: dict[str, str] = {}  # installed kits that can't be read, by key: why
 _where: list[Path | None] = [FOLDER, None]  # golem's own kits (its image's), and the ones the Architect installed
 
 
@@ -192,8 +193,26 @@ def _folder(folder: Path) -> dict[str, Kit]:
     if stamp not in _LOADED:
         for old in [s for s in _LOADED if s[0] == str(folder)]:
             del _LOADED[old]
-        _LOADED[stamp] = {p.name: _kit(p) for p in sorted(folder.iterdir()) if (p / "kit.yml").is_file()} if folder.is_dir() else {}
+        found: dict[str, Kit] = {}
+        for p in sorted(folder.iterdir()) if folder.is_dir() else []:
+            if not (p / "kit.yml").is_file():
+                continue
+            if folder != _where[1]:  # golem's own must all be readable: its CI proves them
+                found[p.name] = _kit(p)
+                continue
+            try:  # an installed one that isn't (a golem update made the format stricter) is left out, not fatal
+                found[p.name] = _kit(p)
+                _BROKEN.pop(p.name, None)
+            except (KitError, OSError, yaml.YAMLError) as e:
+                _BROKEN[p.name] = str(e)
+        _LOADED[stamp] = found
     return _LOADED[stamp]
+
+
+def broken() -> dict[str, str]:
+    """Installed kits golem can't read, and why: shown on Settings → Kits, and left out of everything else."""
+    load()
+    return dict(_BROKEN)
 
 
 def get(key: str) -> Kit | None:
@@ -204,6 +223,8 @@ def _kit(folder: Path) -> Kit:
     name = f"kits/{folder.name}"
     if not KEY_RE.match(folder.name):
         raise KitError(f"{name}: a kit's key is lowercase letters, digits and dashes")
+    if links := sorted(str(p.relative_to(folder)) for p in folder.rglob("*") if p.is_symlink()):
+        raise KitError(f"{name}: {', '.join(links[:3])} is a link: a kit's files are its own, never a link to somewhere else")
     spec = yaml.safe_load((folder / "kit.yml").read_text()) or {}
     if not isinstance(spec, dict):
         raise KitError(f"{name}/kit.yml: not a map")
@@ -241,6 +262,8 @@ def _kit(folder: Path) -> Kit:
             gen.parse(list(run[1:]))
         except GeneratorError as e:
             raise KitError(f"{name}/selftest.yml: {' '.join(run)}: {e}") from e
+    if bad := [f for f in (*kit.guards, *kit.replaces, *(z.path for z in kit.zones)) if not _inside(f)]:
+        raise KitError(f"{name}/kit.yml: {', '.join(bad[:3])} isn't a path inside a project (no leading /, no ..)")
     if kit.starter is not None:
         for path, text in _texts(kit.starter):
             if unknown := {m.group(1) for m in VAR_RE.finditer(text)} - set(kit.vars):
@@ -358,7 +381,7 @@ def lay(kit: Kit, root: Path, found: dict[str, str]) -> list[str]:
     if clash:
         raise KitError(f"the checkout already has {', '.join(clash[:5])}: the {kit.key} starter would overwrite it")
     for rel, data in files.items():
-        target = root / rel
+        target = _within(root, rel)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
         target.chmod((kit.starter / rel).stat().st_mode & 0o777)  # bin/test stays executable
@@ -456,7 +479,7 @@ def patch(kit: Kit, root: Path, found: dict[str, str]) -> list[str]:
         return []
     written = []
     for rel in kit.guards:
-        data, target = _filled(kit.starter / rel, found), root / rel
+        data, target = _filled(kit.starter / rel, found), _within(root, rel)
         if target.is_file() and target.read_bytes() == data:
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -464,6 +487,19 @@ def patch(kit: Kit, root: Path, found: dict[str, str]) -> list[str]:
         target.chmod((kit.starter / rel).stat().st_mode & 0o777)
         written.append(rel)
     return written
+
+
+def _inside(path: str) -> bool:
+    """Whether a kit's path stays inside the project it's for."""
+    return bool(path) and not path.startswith(("/", "\\")) and ".." not in Path(path).parts and "\\" not in path
+
+
+def _within(root: Path, rel: str) -> Path:
+    """`rel` in a checkout, refused if it would land outside it."""
+    target = root / rel
+    if not target.resolve().is_relative_to(root.resolve()):
+        raise KitError(f"{rel} would be written outside the project")
+    return target
 
 
 def _filled(path: Path, found: dict[str, str]) -> bytes:
