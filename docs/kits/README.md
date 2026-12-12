@@ -126,7 +126,7 @@ kits/<key>/
     stack.md            the stack card
     recipes/<name>.md   recipes
     upstream/           optional: the framework's own docs, trimmed, at the pinned version
-  selftest/             what `golem kit selftest` builds to prove the kit (see "Making a kit")
+  selftest.yml          what `golem kit selftest` builds to prove the kit (see "Making a kit")
 ```
 
 ### `kit.yml`
@@ -617,19 +617,22 @@ is the checklist; `rr-app` is the worked example.
 10. **A bench run** against `none` (see "Comparing kits"), its results in
     `learnings.md`.
 
-### `golem kit selftest <dir>`
+### `golem kit selftest <key> [--into <dir>]`
 
 Proves a kit, in a scratch directory, with nothing from any project:
 
-1. Reads `kit.yml` and every generator against the format; refuses what golem doesn't
-   know.
-2. Lays down the starter with sample vars, runs `bin/test` and golem's lint.
-3. Runs each generator with the arguments in `selftest/` and checks the result still
-   compiles and tests pass (the lint fails it for `KIT-TODO`s only, as expected).
-4. Checks every guard file is in the starter, every zone pattern matches something,
-   and every file of the starter is in a zone.
+1. Reads `kit.yml` and every generator against the format, and refuses what golem
+   doesn't know: a guard file the starter doesn't have, a starter file in no zone, a
+   template var no argument gives, a `selftest.yml` run that doesn't parse.
+2. Lays down the starter with sample vars (a name with quotes in it), committed as main.
+3. Runs each generator `selftest.yml` lists, then golem's lint: every kit rule passes
+   but `KIT-TODO`s, which the generators leave on purpose.
+4. Runs `selftest.yml`'s `then` commands (installing, making the generated table's
+   migration), then the starter's `bin/test`: what every generator wrote compiles,
+   lints and passes its tests before anyone fills it in.
 
-It runs in golem's CI for every built-in kit, so a kit can't ship broken.
+It runs in golem's CI (`images.yml`'s `kits` job) for every kit with a starter, and the
+images aren't built until it passes, so a kit can't ship broken.
 
 ### Tuning a kit
 
@@ -708,7 +711,7 @@ extraordinarily more expensive than kit-less do we stop and work out why.
 | **K0** | `rr-app` starter by hand, as a template repo: the stack, its project checks, the example feature, Dockerfile, build workflow; the stack card's first draft | It passes `bin/test`, CI builds the image, the deployer runs it, the widget shows. **Local half done 2026-12-12** (`kits/rr-app/`, 0.1.0): `bin/test` green from a clean filled-in copy, image runs at 37 MB and keeps its data, amd64 build from arm64 loads, golem's lint passes. CI, deployer and widget on a real box still to do |
 | **K1** | Kits in golem, the least that works: `kits/`, `kit.yml`, `none`, `Project.kit`, the `starter` block, `golem kit choose`, `instructions.md` in prompts | A new project on Auto gets `rr-app`'s starter and the map in every step. **Built 2026-12-12**, tested with golem's fakes: `kits.py`, the `starter` block, `golem kit` (map, `list`, `choose`, `docs`), the Kit field, `stages.yml`'s `codebase` (only `builds.skeleton` so far: K4 marks the rest). The final test proves it on a real box |
 | **K2** | Generators and `golem kit add`; `golem kit selftest` | Workers use them unprompted in the bench's changes. **Generators and `golem kit add` built 2026-12-12**: all six of `rr-app`'s, run together on a fresh starter, pass its whole `bin/test` (types, lint, 25 tests, build, journeys). `selftest` comes with K3, since it runs the kit rules |
-| **K3** | Kit rules in the lint: guards, zones, pairs, todos, custom, pins | A worker loosening `tsconfig.json` is stopped before push |
+| **K3** | Kit rules in the lint: guards, zones, pairs, todos, custom, pins | A worker loosening `tsconfig.json` is stopped before push. **Built 2026-12-12** (`kitrules.py`, all eight rules, with `golem kit selftest` and its CI job); on a fresh starter with every generator run, only the generators' `KIT-TODO`s fail, as they should |
 | **K4** | Process and codebase parts: `stages.yml`, layering, `none` takes `new-repo.md`'s stack text, mode sets limited | golden composed prompts show the split |
 | **K5** | Upgrade kit job, tested with a kit minor that turns on a React Router future flag | A project moves versions with its tests passing, staged |
 | **K6** | Switch kits job, tested on a `none` project | A `none` app rebuilt on `rr-app`, its behaviour checks passing |

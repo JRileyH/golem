@@ -1,0 +1,12 @@
+# What `golem kit selftest rr-app` builds on a fresh starter to prove the kit: every generator,
+# then commands a worker would run after them, then bin/test. golem's CI runs it for each change.
+runs:
+  - resource gadget gadgets --pages
+  - page about
+  - form contact
+  - api api.gadgets.$id
+  - component gadgets GadgetBadge
+  - e2e add-a-gadget
+then:
+  - npm ci --no-fund --no-audit
+  - npm run db:generate -- --name gadgets

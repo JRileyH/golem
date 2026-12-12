@@ -94,3 +94,14 @@ Changed: rr-app's six generators; `args.ts` overloads; `$id_` for edit pages;
 component tests are `.tsx`, rendered to markup (Vitest takes `.tsx`); the skeleton step
 deletes the notes example and makes the project's first kind of thing with
 `resource --pages` instead of reshaping notes by hand.
+
+## 2026-12-12: K3, the kit rules
+
+Saw: only two guard files use vars (the build's platform, `.golem/kit.json`'s
+version), so a project's guard files stay comparable after it's renamed. A project on
+an older minor than golem's kit can't be held to the newer kit's files, and golem only
+has the newest copy, so guards and pins check only a project on golem's major.minor and
+say so otherwise. `AGENTS.md` mentions `KIT-TODO` and `@ts-ignore`, so those rules read
+code files only, never docs.
+Changed: `kitrules.py`, run from golem's lint for a project on a kit with a starter;
+`golem kit selftest`; golem's CI proves each kit before building images.

@@ -40,8 +40,32 @@ jobs:
         run: uv run pytest -q
         working-directory: golem
 
+  # Each kit with a starter, proven: its starter and every generator through golem's lint and
+  # the starter's own bin/test (golem kit selftest), so a kit can't ship broken.
+  kits:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Kit self-tests
+        working-directory: golem
+        env:
+          CI: "1"
+          GOLEM_KITS: ${{ github.workspace }}/kits
+        run: |
+          for kit in ../kits/*/; do
+            key=$(basename "$kit")
+            [ -d "$kit/starter" ] || continue
+            uv run python -m golem.cli kit selftest "$key" --into "$RUNNER_TEMP/kit-$key"
+          done
+
   build:
-    needs: test
+    needs: [test, kits]
     strategy:
       matrix:
         include:

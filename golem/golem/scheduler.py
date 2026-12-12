@@ -1394,10 +1394,8 @@ class Scheduler:
         if kit.starter is not None:
             tree = self.tree(job)
             await self.workspace.start_branch(project.slug, self.branch(job), job=tree)
-            values = kits.values(kit, slug=project.slug, name=project.name, summary=project.summary, url=self.settings.project_url(project.slug),
-                                 widget=f"{self.settings.url('golem')}/widget.js", platform=self.settings.platform)  # fmt: skip
             try:
-                written = await asyncio.to_thread(kits.lay, kit, self.checkout(project, job), values)
+                written = await asyncio.to_thread(kits.lay, kit, self.checkout(project, job), self.kit_values(project, kit))
             except kits.KitError as e:
                 return Outcome("error", problem=f"The {kit.key} starter couldn't be laid down: {e}")
             await self.workspace.commit_all(project.slug, kits.STARTER_COMMIT.format(name=kit.name, key=kit.key, version=kit.version), job=tree)
@@ -1406,6 +1404,11 @@ class Scheduler:
             return Outcome("done", "Kit-less: its stack is picked for it, as golem did before kits.")
         await self.say(project, f"It's built on the {kit.name} kit ({kit.label}): {kit.about}" + (f" Why: {why}" if why else ""))
         return Outcome("done", f"Laid down the {kit.name} kit ({kit.label}): {len(written)} files.")
+
+    def kit_values(self, project: Project, kit: kits.Kit) -> dict[str, str]:
+        """The vars a kit's files are filled in with, for a project (kits.values)."""
+        return kits.values(kit, slug=project.slug, name=project.name, summary=project.summary, url=self.settings.project_url(project.slug),
+                           widget=f"{self.settings.url('golem')}/widget.js", platform=self.settings.platform)  # fmt: skip
 
     def kit_choice(self, job: Job) -> Path:
         """Where a worker's `golem kit choose` leaves the kit it chose, for the starter block (cli.py)."""
@@ -1552,7 +1555,9 @@ class Scheduler:
         root, golem = self.checkout(project, job), self.settings.url("golem")
         theirs = [e.name for e in memory.load(self.memory_folders(project, job)["golem"], "golem")]
         theirs += list(self.store.memory_tombstones(project.slug, "project"))  # retired: golem memory show says why
-        results = await asyncio.to_thread(lint.run, root, project, golem, theirs)
+        kit = kits.get(project.kit)
+        values = self.kit_values(project, kit) if kit is not None else None
+        results = await asyncio.to_thread(lint.run, root, project, golem, theirs, values)
         if not results:
             return Outcome("skipped", "Nothing to check: golem's widget is off for this project, and it has no memories.", port="pass")
         for r in results:  # a rule that couldn't see what it's for here: golem's report, so its blind spots come to light

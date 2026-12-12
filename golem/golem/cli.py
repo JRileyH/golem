@@ -3,7 +3,7 @@
     golem report KIND IMPACT "what happened, in the past tense" [--detail TEXT | --detail -]
     golem deploy status | logs [service] [tail]
     golem memory show NAME | for PATH | search WORDS… | flag NAME "why"
-    golem kit [list | choose KEY --why "…" | docs [TOPIC] | add GENERATOR ARGS…]
+    golem kit [list | choose KEY --why "…" | docs [TOPIC] | add GENERATOR ARGS… | selftest KEY]
 
 Each subcommand is a `Command` in COMMANDS: its name, a line of help, its arguments and what
 it does. Nothing a command does needs golem's web app or database: `report`, `memory` and `kit
@@ -16,11 +16,13 @@ import argparse
 import json
 import os
 import sys
+import tempfile
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import deploy_cli, generators, kits, memory, reports
+from . import deploy_cli, generators, kits, kitselftest, memory, reports
+from .config import _platform
 
 
 @dataclass(frozen=True)
@@ -247,6 +249,10 @@ def configure_kit(parser: argparse.ArgumentParser) -> None:
     sub.add_parser("docs", help="the kit's docs: the list, or one in full (`stack` is its versions and their APIs)").add_argument(
         "topic", nargs="?", default=""
     )
+    test = sub.add_parser("selftest", help="prove a kit: its starter and every generator, through golem's lint and bin/test (needs Node)")
+    test.add_argument("key")
+    test.add_argument("--into", default="", help="an empty folder to build it in (a new temporary one otherwise)")
+    test.add_argument("--no-test", action="store_true", help="stop after golem's lint: don't run bin/test")
     add = sub.add_parser("add", help="write one of the kit's generators' files: `golem kit add form scores.new` (`golem kit` lists them)")
     add.add_argument("generator")
     add.add_argument("values", nargs=argparse.REMAINDER, help="its arguments, in order, then any --flag")
@@ -312,6 +318,16 @@ def run_kit(args: argparse.Namespace, env: Mapping[str, str]) -> int:
         then = "golem builds it the way skills/new-repo.md says." if chosen.key == kits.NONE else f"golem lays the {chosen.name} starter down after this step."
         print(f"Chosen: {chosen.key}. {then} Choosing again before then replaces it.")
         return 0
+    if args.do == "selftest":
+        if args.key not in found:
+            print(f"golem has no kit called {args.key}. Its kits: {', '.join(found)}.", file=sys.stderr)
+            return 2
+        root = Path(args.into) if args.into else Path(tempfile.mkdtemp(prefix=f"kit-{args.key}-"))
+        problems = kitselftest.run(found[args.key], root, _platform(), test=not args.no_test)
+        for p in problems:
+            print(f"✗ {p}", file=sys.stderr)
+        print(f"{'✗' if problems else '✓'} {found[args.key].label}: " + (f"{len(problems)} problem(s)" if problems else "proven") + f" (in {root})")
+        return 1 if problems else 0
     if not key:
         print("This project has no kit yet: a new project's plan step chooses one (`golem kit list`, then `golem kit choose`).")
         return 0

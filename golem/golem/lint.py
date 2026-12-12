@@ -32,7 +32,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import memory
+from . import kitrules, kits, memory
 from .store import INTERNAL, Project
 
 MAX_BYTES = 512 * 1024  # bigger files are data or bundles, not what anyone edits
@@ -55,6 +55,7 @@ class Checkout:
     # Names a `memory:` comment may point at besides the project's memories: golem's own, and the
     # project's retired ones (`golem memory show` says why one went; a change there can drop it).
     memories: frozenset[str] = frozenset()
+    kit: kitrules.Context | None = None  # the project's kit, for the kit's rules (kitrules.py); None for a kit-less one
 
     def text(self, name: str) -> str | None:
         """A file's text; None for one too big to be code, or not text."""
@@ -299,7 +300,22 @@ MEMORY = Rule(
     check=check_memory,
 )
 
-RULES = (WIDGET, MEMORY)
+# --- the kit's rules ------------------------------------------------------------------------
+
+
+def _kit_rule(r: kitrules.KitRule) -> Rule:
+    def check(c: Checkout) -> Found:
+        if c.kit is None:
+            return Found()
+        found = r.check(c, c.kit)
+        return Found(found.problems, found.checked)
+
+    return Rule(key=r.key, name=r.name, failed=r.failed, why=lambda c: r.why, check=check,
+                applies=lambda project: project.kit not in ("", kits.NONE) and project.slug != INTERNAL)  # fmt: skip
+
+
+KIT_RULES = tuple(_kit_rule(r) for r in kitrules.RULES)
+RULES = (WIDGET, MEMORY, *KIT_RULES)
 
 
 # --- running them ---------------------------------------------------------------------
@@ -327,14 +343,31 @@ def applying(project: Project) -> list[Rule]:
     return [rule for rule in RULES if rule.applies(project)]
 
 
-def run(root: Path, project: Project, golem: str, memories: Iterable[str] = ()) -> list[Result]:
+def changes(root: Path) -> tuple[tuple[str, str], ...]:
+    """The files changed since the checkout left main, with git's status for each (A, M, D, R…):
+    committed or not. Nothing without git, or with no main to compare to."""
+    try:
+        base = subprocess.run(["git", "merge-base", "origin/main", "HEAD"], cwd=root, capture_output=True, check=True, timeout=60).stdout.decode().strip()
+        out = subprocess.run(["git", "diff", "--name-status", "--no-renames", base], cwd=root, capture_output=True, check=True, timeout=60).stdout.decode()
+    except (OSError, subprocess.SubprocessError):
+        return ()
+    return tuple((line.split("\t", 1)[0], line.split("\t", 1)[1]) for line in out.splitlines() if "\t" in line)
+
+
+def run(root: Path, project: Project, golem: str, memories: Iterable[str] = (), values: dict[str, str] | None = None) -> list[Result]:
     """Each rule that applies to the project, checked on the checkout at `root` (`memories`: names
-    a comment may point at beside the project's memories, Checkout.memories). A rule that found
-    nothing to check here isn't in the list."""
+    a comment may point at beside the project's memories, Checkout.memories; `values`: its kit's
+    vars, kits.values, for its kit's rules). A rule that found nothing to check here isn't in the list."""
     rules = applying(project)
+    kit = kits.get(project.kit) if project.kit not in ("", kits.NONE) else None
+    if kit is None or kit.starter is None:  # kit-less, or a kit this golem doesn't have: no kit rules
+        rules = [r for r in rules if r not in KIT_RULES]
     if not rules:
         return []
-    checkout = Checkout(root, files(root), golem, frozenset(memories))
+    context = None
+    if kit is not None and kit.starter is not None:
+        context = kitrules.Context(kit, project.kit_version or kit.version, values or {}, changes(root))
+    checkout = Checkout(root, files(root), golem, frozenset(memories), context)
     results = [Result(rule, rule.check(checkout)) for rule in rules]
     return [r for r in results if r.found.problems or r.found.checked or r.found.blind]
 

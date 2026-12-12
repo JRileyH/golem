@@ -112,6 +112,8 @@ class Kit:
     zones: tuple[Zone, ...] = ()
     allowed: tuple[str, ...] = ()  # packages a project may add without them counting as off-kit
     review: str = ""  # the kit's review checklist: what its checks can't see (prompts/review.md)
+    selftest: tuple[tuple[str, ...], ...] = ()  # generator runs that prove it (selftest.yml), each a command line
+    selftest_then: tuple[str, ...] = ()  # shell commands after them, before bin/test
 
     def zone(self, path: str) -> Zone | None:
         """The zone a file is in: the first that matches, as kit.yml orders them."""
@@ -199,13 +201,26 @@ def _kit(folder: Path) -> Kit:
         vars=tuple(declared), instructions=_read(folder / "prompts" / "instructions.md"), parts=_parts(folder, name),
         generators=_generators(folder, name, spec.get("generators") or []), zones=_zones(spec.get("zones") or [], name),
         allowed=tuple(str(d) for d in (spec.get("dependencies") or {}).get("allowed") or ()), review=_read(folder / "prompts" / "review.md"),
+        **_selftest(folder, name),
     )  # fmt: skip
+    for run in kit.selftest:
+        gen = kit.generators.get(run[0])
+        if gen is None:
+            raise KitError(f"{name}/selftest.yml: no generator {run[0]}")
+        try:
+            gen.parse(list(run[1:]))
+        except GeneratorError as e:
+            raise KitError(f"{name}/selftest.yml: {' '.join(run)}: {e}") from e
     if kit.starter is not None:
         for path, text in _texts(kit.starter):
             if unknown := {m.group(1) for m in VAR_RE.finditer(text)} - set(kit.vars):
                 raise KitError(f"{name}/starter/{path}: var(s) its kit.yml doesn't list: {', '.join(sorted(unknown))}")
         if missing := [g for g in kit.guards if not (kit.starter / g).is_file()]:
             raise KitError(f"{name}/kit.yml: guard file(s) its starter doesn't have: {', '.join(missing)}")
+        if kit.zones:  # the starter keeps to its own map
+            files = [p.relative_to(kit.starter).as_posix() for p in kit.starter.rglob("*") if p.is_file()]
+            if loose := sorted(f for f in files if f not in kit.guards and kit.zone(f) is None):
+                raise KitError(f"{name}/starter: file(s) in none of its zones: {', '.join(loose[:5])}")
     elif kit.guards:
         raise KitError(f"{name}/kit.yml: guard files, but no starter to have them")
     return kit
@@ -220,6 +235,17 @@ def _generators(folder: Path, name: str, listed: list) -> dict[str, Generator]:
         return {g: generators.load(folder / "generators" / g, f"{name}/generators/{g}") for g in there}
     except GeneratorError as e:
         raise KitError(str(e)) from e
+
+
+def _selftest(folder: Path, name: str) -> dict:
+    path = folder / "selftest.yml"
+    if not path.is_file():
+        return {}
+    spec = yaml.safe_load(path.read_text()) or {}
+    if not isinstance(spec, dict) or set(spec) - {"runs", "then"}:
+        raise KitError(f"{name}/selftest.yml: it has runs and then, and nothing else")
+    runs = tuple(tuple(str(r).split()) for r in spec.get("runs") or ())
+    return {"selftest": runs, "selftest_then": tuple(str(c) for c in spec.get("then") or ())}
 
 
 def _zones(listed: list, name: str) -> tuple[Zone, ...]:
