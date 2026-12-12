@@ -1685,3 +1685,26 @@ def test_a_projects_kit_is_on_its_settings_with_how_far_off_it_is_and_an_upgrade
     golem.store.update_project("trees", kit_version="0.0.1")
     html = page.get("/p/trees/settings").text
     assert f"Upgrade to {kit.version}</button>" in html and "action='/p/trees/ask'" in html and "value=kit_upgrade" in html
+
+
+def test_the_kits_tab_lists_golems_and_installed_kits_and_installs_one(golem, page, tmp_path):
+    from test_kits import kit_repo
+
+    html = page.get("/settings/kits").text
+    assert "<a href='/settings/kits/rr-app'><b>React Router app</b></a> <span class=badge>golem&#39;s</span>" in html
+    assert "Install a kit" not in html  # signed out: read only
+    kit = page.get("/settings/kits/rr-app").text
+    assert "<span class=label>react-router</span>" in kit and "golem&#39;s own: it comes with golem" in kit and "Remove" not in kit
+    assert "## 0.1.0" in kit  # its version's changelog section
+    sign_in(page)
+    said = act(page, action="kit-install", value=str(kit_repo(tmp_path)), tag="v0.1.0")
+    assert "Installed%20Tiny%20%28tiny%200.1.0%29" in said
+    html = page.get("/settings/kits").text
+    assert "<a href='/settings/kits/tiny'><b>Tiny</b></a> <span class=badge>installed</span>" in html
+    golem.store.update_project("trees", kit="tiny")
+    assert "Trees%20%3Cb%3E%20is%20built%20on%20tiny" in act(page, action="kit-remove", value="tiny")
+    golem.store.update_project("trees", kit="none")
+    assert "Remove</button>" in page.get("/settings/kits/tiny").text
+    assert "Removed%20the%20Tiny%20kit" in act(page, action="kit-remove", value="tiny")
+    assert "golem%27s%20own%20kits%20stay" in act(page, action="kit-remove", value="rr-app")
+    assert page.get("/settings/kits/tiny").status_code == 404

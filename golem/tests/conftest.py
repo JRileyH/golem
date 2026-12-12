@@ -29,8 +29,10 @@ def golems_kits():
     """golem's own kits for every test: a golem made with the `own` fixture points the process-wide
     kits folder (kits.use) at its copy, which mustn't outlast its test."""
     kits.use(REPO / "kits")
+    kits.installed_in(None)
     yield
     kits.use(REPO / "kits")
+    kits.installed_in(None)
 
 
 class Said:

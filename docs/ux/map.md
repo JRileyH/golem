@@ -37,9 +37,11 @@ golem.<domain>
 ├── Insights  /insights                           [Insights]  pages/insights.md  (with every trial)
 │
 └── Settings  /settings                           [Settings]  pages/golem-settings.md
-      │   Settings tabs: General · Modes · Tags
+      │   Settings tabs: General · Modes · Kits · Tags
       ├── Modes  /settings/modes                  [Settings]  pages/golem-settings.md
       │     └── Mode page  /settings/modes/<key>  [Settings]  pages/mode.md
+      ├── Kits  /settings/kits                    [Settings]  pages/kits.md
+      │     └── Kit page  /settings/kits/<key>    [Settings]  pages/kits.md
       └── Tags  /settings/tags                    [Settings]  pages/golem-settings.md
 
 On each project's live site (<slug>.<domain>):
@@ -72,6 +74,8 @@ where the Back link goes when there's nowhere to go back to.
 | `/settings` | **golem Settings** → General | Settings | none | no (sign-in card) | Main nav; the Settings tabs; the Banner |
 | `/settings/modes` | **golem Settings** → Modes | Settings | none | no (read-only) | the Settings tabs |
 | `/settings/modes/{key}` | **Mode page** | Settings | ‹ Modes | no (read-only) | the Modes tab |
+| `/settings/kits` | **golem Settings** → Kits | Settings | none | no (Install a kit needs it) | the Settings tabs |
+| `/settings/kits/{key}` | **Kit page** | Settings | ‹ Kits | no (Remove needs it) | the Kits tab |
 | `/settings/tags` | **golem Settings** → Tags | Settings | none | no (read-only) | the Settings tabs; "The tags ›" in Project settings |
 | `/insights` | **Insights** | Insights | none | no | Main nav |
 | `/reports` | **Reports** | Reports | none | yes (sign-in card) | Main nav (with a Count while golem's fixes to itself wait); Now (while they wait); a Sheet's "report #N"; golem's own jobs |

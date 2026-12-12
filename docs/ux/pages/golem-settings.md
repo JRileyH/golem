@@ -1,11 +1,12 @@
-# golem Settings (General, Modes, Tags)
+# golem Settings (General, Modes, Kits, Tags)
 
-golem as a whole, in three **Settings tabs** (U40), each lighting the Main nav's **Settings**:
+golem as a whole, in four **Settings tabs** (U40), each lighting the Main nav's **Settings**:
 
 | Tab | Route | Code |
 | --- | --- | --- |
 | **General** | `/settings` · no Back link · regions: work, golem | `web.settings_page` → `home.general`, `home.github_card`, `home.images_card` |
 | **Modes** | `/settings/modes` · no Back link | `web.modes_page` → `home.modes_tab` |
+| **Kits** | `/settings/kits` · no Back link | `web.kits_page` → `kitspage.tab` ([kits.md](kits.md)) |
 | **Tags** | `/settings/tags` · no Back link | `web.tags_page` → `home.tags_card` |
 
 A mode's own page is [mode.md](mode.md). Built 2026-11-29 (U20, U21, U40, U42); the GitHub and Images cards 2026-12-05; the Password card 2026-12-06.

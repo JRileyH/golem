@@ -309,7 +309,9 @@ def run_docs(found: dict[str, kits.Kit], key: str, topic: str) -> int:
 
 def run_kit(args: argparse.Namespace, env: Mapping[str, str]) -> int:
     if env.get("GOLEM_KITS"):
-        kits.use(Path(env["GOLEM_KITS"]))
+        own, *installed = [Path(f) for f in env["GOLEM_KITS"].split(os.pathsep) if f]
+        kits.use(own)
+        kits.installed_in(installed[0] if installed else None)
     try:
         found = kits.load()
     except kits.KitError as e:

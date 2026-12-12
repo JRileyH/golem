@@ -1,0 +1,38 @@
+{# golem Settings' Kits tab and a kit's page (kitspage.py). #}
+
+{% macro tab(items, problem) %}
+{% if problem %}<section class='card'><h2>A kit can't be read</h2><p class=problem>{{ problem }}</p></section>{% endif %}
+<section class='card'><h2>Kits</h2>
+<p class=sub>What a new project can be built on: its stack, its layout and the checks it's held to. A project keeps its kit, and moves to another by a Switch kits job.</p>
+<ul class='links-list kits'>
+  {% for k in items %}
+    <li><a href='/settings/kits/{{ k.key }}'><b>{{ k.name }}</b></a> <span class=badge>{{ "installed" if k.installed else "golem's" }}</span><span class=sub>{{ k.key }} {{ k.version }} · {{ k.about }}{% if k.projects %} · {{ k.projects }} project{{ "s" if k.projects != 1 }}{% endif %}</span></li>
+  {% endfor %}
+</ul>
+</section>
+{% endmacro %}
+
+{% macro install(hidden) %}
+<section class='card settings group' id=install><h2>Install a kit</h2>
+<p class=sub>A git repo with kit.yml at its root, at a tag. golem checks it as it checks its own kits, and keeps a copy pinned to the commit the tag names now. Installing a kit's key again replaces it with that version.</p>
+<form method=post action=/act class=row-form>{{ hidden }}<input name=value placeholder='https://github.com/you/your-kit' required aria-label='Repo'><input name=tag placeholder='v1.0.0' required aria-label='Tag'><button>Install</button></form>
+</section>
+{% endmacro %}
+
+{% macro head(name, label, about, for_, source, remove) %}
+<section class='card kit'><div class=card-head><h2>{{ name }}</h2><span class=badge>{{ label }}</span></div>
+  <p>{{ about }}</p><p class=sub>For: {{ for_ }}</p><p class=sub>{{ source }}.</p>
+  {% if remove %}<div class=row-form>{{ remove }}</div>{% endif %}
+</section>
+{% endmacro %}
+
+{% macro projects(on) %}
+{% for slug, name in on %}{% if not loop.first %}, {% endif %}<a href='/p/{{ slug }}/settings'>{{ name }}</a>{% else %}<span class=muted>No project yet</span>{% endfor %}
+{% endmacro %}
+
+{% macro version(v) %}<code>{{ v }}</code>{% endmacro %}
+
+{% macro changelog(latest, whole) %}
+{% if latest %}<pre class=problem>{{ latest }}</pre>{% endif %}
+<details><summary>The whole changelog</summary><pre class=problem>{{ whole }}</pre></details>
+{% endmacro %}

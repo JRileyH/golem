@@ -470,3 +470,88 @@ def test_choosing_a_kit_to_switch_to_is_only_another_with_a_starter(tmp_path, ca
     assert cli.main(["kit", "choose", "rr-app", "--why", "x"], env) == 2 and "on that one already" in capsys.readouterr().err
     assert cli.main(["kit", "choose", "none", "--why", "x"], env) == 2 and "none has no starter" in capsys.readouterr().err
     assert cli.main(["kit", "choose", "rr-app", "--why", "x"], {**env_for(tmp_path, "rr-app"), "GOLEM_KIT_SWITCH": ""}) == 1
+
+
+# --- installed kits ---------------------------------------------------------------------------
+
+
+def kit_repo(tmp_path, version="0.1.0", key="tiny"):
+    """A kit of someone's own as a git repo, tagged at its version."""
+    import subprocess
+
+    repo = tmp_path / f"repo-{key}"
+    folder = a_kit(tmp_path / "made", key)
+    (folder / key / "kit.yml").write_text((folder / key / "kit.yml").read_text().replace("version: 0.1.0", f"version: {version}"))
+    (folder / key / "CHANGELOG.md").write_text(f"# {key}\n\n## {version}\n\nThis one.\n")
+    if repo.exists():
+        shutil.rmtree(repo)
+    shutil.copytree(folder / key, repo)
+    shutil.rmtree(tmp_path / "made")
+    git = ["git", "-c", "user.email=t@example.dev", "-c", "user.name=t", "-C", str(repo)]
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-qm", version], check=True)
+    subprocess.run([*git, "tag", f"v{version}"], check=True)
+    return repo
+
+
+def test_a_kit_is_installed_from_a_repo_at_a_tag_beside_golems_own(tmp_path):
+    into = tmp_path / "installed"
+    kits.installed_in(into)
+    kit = kits.install(str(kit_repo(tmp_path)), "v0.1.0", into)
+    assert (kit.key, kit.version, kit.source["tag"]) == ("tiny", "0.1.0", "v0.1.0") and len(kit.source["commit"]) == 40
+    assert not (into / "tiny/.git").exists() and {"rr-app", "none", "tiny"} <= set(kits.load())
+    again = kits.install(str(kit_repo(tmp_path, "0.2.0")), "v0.2.0", into)  # the same key: its new version
+    assert again.version == "0.2.0" and kits.get("tiny").version == "0.2.0" and not list(into.glob(".install-*"))
+    kits.remove("tiny", into)
+    assert "tiny" not in kits.load()
+    with pytest.raises(kits.KitError, match="no installed kit called rr-app"):
+        kits.remove("rr-app", into)
+
+
+@pytest.mark.parametrize(
+    "url,tag,said",
+    [
+        ("http://example.com/kit", "v1", "https://"),
+        ("", "v1", "https://"),
+        ("REPO", "--upload-pack=x", "Name the tag"),
+        ("REPO", "v9.9.9", "git couldn't fetch it"),
+    ],
+)
+def test_a_kit_golem_cant_install_is_refused(tmp_path, url, tag, said):
+    url = str(kit_repo(tmp_path)) if url == "REPO" else url
+    with pytest.raises(kits.KitError, match=said):
+        kits.install(url, tag, tmp_path / "installed")
+    assert not list((tmp_path / "installed").glob("*")) if (tmp_path / "installed").exists() else True
+
+
+def test_an_installed_kit_cant_take_golems_own_key_or_be_broken(tmp_path):
+    into = tmp_path / "installed"
+    kits.installed_in(into)
+    with pytest.raises(kits.KitError, match="golem has a kit called rr-app of its own"):
+        kits.install(str(kit_repo(tmp_path, key="rr-app")), "v0.1.0", into)
+    broken = kit_repo(tmp_path, key="broken")
+    (broken / "CHANGELOG.md").write_text("# nothing for its version\n")
+    import subprocess
+
+    subprocess.run(["git", "-c", "user.email=t@e.dev", "-c", "user.name=t", "-C", str(broken), "commit", "-qam", "x"], check=True)
+    subprocess.run(["git", "-C", str(broken), "tag", "v0.1.1"], check=True)
+    with pytest.raises(kits.KitError, match="no section for 0.1.0"):
+        kits.install(str(broken), "v0.1.1", into)
+    assert not (into / "broken").exists()
+
+
+def test_a_worker_sees_the_installed_kits_too(golem, tmp_path, capsys):
+    kits.install(str(kit_repo(tmp_path)), "v0.1.0", golem.settings.installed_kits)
+    env = golem.scheduler.worker_env(golem.store.project("trees") or _project(golem), _job(golem))
+    assert env["GOLEM_KITS"].endswith(str(golem.settings.installed_kits))
+    assert cli.main(["kit", "list"], {**env, "GOLEM_KIT": ""}) == 0 and "tiny: Tiny" in capsys.readouterr().out
+
+
+def _project(golem):
+    golem.store.add_project("trees", "Trees", "Tree flashcards.")
+    return golem.store.project("trees")
+
+
+def _job(golem):
+    return golem.store.add_job("trees", "change", "x", "feature")

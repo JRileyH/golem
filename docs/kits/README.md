@@ -31,7 +31,7 @@ new.
 13. [The first kit: `rr-app`](#the-first-kit-rr-app)
 14. [Making a kit](#making-a-kit)
 15. [Comparing kits](#comparing-kits)
-16. [Installable kits (later)](#installable-kits-later)
+16. [Installable kits](#installable-kits)
 17. [What changes in golem](#what-changes-in-golem)
 18. [Build order](#build-order)
 19. [Open questions](#open-questions)
@@ -671,17 +671,23 @@ make that a fair look, a fixed script:
   change cheaper. If the curves haven't split by change six, the kit isn't earning
   its keep yet.
 
-## Installable kits (later)
+## Installable kits
 
-Once two or three built-in kits have shown what a kit is:
+Built 2026-12-12 (K7), ahead of a second built-in kit, so the format had to hold up on
+its own:
 
-- **Installed from a git repo at a tag**, pinned by commit, into golem's data
-  (Settings → Kits), next to the built-in ones. Updates show as a newer version to
-  install; nothing updates by itself.
-- **Safe to install because they're data.** No kit content runs inside golem. What a
-  kit's code does, it does in a project's repo, built in CI and run by the deployer,
-  under the same rules as any project. Migration commands run in a worker, as any
-  worker command does.
+- **Installed from a git repo at a tag**, pinned by commit, into golem's state folder
+  (`<state dir>/kits`, Settings → Kits), next to the built-in ones, with
+  `.source.json` saying repo, tag and commit. Checked as strictly as golem's own before
+  anything's replaced. An installed kit can't take a built-in's key. Installing the
+  same key again is how it gets a new version; nothing updates by itself. A project on
+  it then gets a patch by itself and a minor or major by an upgrade job, as with
+  golem's own.
+- **Data, not code, to golem.** No kit content runs inside golem. What a kit's code
+  does, it does in a project's repo, built in CI and run by the deployer, under the
+  same rules as any project. Migration commands run in a worker, as any worker
+  command does. But a kit's texts go into every agent step on a project built on it:
+  install a kit you'd trust to instruct the workers on your projects.
 - **What installing shows**: its `about`, `for`, pins, dependencies, and its changelog,
   for the Architect to read before saying yes.
 - Kit authors then publish versions ("the new Svelte kit fixed X"), and the
@@ -721,7 +727,7 @@ extraordinarily more expensive than kit-less do we stop and work out why.
 | **K4** | Process and codebase parts: `stages.yml`, layering, `none` takes `new-repo.md`'s stack text, mode sets limited | golden composed prompts show the split. **Built 2026-12-12:** codebase parts are `builds.skeleton`, `builds.everything` and `makes.restyle`, with rr-app's text for each; a mode's prompt set that changes one is refused; the kit's `review.md` goes into review steps; the kit-less stack text is `golem kit docs stack --kit none`; the `auth` generator and four recipes (accounts, pagination, uploads, background work), their code proven in a sandbox: typecheck, lint, tests and journeys |
 | **K5** | Upgrade kit job, tested with a kit minor that turns on a React Router future flag | A project moves versions with its tests passing, staged. **Built 2026-12-12** with golem's fakes: the `kit-upgrade` block, `kit_upgrade.yml` (always staged), `builds: upgrade`, `golem kit changes --since`, Project settings → Kit with Upgrade. The real test is the first real minor (React Router 9's flags): the final test can't prove it, as there's no newer rr-app to move to |
 | **K6** | Switch kits job, tested on a `none` project | A `none` app rebuilt on `rr-app`, its behaviour checks passing. **Built 2026-12-12** with golem's fakes: `kit_switch.yml` (record, the Architect's go, `kit-switch`, rebuild, review, staged), `on_kit`, the project moving on merge, Project settings → Switch kits; rr-app's Playwright runs `tests/behavior/` and takes `BASE_URL`. A real switch is a candidate for the final test |
-| **K7** | Installable kits | A kit installed from a repo, at a tag |
+| **K7** | Installable kits | A kit installed from a repo, at a tag. **Built 2026-12-12**: `kits.install`/`remove`, the loader reading golem's and installed kits, `GOLEM_KITS` as a list for workers, golem Settings → Kits and a Kit page; tested with local repos |
 | **Final test** | A real app on `rr-app`, from the New project form through a few changes; every worker's log and the code read after | What it shows goes in `learnings.md`, and what to tune next |
 
 The web app's parts (Kit field, project page, Settings → Kits) come with the step that

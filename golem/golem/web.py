@@ -40,7 +40,7 @@ from starlette.routing import Host, Route, Router
 
 from . import brand, config, gallery, home, insights, intake, kitrules, ledger, lint, memory, options, pages, plan, pwa, turns, upkeep
 from . import now as now_page
-from . import insightspage, jobhistory, kits, memorypage, modes, newproject, pointing, projectpage, projectsettings, proposalspage, reports, reportspage, staged, stagedpage, stepreport, trials, trialspage, triage, widget
+from . import insightspage, jobhistory, kits, kitspage, memorypage, modes, newproject, pointing, projectpage, projectsettings, proposalspage, reports, reportspage, staged, stagedpage, stepreport, trials, trialspage, triage, widget
 from .cards import fallback
 from .config import Settings
 from .control import Control, ControlError
@@ -449,6 +449,26 @@ def create_app(
         used_by = [(p.slug, p.name) for p in sorted(store.projects(), key=lambda p: p.name.lower()) if p.mode == m.key]
         return respond(request, m.name, home.mode_page(m, default, used_by, signed), signed, here="settings",
                        up=("/settings/modes", "Modes"), subnav=settings_tabs("modes"))  # fmt: skip
+
+    async def kits_page(request: Request) -> Response:
+        """golem Settings' Kits tab (kitspage.py): golem's kits and the installed ones, and installing one."""
+        signed = signed_in(request)
+        try:
+            found, problem = kits.load(), ""
+        except kits.KitError as e:
+            found, problem = {}, str(e)
+        on = {k: [p.name for p in store.projects() if p.kit == k] for k in found}
+        body = kitspage.tab(list(found.values()), on, signed, problem)
+        return respond(request, "Kits", body, signed, here="settings", subnav=settings_tabs("kits"))
+
+    async def kit_page(request: Request) -> Response:
+        """One kit, and what it's made of (kitspage.page)."""
+        kit = kits.load().get(request.path_params["key"])
+        if kit is None:
+            return HTMLResponse("No such kit.", 404)
+        on = [(p.slug, p.name) for p in sorted(store.projects(), key=lambda p: p.name.lower()) if p.kit == kit.key]
+        return respond(request, kit.name, kitspage.page(kit, on, signed_in(request)), signed_in(request), here="settings",
+                       up=("/settings/kits", "Kits"), subnav=settings_tabs("kits"))  # fmt: skip
 
     async def tags_page(request: Request) -> Response:
         """golem Settings' Tags tab (home.tags_card)."""
@@ -1131,6 +1151,10 @@ def create_app(
                     message = await control.step_setting(job, step, position, form.get("name", ""), value)
                 case "default-mode":
                     message = control.default_mode(value)
+                case "kit-install":
+                    message = await control.install_kit(value, form.get("tag", ""))
+                case "kit-remove":
+                    message = control.remove_kit(value)
                 case "tag-add":
                     message = control.add_tag(value)
                 case "tag-rename":
@@ -1241,6 +1265,8 @@ def create_app(
             Route("/settings", settings_page),
             Route("/settings/modes", modes_page),
             Route("/settings/modes/{key}", mode_page),
+            Route("/settings/kits", kits_page),
+            Route("/settings/kits/{key}", kit_page),
             Route("/settings/tags", tags_page),
             Route("/github/created", github_created),
             Route("/github/installed", github_installed),

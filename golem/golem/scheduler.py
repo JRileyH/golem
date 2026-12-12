@@ -170,6 +170,7 @@ class Scheduler:
         self.upgrades = Upgrades(store, deployer, chat)
         # The workflows jobs run (workflows.py), signed with a secret workers never get.
         self.library = Library(store, settings.process_dir / "workflows", settings.web_password)
+        kits.installed_in(settings.installed_kits)  # beside golem's own
         self.running: dict[int, Running] = {}  # by job id
         self.shipping_out: set[int] = set()  # shipments whose riders are being seen out (ship_out)
         self.trial_locks: dict[int, asyncio.Lock] = {}  # by trial: its arms set up one at a time (do_setup)
@@ -2484,7 +2485,7 @@ class Scheduler:
             GOLEM_URL=self.settings.project_url(project.slug),
             GOLEM_WIDGET=f"{self.settings.url('golem')}/widget.js",  # every page of the app loads it (skills/new-repo.md)
             # The project's kit for `golem kit` (cli.py, kits.py): "" until chosen; where its pick goes on Auto.
-            GOLEM_KITS=str(kits.where()),
+            GOLEM_KITS=os.pathsep.join(str(f) for f in kits.folders()),
             GOLEM_KIT=self.on_kit(job, project).kit,
             GOLEM_KIT_VERSION=self.on_kit(job, project).kit_version,
             GOLEM_KIT_CHOICE=str(self.kit_choice(job)),

@@ -174,7 +174,7 @@ def project_tabs(project: Project, color: int, here: str, signed_in: bool, count
     return page_tabs(tabs, here, project.name, counts, f"c{color}")
 
 
-SETTINGS_TABS = (("general", "/settings", "General"), ("modes", "/settings/modes", "Modes"), ("tags", "/settings/tags", "Tags"))
+SETTINGS_TABS = (("general", "/settings", "General"), ("modes", "/settings/modes", "Modes"), ("kits", "/settings/kits", "Kits"), ("tags", "/settings/tags", "Tags"))
 
 
 def page_tabs(tabs, here: str, label: str, counts: dict[str, int] | None = None, color: str = "") -> Markup:

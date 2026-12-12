@@ -28,10 +28,12 @@ Each change to a project is posted in its conversation, so it stays the record o
 
 from __future__ import annotations
 
+import asyncio
+
 import re
 from dataclasses import replace
 
-from . import insights, modes, options, plan, pointing, shipments, staged, stepreport, triage, upkeep
+from . import insights, kits, modes, options, plan, pointing, shipments, staged, stepreport, triage, upkeep
 from .proposals import LENSES, WAITING, kinds
 from .scheduler import Outcome, Scheduler
 from .deployer_client import KEEP_MAX, KEEP_MIN
@@ -368,6 +370,27 @@ class Control:
             raise ControlError(f"No tag called {name}.")
         return tag
 
+    async def install_kit(self, url: str, tag: str) -> str:
+        """A kit from a git repo at a tag, into golem's state folder (kits.install): checked as
+        golem's own are, and replacing an installed one with the same key (its new version)."""
+        into = self.scheduler.settings.installed_kits
+        before = {k.key: k.version for k in kits.load().values() if k.source}
+        try:
+            kit = await asyncio.to_thread(kits.install, url, tag, into)
+        except kits.KitError as e:
+            raise ControlError(f"Not installed: {e}") from None
+        again = f" (was {before[kit.key]})" if kit.key in before else ""
+        return f"Installed {kit.name} ({kit.label}){again} from {url} at {tag}, commit {kit.source.get('commit', '')[:7]}."
+
+    def remove_kit(self, key: str) -> str:
+        kit = kits.load().get(key)
+        if kit is None or not kit.source:
+            raise ControlError(f"There's no installed kit called {key}: golem's own kits stay.")
+        if on := [p.name for p in self.store.projects() if p.kit == key]:
+            raise ControlError(f"{', '.join(on)} {'is' if len(on) == 1 else 'are'} built on {key}: switch {'it' if len(on) == 1 else 'them'} to another kit first.")
+        kits.remove(key, self.scheduler.settings.installed_kits)
+        return f"Removed the {kit.name} kit ({key})."
+
     def add_tag(self, name: str) -> str:
         name = _tag_name(name)
         if same := self.store.tag(name):
@@ -613,3 +636,4 @@ def _check(name: str, value: str) -> None:
     allowed = {"model": MODELS, "effort": EFFORTS}.get(name)
     if allowed is None or (value and value not in allowed):
         raise ControlError(f"{name} can't be {value}.")
+

@@ -98,6 +98,11 @@ class Settings:
         has its own, starting empty, as on a fresh golem."""
         return self.state_dir / "memory" / (f"vacuum-{slug}" if slug else "golem")
 
+    @property
+    def installed_kits(self) -> Path:
+        """Where the kits the Architect installed live (kits.install), beside golem's own in its image."""
+        return self.state_dir / "kits"
+
     def job_logs(self, job_id: int) -> Path:
         """Where a job's runs are logged, one compressed event stream per run."""
         return self.state_dir / "jobs" / str(job_id)

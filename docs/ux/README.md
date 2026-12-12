@@ -87,7 +87,7 @@ Desktop (64rem and wider): the Tab bar and the Top bar's + New project go, and t
 | **Project gear** | ⚙ beside a project in the Project list; goes to its Project settings | `pages.sidebar` |
 | **Count** | A number on a section: on Now, how many projects need the Architect; on Reports, how many of golem's fixes to itself wait on them | `pages._count_mark` |
 | **Dot** | The dot on Settings: a newer golem is on GitHub | `pages.page` |
-| **Settings tabs** | The row of tabs on golem Settings' pages: General · Modes · Tags | `pages.SETTINGS_TABS` |
+| **Settings tabs** | The row of tabs on golem Settings' pages: General · Modes · Kits · Tags | `pages.SETTINGS_TABS` |
 | **Page tabs** | What the Project tabs and the Settings tabs are: a row of tabs under the Top bar, one lit, with counts | `pages.page_tabs` |
 | **Project tabs** | The row of tabs under the Top bar on a project's pages: Jobs · Staged · Trials · Proposals · Memory · Settings, each with a count when something in it waits on the Architect | `pages.project_tabs` |
 | **Banner** | A strip across the top of Main that stays put. Today the only one is "Work is paused… in Settings", which links to golem Settings → All work | `pages.page` |
@@ -101,8 +101,9 @@ Desktop (64rem and wider): the Tab bar and the Top bar's + New project go, and t
 | --- | --- |
 | **Page** | Anything with its own address. Each one has a file in [pages/](pages/) |
 | **Project page** | `/p/<slug>`: the Jobs tab, with the **Jobs pane** (left) and the **Job pane** (right). A phone shows one pane at a time |
-| **golem Settings** | `/settings`, `/settings/modes`, `/settings/tags`: settings for golem as a whole, in Settings tabs. Not to be confused with… |
+| **golem Settings** | `/settings`, `/settings/modes`, `/settings/kits`, `/settings/tags`: settings for golem as a whole, in Settings tabs. Not to be confused with… |
 | **Mode page** | `/settings/modes/<key>`: one mode, what it's made of (harness, models, prompts, workflows) and what uses it |
+| **Kit page** | `/settings/kits/<key>`: one kit, what it's for, where it came from, the versions it pins, its generators, its changelog and the projects on it |
 | **Project settings** | `/p/<slug>/settings`: settings for one project |
 | **Card** | A block in Main with a heading (`section.card`). Most pages are a stack of these |
 | **Setting row** | One control in a card: a label, then an on/off button, a select or a checkbox |

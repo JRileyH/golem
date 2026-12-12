@@ -154,3 +154,14 @@ to record and against the local build to rebuild, so rr-app's Playwright config 
 `BASE_URL` and runs `tests/behavior/` beside the journeys.
 Changed: `kit-switch` block, `kit_switch.yml`, `writes.switch`, `builds.switch`,
 `golem kit choose` in a switch, `kits.clear_for_switch`, the merge record, the Switch row.
+
+## 2026-12-12: K7, installable kits
+
+Saw: the kit's folder name is its key, so an install can't know where it goes until
+it has read the clone's kit.yml; it clones into a temporary folder inside the install
+folder, checks the kit there, and only then swaps it in, so a broken version never
+replaces a working one. `git clone --branch` takes a tag or a branch; the tag is
+checked against a plain pattern and the URL must be https (or a local folder) so
+neither can be read as a git option.
+Changed: `kits.install`, `kits.remove`, `kits.folders`, `Settings.installed_kits`,
+golem Settings → Kits, the Kit page, `kit-install`/`kit-remove` actions.

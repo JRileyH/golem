@@ -24,7 +24,11 @@ data and text, which is what makes a kit from anywhere safe to install later.
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
+import subprocess
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -115,6 +119,7 @@ class Kit:
     review: str = ""  # the kit's review checklist: what its checks can't see (prompts/review.md)
     selftest: tuple[tuple[str, ...], ...] = ()  # generator runs that prove it (selftest.yml), each a command line
     selftest_then: tuple[str, ...] = ()  # shell commands after them, before bin/test
+    source: dict[str, str] = field(default_factory=dict)  # an installed kit's repo, tag and commit (SOURCE); {} for golem's own
 
     def zone(self, path: str) -> Zone | None:
         """The zone a file is in: the first that matches, as kit.yml orders them."""
@@ -147,25 +152,46 @@ class Kit:
 # --- reading the files -------------------------------------------------------------------------
 
 _LOADED: dict[tuple, dict[str, Kit]] = {}
-_where = [FOLDER]
+_where: list[Path | None] = [FOLDER, None]  # golem's own kits (its image's), and the ones the Architect installed
 
 
 def use(folder: Path) -> None:
-    """Where the kits are: `<process dir>/kits` (workflows.Library says)."""
+    """Where golem's own kits are: `<process dir>/kits` (workflows.Library says)."""
     _where[0] = folder
 
 
+def installed_in(folder: Path | None) -> None:
+    """Where the kits the Architect installed are: `<state dir>/kits` (Scheduler says)."""
+    _where[1] = folder
+
+
 def where() -> Path:
+    assert _where[0] is not None
     return _where[0]
 
 
+def folders() -> list[Path]:
+    """Every folder kits are read from, golem's own first: as GOLEM_KITS gives them to `golem kit`."""
+    return [f for f in _where if f is not None]
+
+
 def load(folder: Path | None = None) -> dict[str, Kit]:
-    """Every kit in the folder, by key, read once per version of its files."""
-    folder = folder or _where[0]
+    """Every kit, by key, read once per version of its files: golem's own, then the installed ones
+    (an installed kit can't take one of golem's keys: install refuses it, and it's skipped here).
+    With `folder`, only that folder's."""
+    found: dict[str, Kit] = {}
+    for f in [folder] if folder else folders():
+        for key, kit in _folder(f).items():
+            found.setdefault(key, kit)
+    return found
+
+
+def _folder(folder: Path) -> dict[str, Kit]:
     files = sorted(p for p in folder.rglob("*") if p.is_file()) if folder.is_dir() else []
     stamp = (str(folder), *((str(p), p.stat().st_mtime_ns, p.stat().st_size) for p in files))
     if stamp not in _LOADED:
-        _LOADED.clear()
+        for old in [s for s in _LOADED if s[0] == str(folder)]:
+            del _LOADED[old]
         _LOADED[stamp] = {p.name: _kit(p) for p in sorted(folder.iterdir()) if (p / "kit.yml").is_file()} if folder.is_dir() else {}
     return _LOADED[stamp]
 
@@ -202,7 +228,7 @@ def _kit(folder: Path) -> Kit:
         vars=tuple(declared), instructions=_read(folder / "prompts" / "instructions.md"), parts=_parts(folder, name),
         generators=_generators(folder, name, spec.get("generators") or []), zones=_zones(spec.get("zones") or [], name),
         allowed=tuple(str(d) for d in (spec.get("dependencies") or {}).get("allowed") or ()), review=_read(folder / "prompts" / "review.md"),
-        **_selftest(folder, name),
+        **_selftest(folder, name), source=_source(folder),
     )  # fmt: skip
     for gen in kit.generators.values():
         if gen.recipe and gen.recipe not in kit.docs():
@@ -241,6 +267,14 @@ def _generators(folder: Path, name: str, listed: list) -> dict[str, Generator]:
         return {g: generators.load(folder / "generators" / g, f"{name}/generators/{g}") for g in there}
     except GeneratorError as e:
         raise KitError(str(e)) from e
+
+
+def _source(folder: Path) -> dict[str, str]:
+    try:
+        found = json.loads((folder / SOURCE).read_text())
+    except (OSError, ValueError):
+        return {}
+    return {k: str(v) for k, v in found.items()} if isinstance(found, dict) else {}
 
 
 def _selftest(folder: Path, name: str) -> dict:
@@ -405,6 +439,16 @@ def changes_since(kit: Kit, have: str) -> str:
     return "\n\n".join(reversed(sections))
 
 
+def section(kit: Kit, version: str) -> str:
+    """Its CHANGELOG.md's section for one version; "" if it has none."""
+    text = _read(kit.folder / "CHANGELOG.md")
+    heads = list(CHANGELOG_RE.finditer(text))
+    for i, head in enumerate(heads):
+        if head.group(1) == version:
+            return text[head.start() : heads[i + 1].start() if i + 1 < len(heads) else len(text)].strip()
+    return ""
+
+
 def patch(kit: Kit, root: Path, found: dict[str, str]) -> list[str]:
     """The kit's own files (its guards) in a checkout made the kit's copy, vars filled in: the ones
     that changed. Nothing else is touched: the rest of the starter is the project's since it was laid."""
@@ -461,3 +505,67 @@ def read_choice(path: Path) -> tuple[str, str] | None:
     if not isinstance(said, dict) or not isinstance(said.get("kit"), str):
         return None
     return said["kit"], str(said.get("why") or "")
+
+
+# --- installing ------------------------------------------------------------------------------------
+# A kit of the Architect's own, or someone else's, is a git repo with kit.yml at its root. golem
+# installs it at a tag, pinned by the commit the tag named then, into its state folder: a copy,
+# without its history, so a tag moved later changes nothing until it's installed again. Installing
+# a kit's key again replaces it: that's how an installed kit gets a new version, which reaches
+# projects as golem's own kits' versions do (a patch by itself, a minor or major by an upgrade job).
+
+SOURCE = ".source.json"  # in an installed kit's folder: where it came from
+TAG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$")
+
+
+def install(url: str, tag: str, into: Path) -> Kit:
+    """The kit at `url`'s `tag`, read and checked as golem's own are, then installed in `into`."""
+    url, tag = url.strip(), tag.strip()
+    if not (url.startswith("https://") or (url.startswith("/") and Path(url).is_dir())):
+        raise KitError("A kit is installed from a git repo's https:// address.")
+    if not TAG_RE.match(tag) or ".." in tag:
+        raise KitError("Name the tag (or branch) to install it at, like v1.0.0.")
+    into.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=into, prefix=".install-") as tmp:
+        clone = Path(tmp) / "clone"
+        _git("clone", "--quiet", "--depth", "1", "--branch", tag, "--", url, str(clone))
+        commit = _git("-C", str(clone), "rev-parse", "HEAD").strip()
+        shutil.rmtree(clone / ".git")
+        try:
+            spec = yaml.safe_load((clone / "kit.yml").read_text())
+        except (OSError, yaml.YAMLError) as e:
+            raise KitError(f"{url} at {tag} has no kit.yml a kit can be read from: {e}") from e
+        key = str((spec or {}).get("key") or "") if isinstance(spec, dict) else ""
+        if not KEY_RE.match(key):
+            raise KitError(f"{url} at {tag}: its kit.yml has no key golem can use (lowercase letters, digits and dashes)")
+        if any(key in _folder(f) for f in folders() if f != into):
+            raise KitError(f"golem has a kit called {key} of its own: an installed kit needs a key of its own")
+        staged = Path(tmp) / key
+        clone.rename(staged)
+        (staged / SOURCE).write_text(json.dumps({"repo": url, "tag": tag, "commit": commit}, indent=2) + "\n")
+        _kit(staged)  # strict, as golem's own are: refused before anything's replaced
+        target = into / key
+        if target.exists():
+            shutil.rmtree(target)
+        staged.rename(target)
+    return _folder(into)[key]
+
+
+def remove(key: str, into: Path) -> None:
+    """An installed kit taken out (Control.remove_kit checks no project is on it)."""
+    target = into / key
+    if not KEY_RE.match(key) or not (target / SOURCE).is_file():
+        raise KitError(f"There's no installed kit called {key}.")
+    shutil.rmtree(target)
+
+
+def _git(*args: str) -> str:
+    try:
+        done = subprocess.run(["git", *args], capture_output=True, text=True, timeout=120, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise KitError(f"git couldn't fetch it: {e}") from e
+    if done.returncode != 0:
+        said = (done.stderr or done.stdout).strip().splitlines()
+        raise KitError(f"git couldn't fetch it: {said[-1] if said else 'no reason given'}")
+    return done.stdout
+
