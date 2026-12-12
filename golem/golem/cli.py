@@ -3,7 +3,7 @@
     golem report KIND IMPACT "what happened, in the past tense" [--detail TEXT | --detail -]
     golem deploy status | logs [service] [tail]
     golem memory show NAME | for PATH | search WORDS… | flag NAME "why"
-    golem kit [list | choose KEY --why "…" | docs [TOPIC] | add GENERATOR ARGS… | selftest KEY]
+    golem kit [list | choose KEY --why "…" | docs [TOPIC] | add GENERATOR ARGS… | changes --since V | selftest KEY]
 
 Each subcommand is a `Command` in COMMANDS: its name, a line of help, its arguments and what
 it does. Nothing a command does needs golem's web app or database: `report`, `memory` and `kit
@@ -249,6 +249,8 @@ def configure_kit(parser: argparse.ArgumentParser) -> None:
     docs = sub.add_parser("docs", help="the kit's docs: the list, or one in full (`stack` is its versions and their APIs)")
     docs.add_argument("topic", nargs="?", default="")
     docs.add_argument("--kit", default="", help="another kit's docs: to read one before choosing it")
+    changes = sub.add_parser("changes", help="the kit's changelog after a version, oldest first: what an upgrade follows")
+    changes.add_argument("--since", required=True, help="the version the project was on (main's .golem/kit.json)")
     test = sub.add_parser("selftest", help="prove a kit: its starter and every generator, through golem's lint and bin/test (needs Node)")
     test.add_argument("key")
     test.add_argument("--into", default="", help="an empty folder to build it in (a new temporary one otherwise)")
@@ -358,6 +360,12 @@ def run_kit(args: argparse.Namespace, env: Mapping[str, str]) -> int:
         return 1
     if args.do == "add":
         return run_add(kit, args)
+    if args.do == "changes":
+        if not kits.VERSION_RE.match(args.since):
+            print(f"{args.since} isn't a version (major.minor.patch).", file=sys.stderr)
+            return 2
+        print(kits.changes_since(kit, args.since) or f"Nothing in {kit.key}'s changelog after {args.since}: golem has {kit.version}.")
+        return 0
     if kit.key == kits.NONE:
         print("This project is kit-less: build it as its AGENTS.md says it's built, with the shape every golem project has "
               "(skills/new-repo.md). `golem kit docs stack` says how a kit-less project picks its stack.")

@@ -227,6 +227,8 @@ def _kit(folder: Path) -> Kit:
                 raise KitError(f"{name}/starter: file(s) in none of its zones: {', '.join(loose[:5])}")
     elif kit.guards:
         raise KitError(f"{name}/kit.yml: guard files, but no starter to have them")
+    if kit.starter is not None and kit.version not in {m.group(1) for m in CHANGELOG_RE.finditer(_read(folder / "CHANGELOG.md"))}:
+        raise KitError(f"{name}/CHANGELOG.md: it has no section for {kit.version} (## {kit.version}): an upgrade follows it")
     return kit
 
 
@@ -360,6 +362,23 @@ def checkout_version(root: Path) -> str:
     except (OSError, ValueError):
         return ""
     return str(found.get("version") or "") if isinstance(found, dict) else ""
+
+
+CHANGELOG_RE = re.compile(r"^## (\d+\.\d+\.\d+(?:-[0-9a-z.]+)?)\b.*$", re.M)
+
+
+def changes_since(kit: Kit, have: str) -> str:
+    """Its CHANGELOG.md's sections for the versions after `have`, up to its own, oldest first: what an
+    upgrade job follows to move a project's code across."""
+    text = _read(kit.folder / "CHANGELOG.md")
+    heads = list(CHANGELOG_RE.finditer(text))
+    sections = []
+    for i, head in enumerate(heads):
+        version = _numbers(head.group(1))
+        if _numbers(have) < version <= _numbers(kit.version):
+            end = heads[i + 1].start() if i + 1 < len(heads) else len(text)
+            sections.append(text[head.start() : end].strip())
+    return "\n\n".join(reversed(sections))
 
 
 def patch(kit: Kit, root: Path, found: dict[str, str]) -> list[str]:

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from golem import intake, plan
+from golem import intake, kits, plan
 from golem.bot import Bot
 from golem.control import Control
 from golem.config import Settings
@@ -22,6 +22,15 @@ from golem.talk import Talk
 from golem.workspace import LocalWorkspace
 
 REPO = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture(autouse=True)
+def golems_kits():
+    """golem's own kits for every test: a golem made with the `own` fixture points the process-wide
+    kits folder (kits.use) at its copy, which mustn't outlast its test."""
+    kits.use(REPO / "kits")
+    yield
+    kits.use(REPO / "kits")
 
 
 class Said:

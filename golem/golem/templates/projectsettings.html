@@ -9,6 +9,11 @@
 
 {% macro widget(hidden, on) %}<form method=post action=/act class=inline>{{ hidden }}<button>{{ "On" if on else "Off" }}</button></form>{% endmacro %}
 
+{# Upgrading its kit: a request on the project's page, for the kit_upgrade workflow. #}
+{% macro upgrade(slug, text, label) %}
+<form method=post action='/p/{{ slug }}/ask' class=inline><input type=hidden name=text value='{{ text }}'><input type=hidden name=workflow value=kit_upgrade><button>{{ label }}</button></form>
+{% endmacro %}
+
 {% macro tag(pick) %}{{ pick }}<a href=/settings/tags>The tags ›</a>{% endmacro %}
 
 {% macro delete(control) %}

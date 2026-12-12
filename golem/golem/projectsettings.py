@@ -1,7 +1,8 @@
 """A project's Settings tab (docs/ux/pages/project-settings.md): what's about the whole project, in
 groups of setting rows (docs/ux decisions U23, U42). Work: its default mode, how many changes
-at once, and pausing it. Widget: whether lint requires the widget on its pages. Its
-tag. Its name and address. Deleting it.
+at once, and pausing it. Its kit: which, at which version, how far off it the project has gone,
+and upgrading it. Widget: whether lint requires the widget on its pages. Its tag. Its name and
+address. Deleting it.
 
 A feature with a tab of its own keeps its settings there: whether its changes are staged is the
 Staged tab's (stagedpage.py), how golem proposes the Proposals tab's (proposalspage.py), and a job's
@@ -10,6 +11,9 @@ place in the queue is on its Job pane (projectpage.py).
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+
+from . import kits
 from .pages import _hidden, _pause, select_form, setting_row, settings_card
 from .render import Markup, macros
 from .store import CHANGES_AT_ONCE, Project
@@ -17,9 +21,19 @@ from .store import CHANGES_AT_ONCE, Project
 T = macros("projectsettings.html")
 
 
-def page(project: Project, tags: list[str], modes: list[tuple[str, str]] = ()) -> Markup:
+@dataclass
+class KitStanding:
+    """Where a project stands with its kit, from its checkout of main (web.project_settings)."""
+
+    kit: kits.Kit | None  # golem's copy of it; None for a kit golem doesn't have, or none chosen
+    custom: float = 0.0  # the custom zone's share of its app code, 0 to 1 (kitrules.off_kit_share)
+    extras: list[str] = field(default_factory=list)  # packages it added that the kit doesn't pin or allow
+
+
+def page(project: Project, tags: list[str], modes: list[tuple[str, str]] = (), standing: KitStanding | None = None) -> Markup:
     back = f"/p/{project.slug}/settings"
-    return runs(project, modes, back) + widget(project, back) + tag(project, tags, back) + names(project) + delete(project)
+    return (runs(project, modes, back) + kit(project, standing or KitStanding(None)) + widget(project, back) + tag(project, tags, back)
+            + names(project) + delete(project))  # fmt: skip
 
 
 def runs(project: Project, modes: list[tuple[str, str]], back: str) -> Markup:
@@ -34,6 +48,27 @@ def runs(project: Project, modes: list[tuple[str, str]], back: str) -> Markup:
     rows += setting_row("Changes at once", T.changes_at_once(hidden, CHANGES_AT_ONCE, project.parallel_jobs))
     rows += setting_row("Work on it", _pause(project, back), "Paused: nothing new starts." if project.paused else "")
     return settings_card("Work", rows, id="runs")
+
+
+def kit(project: Project, standing: KitStanding) -> Markup:
+    """The kit it's built on (kits.py) and at which version; how far off the kit it has gone; and,
+    when golem has a newer minor or major version, starting the job that moves it (kit_upgrade)."""
+    found = standing.kit
+    if not project.kit:
+        return settings_card("Kit", setting_row("Kit", "Not chosen yet", "Its first job's plan step chooses one."), id="kit")
+    if project.kit == kits.NONE:
+        return settings_card("Kit", setting_row("Kit", "None", "Kit-less: its stack is its own, as AGENTS.md says."), id="kit")
+    if found is None:
+        return settings_card("Kit", setting_row("Kit", f"{project.kit} {project.kit_version}", "golem doesn't have this kit any more."), id="kit")
+    rows = setting_row("Kit", f"{found.name} ({project.kit} {project.kit_version or found.version})", found.about)
+    if found.starter is not None:
+        off = f"{round(100 * standing.custom)}% of its app code is custom"
+        extra = f"; packages the kit doesn't have: {', '.join(standing.extras)}" if standing.extras else "; no packages beyond the kit's"
+        rows += setting_row("Off the kit", "", off + extra + ".")
+    if kits.newer_minor(project.kit_version, found):
+        ask = T.upgrade(project.slug, f"Upgrade the kit to {found.label}", f"Upgrade to {found.version}")
+        rows += setting_row("Upgrade", ask, "A job moves its code across, as the kit's changelog says, and stages it for you to try first.")
+    return settings_card("Kit", rows, id="kit")
 
 
 def widget(project: Project, back: str) -> Markup:

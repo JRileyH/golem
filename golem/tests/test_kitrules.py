@@ -121,7 +121,9 @@ def test_a_pinned_package_moved_off_its_version(starter):
 def test_a_project_on_an_older_minor_isnt_held_to_the_newer_kits_files(starter):
     tsconfig = starter / "tsconfig.json"
     tsconfig.write_text(tsconfig.read_text().replace('"strict": true', '"strict": false'))
-    found = results(starter, kit_version="0.0.1")["kit-guards"]
+    kit_json = starter / ".golem/kit.json"
+    kit_json.write_text(kit_json.read_text().replace(kit().version, "0.0.1"))  # what the checkout says it's on
+    found = results(starter)["kit-guards"]
     assert found.ok and "golem has" in found.found.checked
 
 

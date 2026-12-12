@@ -124,7 +124,7 @@ def test_a_request_can_pick_its_workflow_and_mode(golem, careful):
         assert (job.workflow, job.mode, job.title) == ("change", careful, "Typo Fixes")  # the Architect's picks over the call's
         assert job.request == "fix the typo on the about page\nand the one in the footer"  # the Architect's lines kept
         ask = next(c for c in golem.harness.calls if c.label == "request")
-        assert ask.schema["properties"]["workflow"]["enum"] == ["change", "design", "options", "question"]
+        assert ask.schema["properties"]["workflow"]["enum"] == ["change", "design", "kit_upgrade", "options", "question"]
         golem.harness.script = by_label({"request": [{"workflow": "change"}]})
         asked = await golem.ask(room, "how big are the cards?", workflow="question", mode="")
         assert (asked.workflow, asked.start, asked.mode) == ("question", "look", "")

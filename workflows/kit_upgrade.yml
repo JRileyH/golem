@@ -1,0 +1,16 @@
+key: kit_upgrade
+name: Upgrade the kit
+start: change
+ingest: >-
+  The Architect asks to move the project onto the newer version of its kit ("upgrade
+  the kit", "update it to the new rr-app"), usually from the project page's Upgrade
+  button. Not for upgrading one package or the framework by itself: a kit's versions
+  move together, so that's this too, but only to the version golem has.
+md: kit_upgrade.md
+blocks:
+  - setup
+  - {do: kit-upgrade, current: end}
+  - {stage: build, name: upgrade, builds: upgrade, turns: 300}
+  - {stage: review, turns: 150, optional: true, turn: none, extra: "Hold it to the kit's changelog since the version main is on (`git show origin/main:.golem/kit.json`, then `golem kit changes --since <that version>`): every section followed, across the whole project."}
+  - {use: ship}
+  - end

@@ -105,7 +105,7 @@ WORKER_ENV_DENY = frozenset({"DEPLOYER_ADMIN_SECRET", "GOLEM_WEB_PASSWORD", "GH_
 ANNOUNCED = {"pr", "deploy", "choose"}
 # Steps that work in the job's tree (made by setup, vet or refresh, the first step).
 USES_TREE = ("agent", "test", "lint", "push", "merge", "deploy", "alert", "sync")
-TREE_STEPS = ("setup", "vet", "starter", "agent", "test", "sync", "push", "merge")  # steps after which the branch's commit is kept
+TREE_STEPS = ("setup", "vet", "starter", "kit-upgrade", "agent", "test", "sync", "push", "merge")  # steps after which the branch's commit is kept
 
 
 @dataclass
@@ -1408,6 +1408,30 @@ class Scheduler:
         await self.say(project, f"It's built on the {kit.name} kit ({kit.label}): {kit.about}" + (f" Why: {why}" if why else ""))
         return Outcome("done", f"Laid down the {kit.name} kit ({kit.label}): {len(written)} files.")
 
+    async def do_kit_upgrade(self, job: Job, project: Project, step: Step) -> Outcome:
+        """golem's half of moving a project to its kit's newer version: the kit's own files rewritten
+        to it, in code, on the job's branch, and the kit's changelog from the project's version to
+        golem's passed on to the next step, which moves the project's code across. A project
+        already on golem's version leaves by `current`."""
+        project = self.store.project(project.slug) or project
+        kit = kits.get(project.kit) if project.kit else None
+        if kit is None or kit.starter is None:
+            return Outcome("skipped", f"Nothing to upgrade: it isn't on a kit with files of its own ({project.kit or 'none chosen yet'}).", port="current")
+        root = self.checkout(project, job)
+        have = kits.checkout_version(root) or project.kit_version
+        if not (kits.newer_minor(have, kit) or kits.newer_patch(have, kit)):
+            return Outcome("skipped", f"Nothing to upgrade: it's on {kit.key} {have}, and golem has {kit.version}.", port="current")
+        tree = self.tree(job)
+        await self.workspace.start_branch(project.slug, self.branch(job), job=tree)
+        written = await asyncio.to_thread(kits.patch, kit, root, self.kit_values(project, kit))
+        if written:
+            await self.workspace.commit_all(project.slug, f"{kit.name} {have} → {kit.version}: the kit's own files", job=tree)
+        self.store.update_project(project.slug, kit_version=kit.version)
+        self.store.update_job(job.id, kit_version=kit.version)
+        notes = kits.changes_since(kit, have) or f"(The changelog says nothing between {have} and {kit.version}.)"
+        context = f"From {kit.key} {have} to {kit.version}. golem has rewritten the kit's own files ({', '.join(written) or 'none changed'}).\n\n{notes}"
+        return Outcome("done", f"Moved the kit's own files from {have} to {kit.version}: {len(written)} changed.", context=context)
+
     async def kit_patch(self, job: Job, project: Project) -> Job:
         """The job, with the kit its project's code is on recorded (for Insights). If golem has a
         later patch of that kit, its own files are brought up to it first, on the job's branch, so
@@ -1420,6 +1444,8 @@ class Scheduler:
         if kit is not None and kit.starter is not None and job.worktree and have:
             root = self.checkout(project, job)
             have = kits.checkout_version(root) or have
+            if have != project.kit_version:  # main is the record: an upgrade that never shipped leaves it where it was
+                self.store.update_project(project.slug, kit_version=have)
             if kits.newer_patch(have, kit):
                 tree = self.tree(job)
                 await self.workspace.start_branch(project.slug, self.branch(job), job=tree)

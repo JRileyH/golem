@@ -33,6 +33,7 @@ CODE = {
     "answer": ("next",), "proposals": ("next",), "test": ("pass", "fail"),
     "lint": ("pass", "fail"),  # golem's rules, checked by code (lint.py): in front of every push
     "starter": ("next",),  # a new project's kit, laid down as its first commit (kits.py)
+    "kit-upgrade": ("next", "current"),  # the kit's own files moved to golem's newer version, its changelog passed on (kits.py)
     "pick": ("end", "ship"),  # a trial's arm waiting for the Architect's pick (trials.py): only golem puts one in
     "promote": ("end", "ship", "refresh", "change"),  # a staged change waiting for the Architect to promote it (staged.py): the same
     "upkeep-check": ("judge", "apply", "quiet"),  # golem's check of a project's memories, round its upkeep's agent (upkeep.py): the same

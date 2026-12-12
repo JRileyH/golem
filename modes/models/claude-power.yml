@@ -21,6 +21,7 @@ steps:
   triage: {model: opus, effort: high}      # what in golem causes its workers' trouble
   survey: {model: sonnet, effort: high}    # before an adoption: install, run the tests, read for needs
   adopt: {model: opus, effort: high}       # bringing a repo golem didn't make into its shape
+  upgrade: {model: opus, effort: high}     # moving a project onto its kit's newer version, as the changelog says
   # Stage blocks, by stage, after a block's own name:
   stage:plan: {model: opus, effort: xhigh}
   stage:build: {model: opus, effort: high}

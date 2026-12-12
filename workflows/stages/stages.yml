@@ -53,6 +53,7 @@ build:
         first-version: the first version (an MVP)
         rest: the rest of the plan
         everything: everything, in one pass
+        upgrade: "the project's code moved to its kit's newer version, as the changelog says (after a kit-upgrade block)"
   produces:
     builds.auto: ["this job's mini-spec in docs/specs/, if it has one"]
 

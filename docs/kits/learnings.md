@@ -130,3 +130,14 @@ on the next job's branch. Reading the version from the checkout, not the project
 means a patch can't be lost by a job that never ships.
 Changed: `kits.patch`, `newer_patch`, `newer_minor`, `checkout_version`;
 `Scheduler.kit_patch` in setup; jobs' `kit` and `kit_version`; Insights' Usage by kit.
+
+## 2026-12-12: K5, the upgrade job
+
+Saw: a project's `kit_version` in golem's database can't be the record of what its code is
+on: an upgrade job sets it, and if the change is dropped, main is still on the old version
+while every later job's lint would hold it to the new one. The checkout's
+`.golem/kit.json` is the record; lint and setup read it, and setup puts the project's row
+back in line with main. The review after an upgrade can't see the build step's changelog
+text, so `golem kit changes --since` prints it for any step.
+Changed: the `kit-upgrade` block, `kit_upgrade.yml`, `builds.upgrade`, `staged.ALWAYS`,
+a changelog section required for a kit's own version, Project settings → Kit.

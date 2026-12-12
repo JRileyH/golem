@@ -45,6 +45,7 @@ def a_kit(root, key="tiny", yml="", files=None, parts=None):
     folder = root / key
     (folder / "starter").mkdir(parents=True)
     (folder / "kit.yml").write_text(yml or f"key: {key}\nname: Tiny\nversion: 0.1.0\nformat: 1\nabout: A tiny one.\nfor: Tests.\nvars: {{slug: its slug}}\n")
+    (folder / "CHANGELOG.md").write_text("# tiny\n\n## 0.1.0\n\nThe first.\n")
     for path, text in (files or {"README.md": "# {{slug}}\n"}).items():
         (folder / "starter" / path).parent.mkdir(parents=True, exist_ok=True)
         (folder / "starter" / path).write_text(text)
@@ -314,6 +315,7 @@ def test_a_later_patch_of_its_kit_ships_with_the_next_change(own):
         was = golem.store.project("tree-cards").kit_version
         folder = golem.settings.process_dir / "kits/rr-app"
         (folder / "kit.yml").write_text((folder / "kit.yml").read_text().replace(f"version: {was}", "version: 0.1.99"))
+        (folder / "CHANGELOG.md").write_text((folder / "CHANGELOG.md").read_text() + "\n## 0.1.99\n\nA lint rule on.\n")
         oxlint = folder / "starter/.oxlintrc.json"
         oxlint.write_text(oxlint.read_text().replace('"categories": {', '"categories": {\n    "perf": "error",'))
         job = await golem.ask("tree-cards", "add a quiz", workflow="change")
@@ -336,3 +338,79 @@ def test_versions_say_which_a_project_may_take_by_itself():
     assert not kits.newer_patch("1.2.3", at("1.2.3")) and not kits.newer_patch("1.2.4", at("1.2.3"))
     assert kits.newer_minor("1.2.3", at("1.3.0")) and kits.newer_minor("1.2.3", at("2.0.0")) and not kits.newer_minor("1.2.3", at("1.2.9"))
     assert kits.newer_patch("1.2.3", at("1.2.10"))  # by number, not text
+
+
+def bump(golem, version, changelog, guard_change=True):
+    """golem's copy of rr-app at a later version, with its changelog section."""
+    folder = golem.settings.process_dir / "kits/rr-app"
+    was = kits.get("rr-app").version
+    (folder / "kit.yml").write_text((folder / "kit.yml").read_text().replace(f"version: {was}", f"version: {version}"))
+    (folder / "CHANGELOG.md").write_text((folder / "CHANGELOG.md").read_text().replace("## ", f"## {version}\n\n{changelog}\n\n## ", 1))
+    if guard_change:
+        oxlint = folder / "starter/.oxlintrc.json"
+        oxlint.write_text(oxlint.read_text().replace('"categories": {', '"categories": {\n    "perf": "error",'))
+
+
+async def shipped_project(golem):
+    """A project on rr-app, its first job done and on main."""
+    golem.harness.script = answers()
+    first = await golem.new_project("a flashcard game for trees", kit="rr-app")
+    await golem.finish()
+    golem.store.update_job(first.id, state="done")
+    shutil.copytree(golem.workspace.tree_path(first.id), golem.workspace.path("tree-cards"), dirs_exist_ok=True)
+    return first
+
+
+def test_an_upgrade_moves_the_kits_files_then_an_agent_follows_the_changelog_staged(own):
+    golem = own
+
+    async def go():
+        first = await shipped_project(golem)
+        was = golem.store.project("tree-cards").kit_version
+        bump(golem, "0.2.0", "Turns on `v9_middleware`: move each loader's session read into `app/middleware.ts`.")
+        job = await golem.ask("tree-cards", "Upgrade the kit to rr-app 0.2.0", workflow="kit_upgrade")
+        assert job.workflow == "kit_upgrade"
+        await golem.until("upgrade")
+        moved = next(s for s in golem.store.steps(job.id) if s.kind == "kit-upgrade")
+        assert moved.state == "done" and moved.summary == f"Moved the kit's own files from {was} to 0.2.0: 2 changed."
+        tree = golem.workspace.tree_path(job.id)
+        assert kits.checkout_version(tree) == "0.2.0" and '"perf": "error"' in (tree / ".oxlintrc.json").read_text()
+        while not any(c.label == "upgrade" for c in golem.harness.calls):
+            await golem.step()
+        agent = next(c for c in golem.harness.calls if c.label == "upgrade")
+        assert "Move this project's code to the newer version of its kit" in agent.prompt
+        assert "## 0.2.0\n\nTurns on `v9_middleware`" in agent.prompt and f"From rr-app {was} to 0.2.0" in agent.prompt
+        assert f"## {was}" not in agent.prompt  # only what's after the project's version
+        assert (golem.store.project("tree-cards").kit_version, golem.store.job(job.id).kit_version) == ("0.2.0", "0.2.0")
+        from golem import staged
+
+        assert staged.chosen(golem.store.job(job.id), golem.store.project("tree-cards"))  # always tried on a preview first
+        assert first.id != job.id
+
+    run(go())
+
+
+def test_an_upgrade_with_nothing_newer_ends_there(own):
+    golem = own
+
+    async def go():
+        await shipped_project(golem)
+        job = await golem.ask("tree-cards", "Upgrade the kit", workflow="kit_upgrade")
+        await golem.finish()
+        moved = next(s for s in golem.store.steps(job.id) if s.kind == "kit-upgrade")
+        assert moved.state == "skipped" and "Nothing to upgrade: it's on rr-app" in moved.summary
+        assert golem.store.job(job.id).state == "done" and not any(s.name == "upgrade" for s in golem.store.steps(job.id))
+
+    run(go())
+
+
+def test_the_changelog_after_a_version_is_read_oldest_first(tmp_path, capsys):
+    kit = dataclasses.replace(kits.get("rr-app"), version="1.2.0")
+    folder = tmp_path / "rr-app"
+    folder.mkdir()
+    (folder / "CHANGELOG.md").write_text("# x\n\n## 1.2.0 (later)\n\nC\n\n## 1.1.0\n\nB\n\n## 1.0.0\n\nA\n")
+    kit = dataclasses.replace(kit, folder=folder)
+    assert kits.changes_since(kit, "1.0.0") == "## 1.1.0\n\nB\n\n## 1.2.0 (later)\n\nC"
+    assert kits.changes_since(kit, "1.2.0") == ""
+    assert cli.main(["kit", "changes", "--since", "0.0.0"], env_for(tmp_path, "rr-app")) == 0
+    assert "## " + kits.get("rr-app").version in capsys.readouterr().out

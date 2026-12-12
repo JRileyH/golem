@@ -32,6 +32,7 @@ LABELS = {
     "proposals": "proposals for you",
     "vet": "check it over",
     "starter": "lay down the kit",
+    "kit-upgrade": "move the kit's files",
     "sync": "catch up with main",
     "test": "test",
     "lint": "lint",
@@ -44,7 +45,7 @@ ASKS = ("checkin", "choose", "pick", "promote")
 # overlap at the rest (turns.py). plan: specs, options, a design round, setup. finish: review,
 # docs and the last word. wait: on the Architect. look: a job that changes nothing.
 CLASSES = {
-    "setup": "plan", "vet": "plan", "starter": "plan", "spec": "plan", "spec-review": "plan", "options": "plan", "design": "plan",
+    "setup": "plan", "vet": "plan", "starter": "plan", "kit-upgrade": "build", "spec": "plan", "spec-review": "plan", "options": "plan", "design": "plan",
     "scaffold": "build", "mvp": "build", "buildout": "build", "build": "build", "change": "build", "adopt": "build",
     "guide": "build", "apply": "build",
     "review": "finish", "second-pass": "finish", "docs": "finish", "alert": "finish", "test": "finish",

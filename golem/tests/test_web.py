@@ -671,7 +671,7 @@ def test_how_many_changes_at_once_is_a_project_setting(golem, page):
     assert "<h2>Work</h2>" in html and "<span class=label>Changes at once</span>" in html  # a row in its group (docs/ux U23)
     assert "<option selected>1</option>" in html and "<option>4</option>" in html
     assert [h for h in re.findall(r"<h2>([^<]+)</h2>", html.split("<main")[1].split("</main>")[0])] == [
-        "Work", "Widget", "Tag", "Name and address", "Delete"]  # and nothing else
+        "Work", "Kit", "Widget", "Tag", "Name and address", "Delete"]  # and nothing else
     assert "up%20to%202%20changes%20at%20once" in act(page, action="setting", slug="trees", name="parallel_jobs", value="2")
     assert golem.store.project("trees").parallel_jobs == 2 and "<option selected>2</option>" in page.get("/p/trees/settings").text
     for bad in ("0", "5", "x", ""):
@@ -1659,3 +1659,25 @@ def test_every_page_is_reachable_by_links_and_none_links_to_a_redirect(golem, pa
                 todo.append(href)
     assert not bad, f"links to a redirect: {bad[:5]}"
     assert not pages_ - unlinked - reached, f"pages no link reaches: {sorted(pages_ - unlinked - reached)}"
+
+
+def test_a_projects_kit_is_on_its_settings_with_how_far_off_it_is_and_an_upgrade(golem, page, monkeypatch):
+    from golem import kits
+
+    sign_in(page)
+    assert "Its first job&#39;s plan step chooses one." in page.get("/p/trees/settings").text  # on Auto, not chosen yet
+    kit = kits.get("rr-app")
+    root = golem.workspace.path("trees")
+    kits.lay(kit, root, kits.values(kit, slug="trees", name="Trees", summary="x", url="u", widget="w", platform="linux/arm64"))
+    package = json.loads((root / "package.json").read_text())
+    package["dependencies"]["left-pad"] = "1.3.0"
+    (root / "package.json").write_text(json.dumps(package))
+    (root / "app/custom").mkdir()
+    (root / "app/custom/board.ts").write_text("export const a = 1;\n" * 400)
+    golem.store.update_project("trees", kit="rr-app", kit_version=kit.version)
+    html = page.get("/p/trees/settings").text
+    assert f"React Router app (rr-app {kit.version})" in html and "packages the kit doesn&#39;t have: left-pad" in html
+    assert re.search(r"[1-9]\d?% of its app code is custom", html) and "Upgrade to" not in html  # on golem's version
+    golem.store.update_project("trees", kit_version="0.0.1")
+    html = page.get("/p/trees/settings").text
+    assert f"Upgrade to {kit.version}</button>" in html and "action='/p/trees/ask'" in html and "value=kit_upgrade" in html

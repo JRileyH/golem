@@ -63,6 +63,12 @@ the usual way on.
   fix). Its starter goes on the job's branch as one commit, and the project is pinned to
   the kit and its version. Once a project has its kit, it does nothing. It goes after the
   plan step that chooses and before the step that builds the skeleton.
+- **Kit upgrade** (`kit-upgrade`) moves a project's kit to golem's newer version, golem's
+  half: the kit's own files rewritten in code on the job's branch, and the kit's changelog
+  since the project's version passed to the next agent step (a Build that `builds:
+  upgrade`), which moves the code the project owns. `current` when there's nothing newer.
+  `kit_upgrade.yml` is the job around it, always staged (`staged.ALWAYS`). A newer patch
+  needs no job: setup applies it to every job's branch (`Scheduler.kit_patch`).
 - **Ask the Architect** (`checkin`): posts a message and waits; their reply goes to
   `reply_to` (or the next agent). With several outputs, a cheap call reads which the
   Architect means.

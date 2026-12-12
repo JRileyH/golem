@@ -81,6 +81,27 @@ Message: what to try and, briefly, what's deliberately not there yet.
 Message: one or two sentences on what the Architect can do on the site. It's what they
 read when golem tells them it's done.
 
+## builds.upgrade
+
+Move this project's code to the newer version of its kit. golem has already rewritten
+the kit's own files (its configs, `bin/test`, `.golem/kit.json`); what's left is the
+code the project owns. The kit's changelog, from the version it was on to the new one,
+oldest first:
+
+$problem
+
+1. Follow each section in order: run the commands it gives (codemods, `npm install`),
+   and make the code changes it describes, across the whole project, not only the
+   example it shows.
+2. Leave the kit's own files as golem wrote them: if one seems wrong, say so in your
+   message rather than changing it back.
+3. Get `bin/test` passing. A test that fails because the framework now behaves
+   differently is fixed in the code, as the changelog says; never by loosening the
+   test.
+
+Message: what changed for the Architect to try on the preview, in a sentence or two
+(often nothing they'd see).
+
 ## care.quick
 
 Keep tests light: the image build is the only required check.

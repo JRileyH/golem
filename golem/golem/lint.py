@@ -366,7 +366,8 @@ def run(root: Path, project: Project, golem: str, memories: Iterable[str] = (), 
         return []
     context = None
     if kit is not None and kit.starter is not None:
-        context = kitrules.Context(kit, project.kit_version or kit.version, values or {}, changes(root))
+        version = kits.checkout_version(root) or project.kit_version or kit.version  # the checkout's own word first
+        context = kitrules.Context(kit, version, values or {}, changes(root))
     checkout = Checkout(root, files(root), golem, frozenset(memories), context)
     results = [Result(rule, rule.check(checkout)) for rule in rules]
     return [r for r in results if r.found.problems or r.found.checked or r.found.blind]

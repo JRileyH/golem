@@ -38,7 +38,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Host, Route, Router
 
-from . import brand, config, gallery, home, insights, intake, ledger, memory, options, pages, plan, pwa, turns, upkeep
+from . import brand, config, gallery, home, insights, intake, kitrules, ledger, lint, memory, options, pages, plan, pwa, turns, upkeep
 from . import now as now_page
 from . import insightspage, jobhistory, kits, memorypage, modes, newproject, pointing, projectpage, projectsettings, proposalspage, reports, reportspage, staged, stagedpage, stepreport, trials, trialspage, triage, widget
 from .cards import fallback
@@ -769,6 +769,15 @@ def create_app(
         unasked = " It's a question, so there's nothing to compare." if compare else ""
         return _back({"back": projectpage.href(job)}, f"Started job #{job.id}: {plan.title(job)}.{unasked}")
 
+    def kit_standing(project: Project) -> projectsettings.KitStanding:
+        """Where the project stands with its kit, from its checkout of main."""
+        found = kits.get(project.kit) if project.kit and project.kit != kits.NONE else None
+        root = scheduler.workspace.path(project.slug)
+        if found is None or found.starter is None or not root.is_dir():
+            return projectsettings.KitStanding(found)
+        checkout = lint.Checkout(root, lint.files(root), "")
+        return projectsettings.KitStanding(found, kitrules.off_kit_share(checkout, found), kitrules.extras(found, checkout.text("package.json")))
+
     async def project_settings(request: Request) -> Response:
         project = visible_project(request.path_params["slug"])
         if project is None:
@@ -776,7 +785,7 @@ def create_app(
         signed = signed_in(request)
         if not signed:
             return _back({"back": f"/p/{project.slug}"}, "Sign in (Settings) to change a project.")
-        page = projectsettings.page(project, [t.name for t in store.tags()], modes=mode_choices())
+        page = projectsettings.page(project, [t.name for t in store.tags()], modes=mode_choices(), standing=kit_standing(project))
         return respond(request, f"{project.name}: settings", page, signed, here=project.slug, up=(f"/p/{project.slug}", project.name),
                        subnav=tabs(project, "settings", signed))  # fmt: skip
 
