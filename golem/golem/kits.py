@@ -30,7 +30,8 @@ from pathlib import Path
 
 import yaml
 
-from . import stages
+from . import generators, stages
+from .generators import Generator, GeneratorError
 
 FOLDER = Path(__file__).resolve().parents[2] / "kits"  # in a checkout; Settings.process_dir / "kits" in the image
 NONE = "none"  # the kit-less kit: golem's way before kits (skills/new-repo.md)
@@ -61,6 +62,39 @@ class KitError(ValueError):
 
 
 @dataclass(frozen=True)
+class Zone:
+    """Where one kind of thing lives (a glob: `*` within a folder, `**` across folders), and the test
+    each file of it must have, if any (`{stem}`: its name without the extension)."""
+
+    path: str
+    kind: str
+    test: str = ""
+
+    def matches(self, path: str) -> bool:
+        return bool(glob_re(self.path).match(path))
+
+    def test_for(self, path: str) -> str:
+        name = Path(path).name
+        stem = name[: -len(".tsx")] if name.endswith(".tsx") else name[: -len(".ts")] if name.endswith(".ts") else Path(path).stem
+        return self.test.replace("{stem}", stem)
+
+
+def glob_re(pattern: str) -> re.Pattern[str]:
+    """A zone's glob as a regex over a path from the repo's root."""
+    out, i = "", 0
+    while i < len(pattern):
+        if pattern.startswith("**/", i):
+            out, i = out + "(?:.*/)?", i + 3
+        elif pattern.startswith("**", i):
+            out, i = out + ".*", i + 2
+        elif pattern[i] == "*":
+            out, i = out + "[^/]*", i + 1
+        else:
+            out, i = out + re.escape(pattern[i]), i + 1
+    return re.compile(f"^{out}$")
+
+
+@dataclass(frozen=True)
 class Kit:
     key: str
     name: str
@@ -74,6 +108,14 @@ class Kit:
     vars: tuple[str, ...] = ()
     instructions: str = ""  # told to every agent step of a project on this kit
     parts: dict[str, dict[str, str]] = field(default_factory=dict)  # stage -> codebase part -> its text, in place of golem's
+    generators: dict[str, Generator] = field(default_factory=dict)
+    zones: tuple[Zone, ...] = ()
+    allowed: tuple[str, ...] = ()  # packages a project may add without them counting as off-kit
+    review: str = ""  # the kit's review checklist: what its checks can't see (prompts/review.md)
+
+    def zone(self, path: str) -> Zone | None:
+        """The zone a file is in: the first that matches, as kit.yml orders them."""
+        return next((z for z in self.zones if z.matches(path)), None)
 
     @property
     def starter(self) -> Path | None:
@@ -155,6 +197,8 @@ def _kit(folder: Path) -> Kit:
         folder=folder, pins={str(k): str(v) for k, v in (spec.get("pins") or {}).items()},
         guards=tuple(str(g) for g in spec.get("guards") or ()), replaces=tuple(str(r) for r in spec.get("replaces") or ()),
         vars=tuple(declared), instructions=_read(folder / "prompts" / "instructions.md"), parts=_parts(folder, name),
+        generators=_generators(folder, name, spec.get("generators") or []), zones=_zones(spec.get("zones") or [], name),
+        allowed=tuple(str(d) for d in (spec.get("dependencies") or {}).get("allowed") or ()), review=_read(folder / "prompts" / "review.md"),
     )  # fmt: skip
     if kit.starter is not None:
         for path, text in _texts(kit.starter):
@@ -165,6 +209,26 @@ def _kit(folder: Path) -> Kit:
     elif kit.guards:
         raise KitError(f"{name}/kit.yml: guard files, but no starter to have them")
     return kit
+
+
+def _generators(folder: Path, name: str, listed: list) -> dict[str, Generator]:
+    """Its generators: exactly the ones kit.yml lists, each a folder in generators/."""
+    there = sorted(p.name for p in (folder / "generators").iterdir() if p.is_dir()) if (folder / "generators").is_dir() else []
+    if sorted(str(g) for g in listed) != there:
+        raise KitError(f"{name}/kit.yml: its generators ({', '.join(map(str, listed)) or 'none'}) aren't the folders in generators/ ({', '.join(there) or 'none'})")
+    try:
+        return {g: generators.load(folder / "generators" / g, f"{name}/generators/{g}") for g in there}
+    except GeneratorError as e:
+        raise KitError(str(e)) from e
+
+
+def _zones(listed: list, name: str) -> tuple[Zone, ...]:
+    found = []
+    for z in listed:
+        if not isinstance(z, dict) or set(z) - {"path", "kind", "test"} or not z.get("path") or not z.get("kind"):
+            raise KitError(f"{name}/kit.yml: a zone is {{path, kind, test}}: {z}")
+        found.append(Zone(str(z["path"]), str(z["kind"]), str(z.get("test") or "")))
+    return tuple(found)
 
 
 def _read(path: Path) -> str:

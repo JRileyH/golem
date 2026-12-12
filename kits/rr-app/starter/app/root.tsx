@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { isRouteErrorResponse, Link, Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
+import { href, isRouteErrorResponse, Link, Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
 import { site } from "~/lib/site";
 import type { Route } from "./+types/root";
 import "./app.css";
@@ -17,10 +17,10 @@ export function Layout({ children }: { children: ReactNode }) {
       <body className="min-h-screen bg-page font-sans text-ink antialiased">
         <header className="border-b border-line">
           <nav className="mx-auto flex max-w-3xl items-center gap-6 px-4 py-3">
-            <Link to="/" className="font-semibold">
+            <Link to={href("/")} className="font-semibold">
               {site.name}
             </Link>
-            <Link to="/notes" className="text-muted hover:text-ink">
+            <Link to={href("/notes")} className="text-muted hover:text-ink">
               Notes
             </Link>
           </nav>

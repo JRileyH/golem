@@ -4,13 +4,15 @@
 
 - **Kit:** golem's `rr-app` kit (`.golem/kit.json` says which version). `golem kit`
   shows its map (where each kind of thing goes), its generators and its recipes;
-  `golem kit docs stack` has the exact versions and their APIs. Build the kit's way.
+  `golem kit docs stack` has the exact versions and their APIs. Build the kit's way:
+  `golem kit add <generator> …` writes a new part with its test, leaving `KIT-TODO`s to
+  fill in.
 - **Stack:** TypeScript 7 (strictest), React Router 8 in framework mode (flat routes in
   `app/routes/`), SQLite through Node's `node:sqlite` with Drizzle ORM 1.0, zod 4,
   Tailwind 4, Vitest and Playwright, Oxlint.
 - **Run locally:** `npm ci`, then `npm run dev` (port from `PORT`, else 5173).
 - **Test:** `bin/test` runs everything CI does: types, lint, migrations check, unit
-  tests, the build, the browser journeys. One file: `npx vitest run tests/routes/notes.new.test.ts`.
+  tests, the build, the browser journeys. One file: `npx vitest run tests/routes/<route>.test.ts`.
 - **Database:** change a table in `app/db/schema/`, then `npm run db:generate -- --name <what>`.
   Never edit a migration that's on main; if `db:check` says this branch's migrations
   clash with main's, `npm run db:remake -- <what>`.

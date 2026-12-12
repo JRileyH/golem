@@ -1,0 +1,27 @@
+name: resource
+about: >-
+  A new kind of thing the app keeps: its table, its model (list, get, create, update,
+  delete, and what it accepts), the model's test. With --pages, its list, new, detail and
+  edit pages, their tests, and a component for it in a list.
+when: "The app keeps a new kind of thing (scores, games, players)."
+args:
+  - {name: name, kind: word, about: "One of it: score, game-round"}
+  - {name: plural, kind: word, about: "More than one: scores, game-rounds"}
+  - {name: pages, kind: flag, about: "Its pages too: list, new, detail, edit"}
+files:
+  - {from: schema.ts, to: "app/db/schema/{{plural}}.ts"}
+  - {from: model.server.ts, to: "app/models/{{plural}}.server.ts"}
+  - {from: model.test.ts, to: "tests/models/{{plural}}.server.test.ts"}
+  - {from: item.tsx, to: "app/components/{{plural}}/{{name.pascal}}Item.tsx", if: pages}
+  - {from: list.tsx, to: "app/routes/{{plural}}._index.tsx", if: pages}
+  - {from: list.test.ts, to: "tests/routes/{{plural}}._index.test.ts", if: pages}
+  - {from: new.tsx, to: "app/routes/{{plural}}.new.tsx", if: pages}
+  - {from: new.test.ts, to: "tests/routes/{{plural}}.new.test.ts", if: pages}
+  - {from: show.tsx, to: "app/routes/{{plural}}.$id.tsx", if: pages}
+  - {from: show.test.ts, to: "tests/routes/{{plural}}.$id.test.ts", if: pages}
+  - {from: edit.tsx, to: "app/routes/{{plural}}.$id_.edit.tsx", if: pages}
+  - {from: edit.test.ts, to: "tests/routes/{{plural}}.$id_.edit.test.ts", if: pages}
+next: >-
+  Fill in each KIT-TODO: its columns in the table, the same fields in the model's schema
+  (and, with pages, a form field for each). Then make its migration:
+  npm run db:generate -- --name {{plural.snake}}. Its tests need the migration to run.

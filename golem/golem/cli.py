@@ -3,7 +3,7 @@
     golem report KIND IMPACT "what happened, in the past tense" [--detail TEXT | --detail -]
     golem deploy status | logs [service] [tail]
     golem memory show NAME | for PATH | search WORDS… | flag NAME "why"
-    golem kit [list | choose KEY --why "…" | docs [TOPIC]]
+    golem kit [list | choose KEY --why "…" | docs [TOPIC] | add GENERATOR ARGS…]
 
 Each subcommand is a `Command` in COMMANDS: its name, a line of help, its arguments and what
 it does. Nothing a command does needs golem's web app or database: `report`, `memory` and `kit
@@ -20,7 +20,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import deploy_cli, kits, memory, reports
+from . import deploy_cli, generators, kits, memory, reports
 
 
 @dataclass(frozen=True)
@@ -247,6 +247,37 @@ def configure_kit(parser: argparse.ArgumentParser) -> None:
     sub.add_parser("docs", help="the kit's docs: the list, or one in full (`stack` is its versions and their APIs)").add_argument(
         "topic", nargs="?", default=""
     )
+    add = sub.add_parser("add", help="write one of the kit's generators' files: `golem kit add form scores.new` (`golem kit` lists them)")
+    add.add_argument("generator")
+    add.add_argument("values", nargs=argparse.REMAINDER, help="its arguments, in order, then any --flag")
+
+
+def project_root(start: Path) -> Path | None:
+    """The checkout a worker is in: the nearest folder up with the kit's `.golem/kit.json`."""
+    return next((d for d in (start, *start.parents) if (d / ".golem" / "kit.json").is_file()), None)
+
+
+def run_add(kit: kits.Kit, args: argparse.Namespace) -> int:
+    gen = kit.generators.get(args.generator)
+    if gen is None:
+        print(f"The {kit.key} kit has no generator {args.generator}. Its generators: {', '.join(kit.generators) or 'none'}.", file=sys.stderr)
+        return 2
+    root = project_root(Path.cwd())
+    if root is None:
+        print("Run it in the project's checkout: no .golem/kit.json here or above.", file=sys.stderr)
+        return 1
+    try:
+        given = gen.parse(list(args.values))
+        written = generators.write(root, gen.plan(given))
+    except generators.GeneratorError as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    print("Wrote:\n" + "\n".join(f"  {p}" for p in written))
+    if text := gen.next_for(given):
+        print(f"\nNext: {text}")
+    if gen.recipe:
+        print(f"Read first: golem kit docs {gen.recipe}")
+    return 0
 
 
 def run_kit(args: argparse.Namespace, env: Mapping[str, str]) -> int:
@@ -288,6 +319,8 @@ def run_kit(args: argparse.Namespace, env: Mapping[str, str]) -> int:
     if kit is None:
         print(f"This project is on {key}, a kit this golem doesn't have.", file=sys.stderr)
         return 1
+    if args.do == "add":
+        return run_add(kit, args)
     if args.do == "docs":
         if not args.topic:
             print("\n".join(f"golem kit docs {t}" for t in kit.docs()) or f"The {kit.key} kit has no docs.")
@@ -304,6 +337,13 @@ def run_kit(args: argparse.Namespace, env: Mapping[str, str]) -> int:
     pinned = env.get("GOLEM_KIT_VERSION", "")
     note = f" (this project's starter was {pinned})" if pinned and pinned != kit.version else ""
     print(f"{kit.name} ({kit.label}){note}\n\n{kit.instructions or kit.about}\n")
+    if kit.generators:
+        print("Generators (each writes new files, with their tests, and never overwrites):\n")
+        for gen in kit.generators.values():
+            print(f"  {gen.usage()}\n    {gen.about}\n    When: {gen.when}")
+            for a in gen.args:
+                print(f"    {a.usage()}: {a.about}")
+        print()
     if kit.docs():
         print("Docs: " + ", ".join(f"`golem kit docs {t}`" for t in kit.docs()))
     return 0

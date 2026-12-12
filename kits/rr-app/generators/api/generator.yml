@@ -1,0 +1,11 @@
+name: api
+about: A resource route (JSON in and out, no page), with its body's checks and its test.
+when: "Something calls the app without a browser page: a webhook, a script, a fetch from a page's own code."
+args:
+  - {name: path, kind: route, about: "The route, as a flat-routes file name: api.scores, api.scores.$id"}
+files:
+  - {from: route.ts, to: "app/routes/{{path}}.ts"}
+  - {from: route.test.ts, to: "tests/routes/{{path}}.test.ts"}
+next: >-
+  Fill in each KIT-TODO: what it answers (through a model), what it accepts, what it does.
+  Delete the loader or the action if it doesn't take that method. Its URL is {{path.url}}.

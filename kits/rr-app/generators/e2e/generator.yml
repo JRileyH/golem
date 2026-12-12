@@ -1,0 +1,10 @@
+name: e2e
+about: A journey through the app in a real browser, run by bin/test and CI.
+when: "A path through the app that must keep working (the main thing it's for, a sign-up). Keep them few."
+args:
+  - {name: name, kind: word, about: "What the journey is: add-a-score"}
+files:
+  - {from: journey.spec.ts, to: "tests/e2e/{{name}}.spec.ts"}
+next: >-
+  Fill in the KIT-TODO: the journey as someone would take it, finding things by role and
+  label (getByRole, getByLabel). It runs against the built app, on an empty database.

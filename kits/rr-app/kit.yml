@@ -37,9 +37,11 @@ pins:
 dependencies:
   allowed: []
 
-generators: []  # K2
+generators: [api, component, e2e, form, page, resource]
 
 # The map, as code: what lives where. Kit rules read this (K3).
+# Every file a project has is in one (the first that matches) or is a guard file; the custom
+# zone is for what fits nothing else.
 zones:
   - {path: "app/routes/*.tsx", kind: route, test: "tests/routes/{stem}.test.ts"}
   - {path: "app/routes/*.ts", kind: resource-route, test: "tests/routes/{stem}.test.ts"}
@@ -53,10 +55,19 @@ zones:
   - {path: "app/custom/**", kind: custom}
   - {path: "tests/routes/*.test.ts", kind: test}
   - {path: "tests/models/*.test.ts", kind: test}
-  - {path: "tests/components/**", kind: test}
+  - {path: "tests/components/*/*.test.tsx", kind: test}
   - {path: "tests/e2e/*.spec.ts", kind: journey}
+  - {path: "app/root.tsx", kind: document}
+  - {path: "app/auth/*.server.ts", kind: auth}
   - {path: "docs/**", kind: docs}
   - {path: "public/**", kind: asset}
+  - {path: "deploy/compose.yml", kind: deploy}
+  - {path: "package.json", kind: project}
+  - {path: "package-lock.json", kind: project}
+  - {path: "README.md", kind: project}
+  - {path: "AGENTS.md", kind: project}
+  - {path: "CLAUDE.md", kind: project}
+  - {path: ".gitignore", kind: project}
 
 # Files the kit owns: they must match the kit's copy, vars filled in (K3).
 guards:

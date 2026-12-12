@@ -1,0 +1,12 @@
+name: form
+about: A page with a form that saves something, with its action, its fields' checks and its test.
+when: "People make or change something on a page. A new kind of thing, kept in the database, is resource --pages."
+args:
+  - {name: path, kind: route, about: "The route, as a flat-routes file name: scores.new, settings, games.$id_.edit"}
+files:
+  - {from: route.tsx, to: "app/routes/{{path}}.tsx"}
+  - {from: route.test.ts, to: "tests/routes/{{path}}.test.ts"}
+next: >-
+  Fill in each KIT-TODO: the fields (if it saves through a model, use the model's schema
+  instead of the one in the route), what the action saves, where it goes after, the title.
+  Then its test: that it saved. Link to it with href("{{path.url}}").

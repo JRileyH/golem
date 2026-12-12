@@ -542,11 +542,16 @@ project ever ships a notes table it doesn't need.
 | Generator | Makes | For |
 | --- | --- | --- |
 | `page <route>` | A route with a loader and a page, its test | Showing something |
-| `form <route> [--model m]` | A route with a loader, an action, a zod schema and a form, its test | Creating or editing something |
-| `resource <name>` | A table, its model (list, get, create, update, delete), its migration, the model's test; `--pages` adds its list, detail, new and edit routes | A new kind of thing the app keeps |
+| `form <route>` | A route with an action, a zod schema and a form, its test | Making or changing something on a page |
+| `resource <one> <many> [--pages]` | A table, its model (list, get, create, update, delete, and its zod schema), the model's test; `--pages` adds its list, new, detail and edit routes, their tests, and a list item component | A new kind of thing the app keeps |
 | `api <route>` | A resource route (JSON in and out, a zod schema), its test | Webhooks, endpoints for scripts |
-| `component <name> [--feature f]` | A component and its test | A part of a page with behaviour of its own |
+| `component <feature> <Name>` | A component and its test (rendered to markup) | A part of a page used in more than one place |
 | `e2e <name>` | A Playwright journey | A path through the app that must keep working |
+
+A generator can't run `drizzle-kit`, so `resource`'s `next` says to make the migration
+(`npm run db:generate -- --name <many>`). The edit page is `<many>.$id_.edit`: the
+trailing `_` stops it nesting inside the detail page's layout. Plural forms are
+arguments, not English rules: `resource person people`.
 
 ### Migrations
 
@@ -692,22 +697,23 @@ Once two or three built-in kits have shown what a kit is:
 
 ## Build order
 
-Timeboxed, with a throwaway first and a kill line: **if `rr-app` projects aren't
-clearly cheaper per change than `none` by the bench's sixth change (tokens, fix loops,
-conflicts), stop and rethink before K2.**
+Built straight through, K0 to K7, then one full test of the whole thing: a real app
+built on a kit by golem's workers, then a read of every worker's log and of the code it
+made (the Architect's call, 2026-12-12). Cost per change isn't the bar: a kit's case is
+the code staying one shape, checked, as it grows. Only if a kit project turns out
+extraordinarily more expensive than kit-less do we stop and work out why.
 
 | Step | What | Done when |
 | --- | --- | --- |
 | **K0** | `rr-app` starter by hand, as a template repo: the stack, its project checks, the example feature, Dockerfile, build workflow; the stack card's first draft | It passes `bin/test`, CI builds the image, the deployer runs it, the widget shows. **Local half done 2026-12-12** (`kits/rr-app/`, 0.1.0): `bin/test` green from a clean filled-in copy, image runs at 37 MB and keeps its data, amd64 build from arm64 loads, golem's lint passes. CI, deployer and widget on a real box still to do |
 | **K1** | Kits in golem, the least that works: `kits/`, `kit.yml`, `none`, `Project.kit`, the `starter` block, `golem kit choose`, `instructions.md` in prompts | A new project on Auto gets `rr-app`'s starter and the map in every step. **Built 2026-12-12**, tested with golem's fakes: `kits.py`, the `starter` block, `golem kit` (map, `list`, `choose`, `docs`), the Kit field, `stages.yml`'s `codebase` (only `builds.skeleton` so far: K4 marks the rest). The final test proves it on a real box |
-| **Bench 1** | The bench on `none` and on `rr-app` (starter and map only) | The kill line, decided |
-| **K2** | Generators and `golem kit add`; `golem kit selftest` | Workers use them unprompted in the bench's changes |
+| **K2** | Generators and `golem kit add`; `golem kit selftest` | Workers use them unprompted in the bench's changes. **Generators and `golem kit add` built 2026-12-12**: all six of `rr-app`'s, run together on a fresh starter, pass its whole `bin/test` (types, lint, 25 tests, build, journeys). `selftest` comes with K3, since it runs the kit rules |
 | **K3** | Kit rules in the lint: guards, zones, pairs, todos, custom, pins | A worker loosening `tsconfig.json` is stopped before push |
 | **K4** | Process and codebase parts: `stages.yml`, layering, `none` takes `new-repo.md`'s stack text, mode sets limited | golden composed prompts show the split |
-| **Bench 2** | The bench again, full kit | Results in `learnings.md`; what to tune next |
 | **K5** | Upgrade kit job, tested with a kit minor that turns on a React Router future flag | A project moves versions with its tests passing, staged |
 | **K6** | Switch kits job, tested on a `none` project | A `none` app rebuilt on `rr-app`, its behaviour checks passing |
 | **K7** | Installable kits | A kit installed from a repo, at a tag |
+| **Final test** | A real app on `rr-app`, from the New project form through a few changes; every worker's log and the code read after | What it shows goes in `learnings.md`, and what to tune next |
 
 The web app's parts (Kit field, project page, Settings → Kits) come with the step that
 needs each.
@@ -728,6 +734,6 @@ needs, type-aware ones too). `learnings.md` has what K0 showed.
    yes, and needing one is a kit change, or the custom route. Revisit if it bites.
 4. **The design pass on `rr-app`**: its guide becomes `docs/design.md` as now; its
    restyle edits `app/styles/theme.css` and the UI parts. The kit's `makes.restyle`
-   part says so. Check it in Bench 1.
-5. **Off-kit share's threshold** for a report to triage. Pick after Bench 2, from
+   part says so. Check it in the final test.
+5. **Off-kit share's threshold** for a report to triage. Pick after the final test, from
    real numbers.

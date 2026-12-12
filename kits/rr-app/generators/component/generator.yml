@@ -1,0 +1,13 @@
+name: component
+about: A component of a feature (or of the kit's shared UI, with feature ui), and its test.
+when: "A part of a page that's used in more than one place, or has behaviour of its own."
+args:
+  - {name: feature, kind: word, about: "The feature it's part of: its folder in app/components/ (ui for a shared part)"}
+  - {name: name, kind: pascal, about: "Its name: ScoreBoard"}
+files:
+  - {from: component.tsx, to: "app/components/{{feature}}/{{name}}.tsx"}
+  - {from: component.test.tsx, to: "tests/components/{{feature}}/{{name}}.test.tsx"}
+next: >-
+  Fill in each KIT-TODO: its props and what it draws. It draws what it's given: data comes
+  from the route's loader, never a model. Its test renders it to markup; what it does when
+  clicked is a journey's to check (golem kit add e2e).

@@ -1,0 +1,12 @@
+name: page
+about: A page at a URL that shows something, with its loader and its test.
+when: "A page that only shows things (a list, a detail, a dashboard). For one with a form, use form."
+args:
+  - {name: path, kind: route, about: "The route, as a flat-routes file name: scores, scores.$id, games._index"}
+files:
+  - {from: route.tsx, to: "app/routes/{{path}}.tsx"}
+  - {from: route.test.ts, to: "tests/routes/{{path}}.test.ts"}
+next: >-
+  Fill in each KIT-TODO: what the loader loads (through a model), and the page that draws it,
+  with the components in app/components/. Then its test: what it should load. Link to it with
+  href("{{path.url}}").

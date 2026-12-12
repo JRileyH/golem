@@ -79,3 +79,18 @@ that doesn't choose leaves the project kit-less and files a report. Still to pro
 the final test: a real worker runs `golem kit choose`, the starter's commit reaches
 main and CI, the skeleton step remakes the notes migration, and the deploy shows the
 widget (K0's live half).
+
+## 2026-12-12: K2, generators that compile before they're filled in
+
+Saw: generated code can type-check, lint clean and pass its tests with only
+`KIT-TODO` comments left to fill in, if each placeholder is a real value (an empty
+loader result, a `title` column) rather than a gap. Tests for routes with params broke
+first: `Record<string, string>` isn't `{ id: string }`, so `tests/support/args.ts`
+takes params with their exact type. Flat routes nest `scores.$id.edit` inside
+`scores.$id`'s layout, where it never shows without an `<Outlet />`; `scores.$id_.edit`
+doesn't nest. The starter's own nav used plain `to="/notes"` strings, against its
+own rule.
+Changed: rr-app's six generators; `args.ts` overloads; `$id_` for edit pages;
+component tests are `.tsx`, rendered to markup (Vitest takes `.tsx`); the skeleton step
+deletes the notes example and makes the project's first kind of thing with
+`resource --pages` instead of reshaping notes by hand.

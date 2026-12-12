@@ -133,7 +133,7 @@ def test_a_kit_picked_on_the_form_is_laid_down_after_the_spec_and_every_step_bui
         scaffold = golem.harness.calls[-1]
         assert scaffold.label == "scaffold"
         assert "golem has laid\nthe kit's starter down" in scaffold.prompt and "Follow skills/new-repo.md" not in scaffold.prompt
-        assert "| A page or form at a URL |" in scaffold.prompt  # the map, in every step
+        assert "| A page with a form |" in scaffold.prompt  # the map, in every step
 
     run(go())
 
@@ -230,7 +230,7 @@ def test_golem_kit_choose_is_once_and_only_for_a_kit_golem_has(tmp_path, capsys)
 def test_golem_kit_shows_the_map_and_the_docs(tmp_path, capsys):
     assert cli.main(["kit"], env_for(tmp_path, "rr-app", "0.0.9")) == 0
     shown = capsys.readouterr().out
-    assert "React Router app (rr-app" in shown and "starter was 0.0.9" in shown and "| A table |" in shown and "golem kit docs stack" in shown
+    assert "React Router app (rr-app" in shown and "starter was 0.0.9" in shown and "| A table's change |" in shown and "golem kit docs stack" in shown
     assert cli.main(["kit", "docs", "stack"], env_for(tmp_path, "rr-app")) == 0 and "React Router" in capsys.readouterr().out
     assert cli.main(["kit", "docs", "../kit"], env_for(tmp_path, "rr-app")) == 1  # only its own docs
     assert cli.main(["kit"], env_for(tmp_path)) == 0 and "no kit yet" in capsys.readouterr().out
