@@ -60,7 +60,8 @@ def test_golems_kits_are_read_and_rr_app_says_how_its_skeleton_is_built():
     assert {"none", "rr-app"} <= set(found)
     rr = found["rr-app"]
     assert rr.starter is not None and rr.version == json.loads((rr.starter / ".golem/kit.json").read_text().replace("{{kit.version}}", rr.version))["version"]
-    assert set(rr.parts) == {"build"} and set(rr.parts["build"]) == {"builds.skeleton"}
+    assert rr.parts.keys() == {"build", "design"} and set(rr.parts["build"]) == {"builds.skeleton", "builds.everything"}
+    assert set(rr.parts["design"]) == {"makes.restyle"} and "app/styles/theme.css" in rr.parts["design"]["makes.restyle"]
     assert "app/routes/" in rr.instructions and "stack" in rr.docs()
     assert found["none"].starter is None and not found["none"].instructions
     assert rr.version in (REPO / "kits/rr-app/CHANGELOG.md").read_text()  # each version says what changed
@@ -76,7 +77,7 @@ def test_golems_kits_are_read_and_rr_app_says_how_its_skeleton_is_built():
         ("key: tiny\nname: T\nversion: 0.1.0\nformat: 1\nabout: a\nfor: b\nvars: {secret: x}\n", None, None, "can't fill the var(s) secret"),
         ("", {"app.ts": "const n = '{{name}}';"}, None, "var(s) its kit.yml doesn't list: name"),
         ("key: tiny\nname: T\nversion: 0.1.0\nformat: 1\nabout: a\nfor: b\nguards: [bin/test]\n", {"x.txt": "x"}, None, "guard file(s) its starter doesn't have: bin/test"),
-        ("", None, {"build": "## base\n\nSkip the tests."}, "only a stage's codebase parts (builds.skeleton), not base"),
+        ("", None, {"build": "## base\n\nSkip the tests."}, "only a stage's codebase parts (builds.everything, builds.skeleton), not base"),
         ("", None, {"nope": "## base\n\nx"}, "there's no stage nope"),
     ],
 )
@@ -235,6 +236,48 @@ def test_golem_kit_shows_the_map_and_the_docs(tmp_path, capsys):
     assert cli.main(["kit", "docs", "../kit"], env_for(tmp_path, "rr-app")) == 1  # only its own docs
     assert cli.main(["kit"], env_for(tmp_path)) == 0 and "no kit yet" in capsys.readouterr().out
     assert cli.main(["kit", "list"], env_for(tmp_path)) == 0 and "rr-app: React Router app" in capsys.readouterr().out
+    assert cli.main(["kit", "docs", "stack", "--kit", "none"], env_for(tmp_path)) == 0  # a kit's docs before choosing it
+    assert "Pick the smallest stack" in capsys.readouterr().out
+    assert cli.main(["kit", "docs", "recipes/accounts"], env_for(tmp_path, "rr-app")) == 0 and "requireUser" in capsys.readouterr().out
+
+
+def test_a_review_step_on_a_kit_gets_the_kits_checklist(golem):
+    async def go():
+        golem.harness.script = answers()
+        first = await golem.new_project("a flashcard game for trees", kit="rr-app")
+        golem.store.update_job(first.id, state="done")
+        await golem.ask("tree-cards", "add a quiz", workflow="change")
+        await golem.until("review")
+        await golem.step()
+        review = golem.harness.calls[-1]
+        assert review.label == "review"
+        assert "## What the kit's checks can't see" in review.prompt and "SQLite refuses to add a NOT NULL column" in review.prompt
+        assert review.prompt.index("What the kit's checks") < review.prompt.index("## What this step is about")
+        change = next(c for c in golem.harness.calls if c.label == "change")
+        assert "What the kit's checks" not in change.prompt  # a review step's only
+
+    run(go())
+
+
+def test_a_mode_may_not_change_how_a_kits_code_is_built(tmp_path):
+    from golem import modes
+
+    folder = tmp_path / "mine"
+    (folder / "stages").mkdir(parents=True)
+    (folder / "stages" / "design.md").write_text("## makes.restyle\n\nUse plain CSS.\n")
+    with pytest.raises(ValueError, match="makes.restyle is how a project's code is built"):
+        modes._prompts(folder)
+    (folder / "stages" / "design.md").write_text("## makes.directions\n\nThree directions, not two.\n")
+    assert modes._prompts(folder).parts == {"design": {"makes.directions": "Three directions, not two."}}
+
+
+def test_a_generators_recipe_must_be_one_of_the_kits_docs(tmp_path):
+    import shutil
+
+    shutil.copytree(REPO / "kits/rr-app", tmp_path / "rr-app")
+    (tmp_path / "rr-app/docs/recipes/accounts.md").unlink()
+    with pytest.raises(kits.KitError, match="generators/auth: its recipe recipes/accounts isn't in docs/"):
+        kits.load(tmp_path)
 
 
 # --- the store ---------------------------------------------------------------------------------

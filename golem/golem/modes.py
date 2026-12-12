@@ -230,6 +230,9 @@ def _prompts(folder: Path) -> Prompts:
         names, bodies = stages.SECTION_RE.findall(text), stages.SECTION_RE.split(text)[2::2]
         if unknown := set(names) - set(known[stage]):
             raise ValueError(f"modes/prompts/{folder.name}/stages/{path.name}: {stage} has no part {', '.join(sorted(unknown))}")
+        if codebase := set(names) & stages.catalog()[stage].codebase:
+            raise ValueError(f"modes/prompts/{folder.name}/stages/{path.name}: {', '.join(sorted(codebase))} is how a project's code is "
+                             "built, the project's kit's to say (kits/), not a mode's")
         parts[stage] = {n: b.strip() for n, b in zip(names, bodies, strict=True) if b.strip()}
     instructions = folder / "instructions.md"
     return Prompts(folder.name, spec["name"], str(spec.get("about") or "").strip(),

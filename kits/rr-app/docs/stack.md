@@ -51,6 +51,9 @@ these versions, and every API in it was checked by building with them.
   with `migration.sql` and `snapshot.json`, and no journal. Make one with
   `npm run db:generate -- --name <what it does>` after changing the schema; never write
   or edit one by hand, and never touch one that's on main. They run when the app starts.
+- **A new column on a table with rows** needs `.default(…)` or to allow null: SQLite
+  can't add a NOT NULL column without a default, and the live database has rows even
+  when the tests' empty ones don't.
 - **Clashes:** `npm run db:check` fails when this branch's migrations clash with
   main's (both altering one column). Fix it with `npm run db:remake -- <name>`, which
   throws away this branch's own migrations and makes one on top of main's.

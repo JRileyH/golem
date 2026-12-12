@@ -35,6 +35,7 @@ CARE = ("quick", "usual", "thorough")
 SECTION_RE = re.compile(r"^## +(\S+) *$", re.M)
 EXTRA_HEAD = "Also, for this step:"
 ABOUT_HEAD = "## What this step is about"
+KIT_HEAD = "## What the kit's checks can't see"  # a kit's review checklist (kits.py)
 PARA_RE = re.compile(r"\n\s*\n")
 
 
@@ -191,9 +192,10 @@ def setting_keys() -> tuple[str, ...]:
     return tuple(dict.fromkeys(s.key for stage in catalog().values() for s in stage.settings))
 
 
-def compose(node: dict, parts: dict[str, str], about_text: str = "", variant: str = "") -> str:
+def compose(node: dict, parts: dict[str, str], about_text: str = "", variant: str = "", kit_text: str = "") -> str:
     """What a stage block tells its agent: golem's parts for its settings, in order (what its
-    message should say last), then its own extra instructions, then what the step is about."""
+    message should say last), then its project's kit's words for the stage (its review checklist),
+    then its own extra instructions, then what the step is about."""
     stage = catalog().get(node.get("stage") or "")
     if stage is None:
         return node.get("instructions") or ""
@@ -201,6 +203,8 @@ def compose(node: dict, parts: dict[str, str], about_text: str = "", variant: st
     paras = [p.strip() for name in names for p in PARA_RE.split(parts.get(name, ""))]
     # What its message should say ends golem's text, whichever part said it.
     pieces = [p for p in paras if not p.startswith("Message:")] + [p for p in paras if p.startswith("Message:")]
+    if kit_text.strip():
+        pieces.append(f"{KIT_HEAD}\n\n{kit_text.strip()}")
     if extra := (node.get("extra") or "").strip():
         pieces.append(f"{EXTRA_HEAD}\n\n{extra}")
     if about_text.strip():

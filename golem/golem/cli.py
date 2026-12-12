@@ -246,9 +246,9 @@ def configure_kit(parser: argparse.ArgumentParser) -> None:
     choose = sub.add_parser("choose", help="choose a new project's kit (its plan step, on Auto): golem lays its starter down next")
     choose.add_argument("key")
     choose.add_argument("--why", required=True, help="one line: why this kit fits what the Architect asked for")
-    sub.add_parser("docs", help="the kit's docs: the list, or one in full (`stack` is its versions and their APIs)").add_argument(
-        "topic", nargs="?", default=""
-    )
+    docs = sub.add_parser("docs", help="the kit's docs: the list, or one in full (`stack` is its versions and their APIs)")
+    docs.add_argument("topic", nargs="?", default="")
+    docs.add_argument("--kit", default="", help="another kit's docs: to read one before choosing it")
     test = sub.add_parser("selftest", help="prove a kit: its starter and every generator, through golem's lint and bin/test (needs Node)")
     test.add_argument("key")
     test.add_argument("--into", default="", help="an empty folder to build it in (a new temporary one otherwise)")
@@ -286,6 +286,25 @@ def run_add(kit: kits.Kit, args: argparse.Namespace) -> int:
     return 0
 
 
+def run_docs(found: dict[str, kits.Kit], key: str, topic: str) -> int:
+    if not key:
+        print("This project has no kit yet: name one (`golem kit docs stack --kit rr-app`; `golem kit list` lists them).", file=sys.stderr)
+        return 1
+    kit = found.get(key)
+    if kit is None:
+        print(f"golem has no kit called {key}. Its kits: {', '.join(found)}.", file=sys.stderr)
+        return 2
+    if not topic:
+        print("\n".join(f"golem kit docs {t}" for t in kit.docs()) or f"The {kit.key} kit has no docs.")
+        return 0
+    text = kit.doc(topic)
+    if text is None:
+        print(f"The {kit.key} kit has no doc {topic}. Its docs: {', '.join(kit.docs()) or 'none'}.", file=sys.stderr)
+        return 1
+    print(text, end="")
+    return 0
+
+
 def run_kit(args: argparse.Namespace, env: Mapping[str, str]) -> int:
     if env.get("GOLEM_KITS"):
         kits.use(Path(env["GOLEM_KITS"]))
@@ -315,7 +334,7 @@ def run_kit(args: argparse.Namespace, env: Mapping[str, str]) -> int:
             return 2
         kits.write_choice(Path(env["GOLEM_KIT_CHOICE"]), args.key, why[:300])
         chosen = found[args.key]
-        then = "golem builds it the way skills/new-repo.md says." if chosen.key == kits.NONE else f"golem lays the {chosen.name} starter down after this step."
+        then = "choose its stack: `golem kit docs stack --kit none`." if chosen.key == kits.NONE else f"golem lays the {chosen.name} starter down after this step."
         print(f"Chosen: {chosen.key}. {then} Choosing again before then replaces it.")
         return 0
     if args.do == "selftest":
@@ -328,6 +347,8 @@ def run_kit(args: argparse.Namespace, env: Mapping[str, str]) -> int:
             print(f"✗ {p}", file=sys.stderr)
         print(f"{'✗' if problems else '✓'} {found[args.key].label}: " + (f"{len(problems)} problem(s)" if problems else "proven") + f" (in {root})")
         return 1 if problems else 0
+    if args.do == "docs":
+        return run_docs(found, args.kit or key, args.topic)
     if not key:
         print("This project has no kit yet: a new project's plan step chooses one (`golem kit list`, then `golem kit choose`).")
         return 0
@@ -337,18 +358,9 @@ def run_kit(args: argparse.Namespace, env: Mapping[str, str]) -> int:
         return 1
     if args.do == "add":
         return run_add(kit, args)
-    if args.do == "docs":
-        if not args.topic:
-            print("\n".join(f"golem kit docs {t}" for t in kit.docs()) or f"The {kit.key} kit has no docs.")
-            return 0
-        text = kit.doc(args.topic)
-        if text is None:
-            print(f"The {kit.key} kit has no doc {args.topic}. Its docs: {', '.join(kit.docs()) or 'none'}.", file=sys.stderr)
-            return 1
-        print(text, end="")
-        return 0
     if kit.key == kits.NONE:
-        print("This project is kit-less: build it as skills/new-repo.md says, and as its AGENTS.md says it's built.")
+        print("This project is kit-less: build it as its AGENTS.md says it's built, with the shape every golem project has "
+              "(skills/new-repo.md). `golem kit docs stack` says how a kit-less project picks its stack.")
         return 0
     pinned = env.get("GOLEM_KIT_VERSION", "")
     note = f" (this project's starter was {pinned})" if pinned and pinned != kit.version else ""

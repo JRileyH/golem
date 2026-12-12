@@ -28,15 +28,11 @@ a worker's step:
 
 ## Stack
 
-Pick the smallest stack that does the job well:
+A project on a kit (`golem kit`) has its stack and this shape from its kit's starter:
+its files are already right, and `AGENTS.md` says what the kit owns. A kit-less one
+(`none`) picks its own: `golem kit docs stack --kit none` says how.
 
-- **Static site** (plain HTML/CSS/JS, or a Vite build) served by `nginx:1.29-alpine`.
-  Best for games, tools and anything that can keep state in the browser
-  (`localStorage`).
-- **Small server** (Node or Python) when it needs shared data or server work.
-  SQLite in a named volume before reaching for Postgres.
-
-Whatever you pick, the app listens on `0.0.0.0` on one port, given in
+Whatever the stack, the app listens on `0.0.0.0` on one port, given in
 `golem.port`.
 
 Other projects' workers serve on the same machine as you (skills/browser.md), so

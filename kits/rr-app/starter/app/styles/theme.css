@@ -5,6 +5,7 @@
   --color-page: oklch(98.5% 0.002 248);
   --color-ink: oklch(21% 0.034 265);
   --color-muted: oklch(55% 0.027 265);
+  --color-surface: oklch(100% 0 0);
   --color-line: oklch(92.8% 0.006 265);
   --color-brand: oklch(55% 0.2 265);
   --color-brand-ink: oklch(98.5% 0.002 248);

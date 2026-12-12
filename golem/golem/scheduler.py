@@ -1042,7 +1042,8 @@ class Scheduler:
             parts = block.get("parts") or parts_for(block, modes.load()[modes.DEFAULT].prompts)
             if kit is not None:  # the project's kit's codebase parts, now: on Auto it was only chosen during this job
                 parts = kit.stage_parts(block["stage"], parts)
-            text = stages.compose(block, parts, found.text, found.variant)
+            checklist = kit.review if kit is not None and block["stage"] == "review" else ""
+            text = stages.compose(block, parts, found.text, found.variant, checklist)
         if "$problem" in text:
             return intro, Template(text).safe_substitute(problem=step.problem or "(nothing reported)")
         if step.problem:

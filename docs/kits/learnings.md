@@ -105,3 +105,18 @@ say so otherwise. `AGENTS.md` mentions `KIT-TODO` and `@ts-ignore`, so those rul
 code files only, never docs.
 Changed: `kitrules.py`, run from golem's lint for a project on a kit with a starter;
 `golem kit selftest`; golem's CI proves each kit before building images.
+
+## 2026-12-12: K4, process and codebase parts
+
+Saw: the kit's own lint refused two snippets in the first draft of the recipes (a `!`
+on an array index, an `as` cast to a key type): recipe code a worker copies has to pass
+the same checks as generated code, so each recipe's code was run in a sandbox before it
+was written down. `react-router reveal entry.server` gives a file the starter's
+`noUnusedParameters` refuses (`loadContext`), so the background-work recipe says to
+drop it. Auth needs no session secret: the cookie holds a random id and the database
+only its SHA-256, so a stolen database can't be used to sign in, and there's no secret
+in the data volume to lose.
+Changed: `codebase` marks three parts; modes can't change them; `review.md` reaches
+review steps under "What the kit's checks can't see"; the `auth` generator; recipes;
+`golem kit docs --kit`; a `surface` token so the starter's cards and fields follow a
+dark theme.

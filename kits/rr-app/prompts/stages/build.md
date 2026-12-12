@@ -24,3 +24,18 @@ kit's example. Make it this project's:
    `npm run start` on your port) and check the page in the browser (skills/browser.md).
 
 Leave the kit's own files as they are (`AGENTS.md` lists them).
+
+## builds.everything
+
+1. Write a short spec paragraph in `README.md` (what it is, what it does), under the
+   live URL. Put the Architect's request word for word in `docs/brief.md`.
+2. golem has laid the kit's starter down: read `AGENTS.md`, `golem kit` and
+   `golem kit docs stack`, then delete the notes example (table, model, routes,
+   component, tests, journey, and its migration folder).
+3. Build the whole thing in one pass with the kit's generators (`resource --pages` for
+   each kind of thing it keeps, `page`, `form`, `component`, a journey through the main
+   thing it's for), filling in every `KIT-TODO`, and fix what's broken or ugly in the
+   browser at phone size.
+
+Message: one or two sentences on what the Architect can do on the site. It's what they
+read when golem tells them it's done.

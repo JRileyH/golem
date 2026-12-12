@@ -203,6 +203,9 @@ def _kit(folder: Path) -> Kit:
         allowed=tuple(str(d) for d in (spec.get("dependencies") or {}).get("allowed") or ()), review=_read(folder / "prompts" / "review.md"),
         **_selftest(folder, name),
     )  # fmt: skip
+    for gen in kit.generators.values():
+        if gen.recipe and gen.recipe not in kit.docs():
+            raise KitError(f"{name}/generators/{gen.name}: its recipe {gen.recipe} isn't in docs/")
     for run in kit.selftest:
         gen = kit.generators.get(run[0])
         if gen is None:

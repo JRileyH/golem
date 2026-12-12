@@ -1,0 +1,27 @@
+name: auth
+about: >-
+  Accounts: people sign up with an email and a password, log in and out. Its users and
+  sessions tables and models, password hashing, the session cookie, the signup, login
+  and logout routes, and all their tests.
+when: "The app needs to know who's using it: their own data, or things only some people may do."
+args: []
+files:
+  - {from: users.schema.ts, to: "app/db/schema/users.ts"}
+  - {from: sessions.schema.ts, to: "app/db/schema/sessions.ts"}
+  - {from: users.server.ts, to: "app/models/users.server.ts"}
+  - {from: users.test.ts, to: "tests/models/users.server.test.ts"}
+  - {from: sessions.server.ts, to: "app/models/sessions.server.ts"}
+  - {from: sessions.test.ts, to: "tests/models/sessions.server.test.ts"}
+  - {from: password.server.ts, to: "app/auth/password.server.ts"}
+  - {from: session.server.ts, to: "app/auth/session.server.ts"}
+  - {from: signup.tsx, to: "app/routes/signup.tsx"}
+  - {from: signup.test.ts, to: "tests/routes/signup.test.ts"}
+  - {from: login.tsx, to: "app/routes/login.tsx"}
+  - {from: login.test.ts, to: "tests/routes/login.test.ts"}
+  - {from: logout.ts, to: "app/routes/logout.ts"}
+  - {from: logout.test.ts, to: "tests/routes/logout.test.ts"}
+next: >-
+  Make its migration (npm run db:generate -- --name accounts), then wire it in as the
+  recipe says: who's signed in in the nav (a loader in app/root.tsx), and requireUser in
+  the loaders and actions of every page that's someone's own.
+recipe: recipes/accounts

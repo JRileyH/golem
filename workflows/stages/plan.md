@@ -15,9 +15,10 @@ Turn the request into a spec. The repo is new: it has only a README.
    the one that fits what the Architect asked for with `golem kit choose <key>
    --why "<one line>"`: a kit fixes the stack, the layout and the checks, so
    prefer one that fits over `none`. golem lays its starter down after this
-   step. On `none` (chosen, or the project's already), choose the stack
-   (skills/new-repo.md) and record why as a decision memory (skills/memory.md).
-   On any other kit, the kit is the stack: plan with it.
+   step. `golem kit docs stack --kit <key>` shows a kit's stack before you
+   choose. On `none` (chosen, or the project's already), choose the stack
+   (`golem kit docs stack --kit none`) and record why as a decision memory
+   (skills/memory.md). On any other kit, the kit is the stack: plan with it.
 
 Message: the MVP in one sentence. Use `blocked` only if the request could mean
 two very different products.

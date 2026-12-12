@@ -37,7 +37,7 @@ pins:
 dependencies:
   allowed: []
 
-generators: [api, component, e2e, form, page, resource]
+generators: [api, auth, component, e2e, form, page, resource]
 
 # The map, as code: what lives where. Kit rules read this (K3).
 # Every file a project has is in one (the first that matches) or is a guard file; the custom
@@ -58,6 +58,8 @@ zones:
   - {path: "tests/components/*/*.test.tsx", kind: test}
   - {path: "tests/e2e/*.spec.ts", kind: journey}
   - {path: "app/root.tsx", kind: document}
+  - {path: "app/entry.server.tsx", kind: document}
+  - {path: "app/entry.client.tsx", kind: document}
   - {path: "app/auth/*.server.ts", kind: auth}
   - {path: "docs/**", kind: docs}
   - {path: "public/**", kind: asset}

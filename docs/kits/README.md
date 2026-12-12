@@ -248,7 +248,8 @@ Workers run them with the `golem` command they already use (`golem report`,
 ```sh
 golem kit                       # the map, the generators and what each is for
 golem kit add form todos.new    # write a generator's files
-golem kit docs recipes/auth     # a recipe, the stack card, or upstream docs
+golem kit docs recipes/accounts # a recipe, the stack card, or upstream docs
+golem kit docs stack --kit none # another kit's docs, to read before choosing it
 golem kit check                 # golem's kit rules on the checkout, now (the lint runs them anyway)
 ```
 
@@ -475,7 +476,7 @@ golem's projects are. Static sites and games stay on `none` until their own kits
 | Styles | Tailwind 4, the kit's own small set of UI parts | Styles where they're used, nothing to name; the design pass sets the theme in one file |
 | Tests | Vitest, Testing Library, Playwright | Unit tests call loaders and actions directly; Playwright is already in every worker |
 | Lint | Oxlint, type-aware | Closes the compiler's escape hatches; holds the layers; runs on TypeScript 7 (typescript-eslint doesn't yet) |
-| Accounts | The kit's own code (sessions in SQLite, `node:crypto` scrypt), from a recipe | No auth library's churn; the code is in the repo where a worker can read it |
+| Accounts | The kit's own code (sessions in SQLite, `node:crypto` scrypt), from the `auth` generator and its recipe | No auth library's churn; the code is in the repo where a worker can read it. The cookie holds a random id and the database only its hash, so there's no session secret to keep |
 
 **Why not the others.** The comparison is for agents, not for people's taste:
 
@@ -547,6 +548,7 @@ project ever ships a notes table it doesn't need.
 | `api <route>` | A resource route (JSON in and out, a zod schema), its test | Webhooks, endpoints for scripts |
 | `component <feature> <Name>` | A component and its test (rendered to markup) | A part of a page used in more than one place |
 | `e2e <name>` | A Playwright journey | A path through the app that must keep working |
+| `auth` | `users` and `sessions` tables and models, scrypt password hashing, the session cookie, `/signup`, `/login`, `/logout`, all with tests; `recipes/accounts` wires it into the nav and owned data | The app needs to know who's using it |
 
 A generator can't run `drizzle-kit`, so `resource`'s `next` says to make the migration
 (`npm run db:generate -- --name <many>`). The edit page is `<many>.$id_.edit`: the
@@ -712,7 +714,7 @@ extraordinarily more expensive than kit-less do we stop and work out why.
 | **K1** | Kits in golem, the least that works: `kits/`, `kit.yml`, `none`, `Project.kit`, the `starter` block, `golem kit choose`, `instructions.md` in prompts | A new project on Auto gets `rr-app`'s starter and the map in every step. **Built 2026-12-12**, tested with golem's fakes: `kits.py`, the `starter` block, `golem kit` (map, `list`, `choose`, `docs`), the Kit field, `stages.yml`'s `codebase` (only `builds.skeleton` so far: K4 marks the rest). The final test proves it on a real box |
 | **K2** | Generators and `golem kit add`; `golem kit selftest` | Workers use them unprompted in the bench's changes. **Generators and `golem kit add` built 2026-12-12**: all six of `rr-app`'s, run together on a fresh starter, pass its whole `bin/test` (types, lint, 25 tests, build, journeys). `selftest` comes with K3, since it runs the kit rules |
 | **K3** | Kit rules in the lint: guards, zones, pairs, todos, custom, pins | A worker loosening `tsconfig.json` is stopped before push. **Built 2026-12-12** (`kitrules.py`, all eight rules, with `golem kit selftest` and its CI job); on a fresh starter with every generator run, only the generators' `KIT-TODO`s fail, as they should |
-| **K4** | Process and codebase parts: `stages.yml`, layering, `none` takes `new-repo.md`'s stack text, mode sets limited | golden composed prompts show the split |
+| **K4** | Process and codebase parts: `stages.yml`, layering, `none` takes `new-repo.md`'s stack text, mode sets limited | golden composed prompts show the split. **Built 2026-12-12:** codebase parts are `builds.skeleton`, `builds.everything` and `makes.restyle`, with rr-app's text for each; a mode's prompt set that changes one is refused; the kit's `review.md` goes into review steps; the kit-less stack text is `golem kit docs stack --kit none`; the `auth` generator and four recipes (accounts, pagination, uploads, background work), their code proven in a sandbox: typecheck, lint, tests and journeys |
 | **K5** | Upgrade kit job, tested with a kit minor that turns on a React Router future flag | A project moves versions with its tests passing, staged |
 | **K6** | Switch kits job, tested on a `none` project | A `none` app rebuilt on `rr-app`, its behaviour checks passing |
 | **K7** | Installable kits | A kit installed from a repo, at a tag |

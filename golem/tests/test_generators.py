@@ -103,7 +103,7 @@ def test_golem_kit_add_writes_from_anywhere_in_the_checkout_and_never_overwrites
     (tmp_path / "tests/routes/scores.new.test.ts").write_text("mine")
     assert cli.main(["kit", "add", "form", "scores.new"], env) == 2
     assert "already there" in capsys.readouterr().err and (tmp_path / "tests/routes/scores.new.test.ts").read_text() == "mine"
-    assert cli.main(["kit", "add", "nope"], env) == 2 and "Its generators: api, component" in capsys.readouterr().err
+    assert cli.main(["kit", "add", "nope"], env) == 2 and "Its generators: api, auth, component" in capsys.readouterr().err
 
 
 def test_golem_kit_add_needs_the_checkout(tmp_path, monkeypatch, capsys):
