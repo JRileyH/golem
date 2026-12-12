@@ -29,7 +29,7 @@ from pathlib import Path
 
 import yaml
 
-from . import engine, modes, stages
+from . import engine, kits, modes, stages
 from .store import Store
 
 SECTION_RE = re.compile(r"^## +(\S+) *$", re.M)
@@ -237,6 +237,8 @@ class Library:
         stages.use(folder / "stages")
         if (folder.parent / "modes").is_dir():  # golem's image has them beside its workflows (a test's copy may not)
             modes.use(folder.parent / "modes")
+        if (folder.parent / "kits").is_dir():  # and its kits
+            kits.use(folder.parent / "kits")
 
     @property
     def found(self) -> dict[str, Builtin]:

@@ -9,6 +9,7 @@ md: web_app.md
 blocks:
   - setup
   - {stage: plan, name: spec, writes: spec, turns: 80, turn: none}
+  - starter
   - {stage: build, name: scaffold, builds: skeleton, turns: 200}
   - {use: ship}
   - {stage: build, name: mvp, builds: first-version, turns: 400}

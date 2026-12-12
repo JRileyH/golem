@@ -208,11 +208,15 @@ installed kit by name. On Auto the plan step picks: it reads each kit's `for` an
 `golem kit choose <key> --why "<one line>"`. golem accepts only an installed key or
 `none`. Picking `none` for a new project tells the Architect why in the step's message,
 and records it as a decision memory. Until the static and game kits exist, Auto picks
-between `rr-app` and `none`.
+between `rr-app` and `none`. A plan step that doesn't choose leaves the project on
+`none`: the starter block says so and files a report about golem, since that's golem's
+text failing. Adopted repos are `none` from the start.
 
 **The starter.** A new golem block, `starter` (golem's own, like `setup`), lays the
 kit's starter down as the repo's first commit after the spec: it fills in the vars,
-writes `.golem/kit.json`, and runs nothing else. On `none` it does nothing. Then the
+writes `.golem/kit.json`, and runs nothing else. It goes on the job's branch, not main,
+so the starter's example migration is the branch's own until it ships, and the skeleton
+step can remake it. On `none` it only pins the project. Then the
 skeleton step, with the kit's own text for `builds.skeleton`, makes the starter this
 project's: its name, its landing page, its first look. Much of `skills/new-repo.md`
 (the Dockerfile, the build workflow, `bin/test`, where the widget goes) stops being
@@ -231,8 +235,10 @@ blocks:
 
 **Every step after that** gets the kit's `instructions.md` after its workflow's own
 text, the kit's parts in place of golem's codebase parts, and, for Review, the kit's
-`review.md`. Each job records the kit and version it ran on, in its copy of its
-workflow, as it records its mode.
+`review.md`. Unlike a mode's texts, a kit's are read when each step runs, not frozen
+when the job starts: on Auto the kit is chosen partway through the job's own plan step.
+A step before the choice on Auto is told the kits to choose from instead. Each job will
+record the kit and version it ran on, for Insights (not in K1).
 
 ## Generators
 
@@ -693,7 +699,7 @@ conflicts), stop and rethink before K2.**
 | Step | What | Done when |
 | --- | --- | --- |
 | **K0** | `rr-app` starter by hand, as a template repo: the stack, its project checks, the example feature, Dockerfile, build workflow; the stack card's first draft | It passes `bin/test`, CI builds the image, the deployer runs it, the widget shows. **Local half done 2026-12-12** (`kits/rr-app/`, 0.1.0): `bin/test` green from a clean filled-in copy, image runs at 37 MB and keeps its data, amd64 build from arm64 loads, golem's lint passes. CI, deployer and widget on a real box still to do |
-| **K1** | Kits in golem, the least that works: `kits/`, `kit.yml`, `none`, `Project.kit`, the `starter` block, `golem kit choose`, `instructions.md` in prompts | A new project on Auto gets `rr-app`'s starter and the map in every step |
+| **K1** | Kits in golem, the least that works: `kits/`, `kit.yml`, `none`, `Project.kit`, the `starter` block, `golem kit choose`, `instructions.md` in prompts | A new project on Auto gets `rr-app`'s starter and the map in every step. **Built 2026-12-12**, tested with golem's fakes: `kits.py`, the `starter` block, `golem kit` (map, `list`, `choose`, `docs`), the Kit field, `stages.yml`'s `codebase` (only `builds.skeleton` so far: K4 marks the rest). The final test proves it on a real box |
 | **Bench 1** | The bench on `none` and on `rr-app` (starter and map only) | The kill line, decided |
 | **K2** | Generators and `golem kit add`; `golem kit selftest` | Workers use them unprompted in the bench's changes |
 | **K3** | Kit rules in the lint: guards, zones, pairs, todos, custom, pins | A worker loosening `tsconfig.json` is stopped before push |

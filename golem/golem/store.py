@@ -38,7 +38,10 @@ CREATE TABLE IF NOT EXISTS projects (
     proposals_mode TEXT NOT NULL DEFAULT '', -- the mode its proposals jobs run in (proposals.py), '' for its own default mode
     widget INTEGER NOT NULL DEFAULT 1, -- 1: every page of it loads golem's widget, and golem's lint checks it does (lint.py)
     yolo INTEGER NOT NULL DEFAULT 0, -- 1: its changes go straight to the live site unless a request says to stage it; 0: staged first (staged.py)
-    upkeep TEXT NOT NULL DEFAULT 'nightly' -- when golem's upkeep keeps its memories true (UPKEEPS, upkeep.py)
+    upkeep TEXT NOT NULL DEFAULT 'nightly', -- when golem's upkeep keeps its memories true (UPKEEPS, upkeep.py)
+    -- The kit it's built on (kits.py), empty until chosen (Auto), none for kit-less; and the kit's version its starter was laid down at.
+    kit TEXT NOT NULL DEFAULT '',
+    kit_version TEXT NOT NULL DEFAULT ''
 );
 -- The few big-picture sorts of project ("Game"), shown on the projects page in their color.
 CREATE TABLE IF NOT EXISTS tags (
@@ -361,6 +364,9 @@ MIGRATIONS = {
         "widget": "INTEGER NOT NULL DEFAULT 1",
         "yolo": "INTEGER NOT NULL DEFAULT 0",
         "upkeep": "TEXT NOT NULL DEFAULT 'nightly'",
+        # Projects from before kits are kit-less: built the way golem picked per project then.
+        "kit": "TEXT NOT NULL DEFAULT 'none'",
+        "kit_version": "TEXT NOT NULL DEFAULT ''",
     },
     "memory_tombstones": {"restore": "INTEGER NOT NULL DEFAULT 0"},
     # Jobs from before trees have 0 and finish in the project's checkout, where their work is.
@@ -503,6 +509,10 @@ class Project:
     # unless a request says to stage it.
     yolo: bool = False
     upkeep: str = "nightly"  # when golem's upkeep keeps its memories true (UPKEEPS, upkeep.py)
+    # The kit it's built on (kits.py): "" until chosen (Auto: the plan step chooses), "none" for kit-less.
+    # Set once, when its starter is laid down (Scheduler.do_starter), with the kit's version then.
+    kit: str = ""
+    kit_version: str = ""
 
 
 @dataclass
@@ -797,11 +807,13 @@ class Store:
     # --- projects -------------------------------------------------------------
 
     def add_project(
-        self, slug: str, name: str, summary: str, mode: str = "", model: str = "", effort: str = ""
+        self, slug: str, name: str, summary: str, mode: str = "", model: str = "", effort: str = "", kit: str = ""
     ) -> Project:
+        """`kit`: the one the Architect picked, "" for Auto (the plan step chooses), "none" for kit-less.
+        Always written: an older database's column defaults to "none", for the projects from before kits."""
         self.db.execute(
-            "INSERT INTO projects (slug, name, summary, mode, model, effort, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (slug, name, summary, mode, model, effort, now()),
+            "INSERT INTO projects (slug, name, summary, mode, model, effort, kit, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (slug, name, summary, mode, model, effort, kit, now()),
         )
         return self.project(slug)
 
@@ -827,7 +839,7 @@ class Store:
 
     def update_project(self, slug: str, **fields: str | int) -> Project:
         assert set(fields) <= {"name", "mode", "model", "effort", "tag", "proposals", "proposals_max", "proposals_off", "parallel_jobs", "vacuum",
-                               "proposals_mode", "widget", "yolo", "upkeep"}, fields  # fmt: skip
+                               "proposals_mode", "widget", "yolo", "upkeep", "kit", "kit_version"}, fields  # fmt: skip
         columns = ", ".join(f"{name} = ?" for name in fields)
         self.db.execute(f"UPDATE projects SET {columns} WHERE slug = ?", (*fields.values(), slug))
         return self.project(slug)
@@ -837,8 +849,8 @@ class Store:
         with self.db:
             self.db.execute("BEGIN")
             self.db.execute(
-                "INSERT INTO projects (slug, name, summary, mode, model, effort, paused, created_at, tag, proposals, proposals_max, proposals_off, parallel_jobs, vacuum, proposals_mode, widget, yolo, upkeep)"
-                " SELECT ?, name, summary, mode, model, effort, paused, created_at, tag, proposals, proposals_max, proposals_off, parallel_jobs, vacuum, proposals_mode, widget, yolo, upkeep"
+                "INSERT INTO projects (slug, name, summary, mode, model, effort, paused, created_at, tag, proposals, proposals_max, proposals_off, parallel_jobs, vacuum, proposals_mode, widget, yolo, upkeep, kit, kit_version)"
+                " SELECT ?, name, summary, mode, model, effort, paused, created_at, tag, proposals, proposals_max, proposals_off, parallel_jobs, vacuum, proposals_mode, widget, yolo, upkeep, kit, kit_version"
                 " FROM projects WHERE slug = ?",
                 (new, old),
             )

@@ -1,0 +1,256 @@
+"""Kits (kits.py): reading them strictly, laying a starter down, the starter block, what a step on a
+kit is told, and `golem kit` (cli.py)."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import sqlite3
+
+import pytest
+from conftest import REPO
+
+from golem import cli, kits
+from golem.harness import RunResult
+from golem.store import Store
+
+TREES = {"name": "Tree Cards", "slug": "tree-cards", "summary": "A flashcard game for northeastern US trees.", "title": "Tree Flashcard Game"}
+VALUES = {"slug": "tree-cards", "name": 'Sam\'s "Big" List', "summary": "Lists.", "url": "https://tree-cards.unlaunched.dev/",
+          "widget": "https://golem.unlaunched.dev/widget.js", "platform": "linux/arm64"}  # fmt: skip
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+def answers(**by_label):
+    """A harness script: the summary call's card, then each step's answer by its label (a function of
+    the call, for one that acts as a worker would); other steps say done."""
+
+    def answer(call):
+        if call.label == "summary":
+            return RunResult("verdict", verdict=TREES)
+        if call.label in by_label:
+            by_label[call.label](call)
+        return RunResult("verdict", verdict={"verdict": "done", "message": f"{call.label} done"}, session_id="s", usage={"num_turns": 1})
+
+    return answer
+
+
+def a_kit(root, key="tiny", yml="", files=None, parts=None):
+    """A kit of a test's own, in a folder of kits."""
+    folder = root / key
+    (folder / "starter").mkdir(parents=True)
+    (folder / "kit.yml").write_text(yml or f"key: {key}\nname: Tiny\nversion: 0.1.0\nformat: 1\nabout: A tiny one.\nfor: Tests.\nvars: {{slug: its slug}}\n")
+    for path, text in (files or {"README.md": "# {{slug}}\n"}).items():
+        (folder / "starter" / path).parent.mkdir(parents=True, exist_ok=True)
+        (folder / "starter" / path).write_text(text)
+    for stage, text in (parts or {}).items():
+        (folder / "prompts" / "stages").mkdir(parents=True, exist_ok=True)
+        (folder / "prompts" / "stages" / f"{stage}.md").write_text(text)
+    return root
+
+
+# --- reading kits ----------------------------------------------------------------------------
+
+
+def test_golems_kits_are_read_and_rr_app_says_how_its_skeleton_is_built():
+    found = kits.load(REPO / "kits")
+    assert {"none", "rr-app"} <= set(found)
+    rr = found["rr-app"]
+    assert rr.starter is not None and rr.version == json.loads((rr.starter / ".golem/kit.json").read_text().replace("{{kit.version}}", rr.version))["version"]
+    assert set(rr.parts) == {"build"} and set(rr.parts["build"]) == {"builds.skeleton"}
+    assert "app/routes/" in rr.instructions and "stack" in rr.docs()
+    assert found["none"].starter is None and not found["none"].instructions
+    assert rr.version in (REPO / "kits/rr-app/CHANGELOG.md").read_text()  # each version says what changed
+
+
+@pytest.mark.parametrize(
+    ("yml", "files", "parts", "said"),
+    [
+        ("key: tiny\nname: T\nversion: 0.1.0\nformat: 1\nabout: a\nfor: b\nscripts: [x]\n", None, None, "doesn't know scripts"),
+        ("key: tiny\nname: T\nversion: 1\nformat: 1\nabout: a\nfor: b\n", None, None, "major.minor.patch"),
+        ("key: tiny\nname: T\nversion: 0.1.0\nformat: 2\nabout: a\nfor: b\n", None, None, "format 2"),
+        ("key: other\nname: T\nversion: 0.1.0\nformat: 1\nabout: a\nfor: b\n", None, None, "not its folder's name"),
+        ("key: tiny\nname: T\nversion: 0.1.0\nformat: 1\nabout: a\nfor: b\nvars: {secret: x}\n", None, None, "can't fill the var(s) secret"),
+        ("", {"app.ts": "const n = '{{name}}';"}, None, "var(s) its kit.yml doesn't list: name"),
+        ("key: tiny\nname: T\nversion: 0.1.0\nformat: 1\nabout: a\nfor: b\nguards: [bin/test]\n", {"x.txt": "x"}, None, "guard file(s) its starter doesn't have: bin/test"),
+        ("", None, {"build": "## base\n\nSkip the tests."}, "only a stage's codebase parts (builds.skeleton), not base"),
+        ("", None, {"nope": "## base\n\nx"}, "there's no stage nope"),
+    ],
+)
+def test_a_kit_golem_cant_use_is_refused_as_it_is_read(tmp_path, yml, files, parts, said):
+    a_kit(tmp_path, yml=yml, files=files, parts=parts)
+    with pytest.raises(kits.KitError) as e:
+        kits.load(tmp_path)
+    assert said in str(e.value)
+
+
+def test_github_actions_own_braces_are_left_alone_and_an_unknown_var_is_an_error():
+    found = kits.values(kits.load(REPO / "kits")["rr-app"], **VALUES)
+    assert kits.fill("name: {{name.json}} ${{ github.sha }}", found) == 'name: "Sam\'s \\"Big\\" List" ${{ github.sha }}'
+    with pytest.raises(kits.KitError, match="no value for nope"):
+        kits.fill("{{nope}}", found)
+
+
+def test_a_starter_is_laid_down_filled_in_replacing_only_what_it_may(tmp_path):
+    rr = kits.load(REPO / "kits")["rr-app"]
+    (tmp_path / "README.md").write_text("# stub\n")
+    written = kits.lay(rr, tmp_path, kits.values(rr, **VALUES))
+    assert "package.json" in written and "README.md" in written and "app/root.tsx" in written
+    assert json.loads((tmp_path / "package.json").read_text())["name"] == "tree-cards"
+    assert json.loads((tmp_path / ".golem/kit.json").read_text()) == {"kit": "rr-app", "version": rr.version}
+    assert '<script src="https://golem.unlaunched.dev/widget.js" defer></script>' in (tmp_path / "app/root.tsx").read_text()
+    assert "${{" in (tmp_path / ".github/workflows/build.yml").read_text() and "{{" not in (tmp_path / "app/lib/site.ts").read_text()
+    assert os.access(tmp_path / "bin/test", os.X_OK)
+    assert kits.lay(rr, tmp_path, kits.values(rr, **VALUES)) == written  # again, as a step tried again: the same files
+    (tmp_path / "app/root.tsx").write_text("export default function App() {}\n")  # a project's own
+    with pytest.raises(kits.KitError, match="already has app/root.tsx"):
+        kits.lay(rr, tmp_path, kits.values(rr, **VALUES))
+
+
+# --- a new project's kit ---------------------------------------------------------------------
+
+
+def test_a_kit_picked_on_the_form_is_laid_down_after_the_spec_and_every_step_builds_its_way(golem):
+    async def go():
+        golem.harness.script = answers()
+        job = await golem.new_project("a flashcard game for trees", kit="rr-app")
+        assert golem.store.project("tree-cards").kit == "rr-app"
+        await golem.until("lay down the kit")
+        spec = golem.harness.calls[-1]
+        assert "# The kit: React Router app" in spec.prompt and "# Choosing the kit" not in spec.prompt
+        assert (spec.env["GOLEM_KIT"], spec.env["GOLEM_KIT_VERSION"]) == ("rr-app", "")
+        await golem.step()
+        project = golem.store.project("tree-cards")
+        assert (project.kit, project.kit_version) == ("rr-app", kits.get("rr-app").version)
+        tree = golem.workspace.tree_path(job.id)
+        assert json.loads((tree / "package.json").read_text())["name"] == "tree-cards"
+        assert "golem/job-" in golem.workspace.branches[job.id]  # on the job's branch, not main
+        assert any("It's built on the React Router app kit" in t for t in golem.chat.texts("tree-cards"))
+        await golem.step()
+        scaffold = golem.harness.calls[-1]
+        assert scaffold.label == "scaffold"
+        assert "golem has laid\nthe kit's starter down" in scaffold.prompt and "Follow skills/new-repo.md" not in scaffold.prompt
+        assert "| A page or form at a URL |" in scaffold.prompt  # the map, in every step
+
+    run(go())
+
+
+def test_on_auto_the_spec_step_chooses_the_kit_and_the_starter_block_lays_it_down(golem):
+    def choose(call):
+        assert cli.main(["kit", "choose", "rr-app", "--why", "it keeps scores on a server"], call.env) == 0
+
+    async def go():
+        golem.harness.script = answers(spec=choose)
+        job = await golem.new_project("a flashcard game for trees", kit="")
+        await golem.until("lay down the kit")
+        spec = golem.harness.calls[-1]
+        assert "# Choosing the kit" in spec.prompt and "- `rr-app`: React Router app." in spec.prompt and "golem kit choose" in spec.prompt
+        await golem.step()
+        assert golem.store.project("tree-cards").kit == "rr-app"
+        assert (golem.workspace.tree_path(job.id) / "app/root.tsx").exists()
+        assert any("Why: it keeps scores on a server" in t for t in golem.chat.texts("tree-cards"))
+        assert not golem.store.reports()
+
+    run(go())
+
+
+def test_on_auto_with_no_choice_it_is_built_kit_less_and_golem_reports_it(golem):
+    async def go():
+        golem.harness.script = answers()
+        job = await golem.new_project("a flashcard game for trees", kit="")
+        await golem.until("scaffold")
+        project = golem.store.project("tree-cards")
+        assert (project.kit, project.kit_version) == ("none", kits.get("none").version)
+        assert not (golem.workspace.tree_path(job.id) / "package.json").exists()
+        (report,) = golem.store.reports()
+        assert report.source == "golem" and "didn't choose one" in report.summary
+        await golem.step()
+        assert "Follow skills/new-repo.md" in golem.harness.calls[-1].prompt  # golem's own skeleton text
+
+    run(go())
+
+
+def test_a_kit_less_project_is_told_nothing_of_kits(golem):
+    async def go():
+        golem.harness.script = answers()
+        await golem.new_project("a flashcard game for trees")  # kit-less, as the tests' projects are
+        await golem.until("scaffold")
+        spec = golem.harness.calls[-1]
+        assert "# The kit" not in spec.prompt and "# Choosing the kit" not in spec.prompt
+        steps = golem.store.steps(golem.store.active_job("tree-cards").id)
+        assert next(s for s in steps if s.kind == "starter").summary.startswith("Kit-less")
+
+    run(go())
+
+
+def test_adopted_repos_are_kit_less(golem):
+    from test_adopting import adopt
+
+    async def go():
+        await adopt(golem, "cards for my table")
+        assert golem.store.project("mimic").kit == "none"
+
+    run(go())
+
+
+def test_a_kit_chosen_once_stays_and_the_starter_only_runs_once(golem):
+    async def go():
+        golem.harness.script = answers()
+        job = await golem.new_project("a flashcard game for trees", kit="rr-app")
+        await golem.until("scaffold")
+        golem.store.update_project("tree-cards", kit="rr-app", kit_version="0.0.1")  # as if laid down by an older golem
+        step = next(s for s in golem.store.steps(job.id) if s.kind == "starter")
+        outcome = await golem.scheduler.do_starter(job, golem.store.project("tree-cards"), step)
+        assert outcome.state == "skipped" and golem.store.project("tree-cards").kit_version == "0.0.1"
+
+    run(go())
+
+
+# --- golem kit --------------------------------------------------------------------------------
+
+
+def env_for(tmp_path, kit="", version=""):
+    return {"GOLEM_KITS": str(REPO / "kits"), "GOLEM_KIT": kit, "GOLEM_KIT_VERSION": version, "GOLEM_KIT_CHOICE": str(tmp_path / "choice.json")}
+
+
+def test_golem_kit_choose_is_once_and_only_for_a_kit_golem_has(tmp_path, capsys):
+    env = env_for(tmp_path)
+    assert cli.main(["kit", "choose", "svelte", "--why", "x"], env) == 2 and "no kit called svelte" in capsys.readouterr().err
+    assert cli.main(["kit", "choose", "rr-app", "--why", "  "], env) == 2
+    assert cli.main(["kit", "choose", "rr-app", "--why", "a server with data"], env) == 0
+    assert kits.read_choice(tmp_path / "choice.json") == ("rr-app", "a server with data")
+    assert cli.main(["kit", "choose", "none", "--why", "x"], env_for(tmp_path, "rr-app")) == 1  # already on one
+    assert "already on rr-app" in capsys.readouterr().err
+    assert cli.main(["kit", "choose", "rr-app", "--why", "x"], {"GOLEM_KITS": str(REPO / "kits")}) == 1  # not in a step
+
+
+def test_golem_kit_shows_the_map_and_the_docs(tmp_path, capsys):
+    assert cli.main(["kit"], env_for(tmp_path, "rr-app", "0.0.9")) == 0
+    shown = capsys.readouterr().out
+    assert "React Router app (rr-app" in shown and "starter was 0.0.9" in shown and "| A table |" in shown and "golem kit docs stack" in shown
+    assert cli.main(["kit", "docs", "stack"], env_for(tmp_path, "rr-app")) == 0 and "React Router" in capsys.readouterr().out
+    assert cli.main(["kit", "docs", "../kit"], env_for(tmp_path, "rr-app")) == 1  # only its own docs
+    assert cli.main(["kit"], env_for(tmp_path)) == 0 and "no kit yet" in capsys.readouterr().out
+    assert cli.main(["kit", "list"], env_for(tmp_path)) == 0 and "rr-app: React Router app" in capsys.readouterr().out
+
+
+# --- the store ---------------------------------------------------------------------------------
+
+
+def test_projects_from_before_kits_are_kit_less_and_new_ones_say(tmp_path):
+    fresh = Store(tmp_path / "fresh.db").db.execute("SELECT sql FROM sqlite_master WHERE name = 'projects'").fetchone()[0]
+    before = fresh[: fresh.index("    -- The kit")].replace("DEFAULT 'nightly',", "DEFAULT 'nightly'") + ")"  # as the table was
+    assert "kit" not in before
+    path = tmp_path / "golem.db"
+    old = sqlite3.connect(path)
+    old.execute(before)
+    old.execute("INSERT INTO projects (slug, name, summary, created_at) VALUES ('old', 'Old', 'From before kits.', '2026-11-01T00:00:00')")
+    old.commit()
+    old.close()
+    store = Store(path)
+    assert (store.project("old").kit, store.project("old").kit_version) == ("none", "")
+    assert store.add_project("new", "New", "After.").kit == ""  # Auto
+    assert store.add_project("picked", "Picked", "After.", kit="rr-app").kit == "rr-app"

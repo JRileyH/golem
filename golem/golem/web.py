@@ -40,7 +40,7 @@ from starlette.routing import Host, Route, Router
 
 from . import brand, config, gallery, home, insights, intake, ledger, memory, options, pages, plan, pwa, turns, upkeep
 from . import now as now_page
-from . import insightspage, jobhistory, memorypage, modes, newproject, pointing, projectpage, projectsettings, proposalspage, reports, reportspage, staged, stagedpage, stepreport, trials, trialspage, triage, widget
+from . import insightspage, jobhistory, kits, memorypage, modes, newproject, pointing, projectpage, projectsettings, proposalspage, reports, reportspage, staged, stagedpage, stepreport, trials, trialspage, triage, widget
 from .cards import fallback
 from .config import Settings
 from .control import Control, ControlError
@@ -824,7 +824,8 @@ def create_app(
         flows_ = scheduler.library.choices(("new",))
         fallback = scheduler.library.fallback("new")
         return newproject.Choices([(w.key, w.name, " ".join(w.ingest.split())) for w in flows_], fallback.key if fallback else "",
-                                  mode_choices(), [t.name for t in store.tags()], settings.org)  # fmt: skip
+                                  mode_choices(), [t.name for t in store.tags()], settings.org,
+                                  [(k.key, k.name, k.for_) for k in kits.load().values()])  # fmt: skip
 
     def new_page(request: Request, new: newproject.Filled | None = None, adopting: newproject.Filled | None = None, status: int = 200) -> Response:
         signed = signed_in(request)
@@ -864,9 +865,11 @@ def create_app(
         elif slug and await bot.slug_taken(slug):
             errors["slug"] = f"{slug} is taken, by a project or a repo. {await intake.unique_slug(slug, bot.slug_taken)} is free."
         mode = picked_mode(form.get("mode", "auto"), errors)
+        if (kit := form.get("kit", "")) and kit not in kits.load():
+            errors["kit"] = f"There's no kit called {kit}."
         if errors:
             return new_page(request, newproject.Filled(form, errors), status=400)
-        args = {"slug": slug, "workflow": form.get("workflow", ""), "tag": form.get("tag", "")}
+        args = {"slug": slug, "workflow": form.get("workflow", ""), "tag": form.get("tag", ""), "kit": kit}
         try:
             job = await bot.new_project(name, idea, mode=mode, **args)
         except ValueError:

@@ -3,11 +3,11 @@
     golem report KIND IMPACT "what happened, in the past tense" [--detail TEXT | --detail -]
     golem deploy status | logs [service] [tail]
     golem memory show NAME | for PATH | search WORDS… | flag NAME "why"
+    golem kit [list | choose KEY --why "…" | docs [TOPIC]]
 
 Each subcommand is a `Command` in COMMANDS: its name, a line of help, its arguments and what
-it does. Standard library only, and nothing a command does needs golem's web app or database:
-`report` and `memory` append to files golem reads after the run. Shaped so each could become an
-MCP tool.
+it does. Nothing a command does needs golem's web app or database: `report`, `memory` and `kit
+choose` write to files golem reads after the run. Shaped so each could become an MCP tool.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import deploy_cli, memory, reports
+from . import deploy_cli, kits, memory, reports
 
 
 @dataclass(frozen=True)
@@ -229,10 +229,91 @@ def _flags(env: Mapping[str, str]) -> int:
         return 0
 
 
+# --- golem kit ------------------------------------------------------------------
+
+KIT_ABOUT = """\
+The kit this project is built on (golem's kits/): how its code is laid out, the exact versions it
+pins and their APIs as they are. With no subcommand, the kit's map and rules, as every step is told
+them. A new project on Auto chooses its kit in its plan step, once."""
+
+
+def configure_kit(parser: argparse.ArgumentParser) -> None:
+    parser.description = KIT_ABOUT
+    sub = parser.add_subparsers(dest="do", metavar="WHAT")
+    sub.add_parser("list", help="golem's kits, and what each is for")
+    choose = sub.add_parser("choose", help="choose a new project's kit (its plan step, on Auto): golem lays its starter down next")
+    choose.add_argument("key")
+    choose.add_argument("--why", required=True, help="one line: why this kit fits what the Architect asked for")
+    sub.add_parser("docs", help="the kit's docs: the list, or one in full (`stack` is its versions and their APIs)").add_argument(
+        "topic", nargs="?", default=""
+    )
+
+
+def run_kit(args: argparse.Namespace, env: Mapping[str, str]) -> int:
+    if env.get("GOLEM_KITS"):
+        kits.use(Path(env["GOLEM_KITS"]))
+    try:
+        found = kits.load()
+    except kits.KitError as e:
+        print(f"golem's kits can't be read: {e}", file=sys.stderr)
+        return 1
+    key = env.get("GOLEM_KIT", "")
+    if args.do == "list":
+        for kit in found.values():
+            print(f"{kit.key}: {kit.name} ({kit.version})\n  {kit.about}\n  For: {kit.for_}\n")
+        return 0
+    if args.do == "choose":
+        if key:
+            print(f"This project is already on {key}: a project's kit is chosen once, and changes only by a switch-kits job.", file=sys.stderr)
+            return 1
+        if args.key not in found:
+            print(f"golem has no kit called {args.key}. Its kits: {', '.join(found)}.", file=sys.stderr)
+            return 2
+        why = " ".join(args.why.split())
+        if not env.get("GOLEM_KIT_CHOICE"):
+            print("golem kit choose only works inside one of golem's agent steps (GOLEM_KIT_CHOICE isn't set).", file=sys.stderr)
+            return 1
+        if not why:
+            print("Say why this kit fits, in a line (--why).", file=sys.stderr)
+            return 2
+        kits.write_choice(Path(env["GOLEM_KIT_CHOICE"]), args.key, why[:300])
+        chosen = found[args.key]
+        then = "golem builds it the way skills/new-repo.md says." if chosen.key == kits.NONE else f"golem lays the {chosen.name} starter down after this step."
+        print(f"Chosen: {chosen.key}. {then} Choosing again before then replaces it.")
+        return 0
+    if not key:
+        print("This project has no kit yet: a new project's plan step chooses one (`golem kit list`, then `golem kit choose`).")
+        return 0
+    kit = found.get(key)
+    if kit is None:
+        print(f"This project is on {key}, a kit this golem doesn't have.", file=sys.stderr)
+        return 1
+    if args.do == "docs":
+        if not args.topic:
+            print("\n".join(f"golem kit docs {t}" for t in kit.docs()) or f"The {kit.key} kit has no docs.")
+            return 0
+        text = kit.doc(args.topic)
+        if text is None:
+            print(f"The {kit.key} kit has no doc {args.topic}. Its docs: {', '.join(kit.docs()) or 'none'}.", file=sys.stderr)
+            return 1
+        print(text, end="")
+        return 0
+    if kit.key == kits.NONE:
+        print("This project is kit-less: build it as skills/new-repo.md says, and as its AGENTS.md says it's built.")
+        return 0
+    pinned = env.get("GOLEM_KIT_VERSION", "")
+    note = f" (this project's starter was {pinned})" if pinned and pinned != kit.version else ""
+    print(f"{kit.name} ({kit.label}){note}\n\n{kit.instructions or kit.about}\n")
+    if kit.docs():
+        print("Docs: " + ", ".join(f"`golem kit docs {t}`" for t in kit.docs()))
+    return 0
+
+
 COMMANDS = (
     Command("report", "report something golem did that got in your way", configure_report, run_report),
     Command("deploy", "your project's deployment: what's live, and its logs", configure_deploy, run_deploy),
     Command("memory", "what golem remembers about working here: show, for a file, search, flag", configure_memory, run_memory),
+    Command("kit", "the kit this project is built on: its map, its docs; on a new project, choose it", configure_kit, run_kit),
 )
 
 

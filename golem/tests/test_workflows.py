@@ -27,7 +27,7 @@ HAPPY = {
     "options": ["setup", "options", "choose", "change", "review", "docs", *ship(), "end"],
     "proposals": ["refresh", "propose", "proposals"],
     "question": ["refresh", "examine", "answer"],
-    "web_app": ["setup", "spec", "scaffold", *ship(), "mvp", *ship("ship-2"), "checkin", "design", "choose", "guide", "apply",
+    "web_app": ["setup", "spec", "starter", "scaffold", *ship(), "mvp", *ship("ship-2"), "checkin", "design", "choose", "guide", "apply",
                 *ship("ship-3"), "buildout", "review", "docs", *ship("ship-4"), "end"],
 }  # fmt: skip
 BUILDS = {"scaffold", "mvp", "buildout", "change", "guide", "apply", "adopt"}  # the blocks that take a build turn

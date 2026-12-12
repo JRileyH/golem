@@ -17,7 +17,7 @@ from golem.workspace import CI
 
 TREES = {"name": "Tree Cards", "slug": "tree-cards", "summary": "A flashcard game for northeastern US trees.", "title": "Tree Flashcard Game"}
 URL = "https://tree-cards.unlaunched.dev/"
-CHECKIN = ["set up", "spec", "scaffold", "lint", "push", "PR", "CI", "merge", "deploy", "mvp", "lint", "push", "PR", "CI", "merge", "deploy"]
+CHECKIN = ["set up", "spec", "lay down the kit", "scaffold", "lint", "push", "PR", "CI", "merge", "deploy", "mvp", "lint", "push", "PR", "CI", "merge", "deploy"]
 
 
 def run(coro):
@@ -113,7 +113,7 @@ def test_standard_steps_walk_to_the_mvp_checkin_and_on_to_a_deployed_done(golem)
         assert golem.workspace.bodies[0].startswith("Part of #1\n\n- **spec:** MVP: pick the tree from four photos.")
 
         texts = golem.chat.texts(room)
-        assert "✓ spec: MVP: pick the tree from four photos.\nNext: scaffold." in texts
+        assert "✓ spec: MVP: pick the tree from four photos.\nNext: lay down the kit, then scaffold." in texts
         assert "✓ scaffold: A styled placeholder page.\nNext: PR, CI, merge, deploy, then mvp." in texts
         assert "✓ PR: PR #1 is open.\nhttps://github.com/unlaunched/tree-cards/pull/1\nNext: CI, merge, deploy, then mvp." in texts
         deployed = [t for t in texts if t.startswith("✓ deploy:")]
@@ -158,7 +158,7 @@ def test_standard_steps_walk_to_the_mvp_checkin_and_on_to_a_deployed_done(golem)
         job = golem.store.job(job.id)
         assert job.state == "done"
         steps = golem.store.steps(job.id)
-        assert [s.state for s in steps] == ["done"] * 37
+        assert [s.state for s in steps] == ["done"] * 38
         assert [plan.label(s) for s in steps[-2:]] == ["deploy", "done"]
         assert len(golem.deployer.deploys) == 4  # the skeleton, the MVP, its new look, and the rest
         assert golem.workspace.bodies[-1].startswith("Closes #1")
@@ -178,8 +178,9 @@ def test_a_worker_has_no_say_in_what_comes_next(golem):
         golem.harness.script = [verdict("done", "All done, nothing more to do!")]
         await golem.step()
         job = golem.store.jobs()[0]
-        assert job.state == "queued" and plan.label(current(golem, job.id)) == "scaffold"
+        assert job.state == "queued" and plan.label(current(golem, job.id)) == "lay down the kit"
         assert golem.harness.calls[-1].schema is None  # the verdict schema: done or blocked, nothing else
+        await golem.step()  # the kit (none, here): golem's own step
         # The old verdicts are gone: a worker can't skip ahead or stop for a review.
         golem.harness.script = [verdict("checkin", "Please review my PR")]
         await golem.step()
@@ -272,7 +273,7 @@ def test_failed_ci_gets_a_fix_step_and_the_delivery_again(golem):
         fix = golem.harness.calls[-1]
         assert "# Your step: fix" in fix.prompt and "npm test: 2 failing" in fix.prompt
         await golem.until("mvp")
-        assert golem.labels(job.id)[3:] == ["lint", "push", "PR", "CI", "fix", "lint", "push", "PR", "CI", "merge", "deploy"]
+        assert golem.labels(job.id)[4:] == ["lint", "push", "PR", "CI", "fix", "lint", "push", "PR", "CI", "merge", "deploy"]
         assert len(golem.workspace.bodies) == 1  # the same PR, fixed
 
     run(go())
@@ -363,7 +364,7 @@ def test_nothing_to_merge_still_ends_deployed(golem):
         golem.workspace.has_work = False
         await golem.until("mvp")
         job = golem.store.jobs()[0]
-        states = [(plan.label(s), s.state) for s in golem.store.steps(job.id)][3:9]
+        states = [(plan.label(s), s.state) for s in golem.store.steps(job.id)][4:10]
         assert states == [("lint", "done"), ("push", "skipped"), ("PR", "skipped"), ("CI", "skipped"), ("merge", "skipped"), ("deploy", "done")]
         assert len(golem.deployer.deploys) == 1
 
@@ -460,7 +461,7 @@ def test_blocked_resumes_the_same_session_with_the_answer(golem):
         assert call.resume == "s-1"
         assert call.prompt.startswith("The Architect has replied to your question:\n\n> photos")
         job = golem.store.job(job.id)
-        assert (plan.label(current(golem, job.id)), job.resume_session) == ("scaffold", None)
+        assert (plan.label(current(golem, job.id)), job.resume_session) == ("lay down the kit", None)
 
     run(go())
 
@@ -851,7 +852,7 @@ def test_a_question_while_a_job_is_under_way_comes_first_and_is_not_a_note(golem
         question = newest_job(golem)
         assert question.playbook == "question" and golem.store.pending_notes(job.id) == []
         await golem.step()  # the question goes ahead of the job's next step
-        assert golem.labels(question.id) == ["catch up"] and golem.labels(job.id)[-1] == "spec"
+        assert golem.labels(question.id) == ["catch up"] and golem.labels(job.id)[-1] == "lay down the kit"
         await golem.step()
         call = golem.harness.calls[-1]
         assert call.label == "examine" and "a job is under way" in call.prompt and "→ " not in call.prompt.split("newest first:")[1][:5]
@@ -1322,7 +1323,7 @@ def test_running_out_of_turns_gets_a_wrapup_in_the_same_session(golem):
         golem.harness.script = [RunResult("max_turns", session_id="s-10"), {"finished": True, "message": "Spec written."}]
         await golem.step()
         assert "didn't finish: ran out of turns: The spec has no out-of-scope list yet." in golem.harness.calls[-2].prompt
-        assert plan.label(current(golem, job.id)) == "scaffold"
+        assert plan.label(current(golem, job.id)) == "lay down the kit"
         assert [r["phase"] for r in golem.store.runs(job.id)] == ["spec", "spec-wrapup", "spec", "spec-wrapup"]
 
     run(go())
@@ -1432,7 +1433,7 @@ def test_a_running_step_passes_on_progress_and_says_what_it_is_on(golem, monkeyp
         texts = golem.chat.texts(room)
         assert "▸ The spec is drafted; checking it against the idea." in texts
         still = [t for t in texts if t.startswith("Still on")]
-        assert still[0] == 'Still on spec (step 2/37), 0s in. Last said: "Reading the brief." Now running Bash npm test.'
+        assert still[0] == 'Still on spec (step 2/38), 0s in. Last said: "Reading the brief." Now running Bash npm test.'
         assert texts[-1].startswith("✓ spec: Spec written.")
 
     run(go())
@@ -1589,7 +1590,7 @@ def test_a_job_in_a_mode_runs_on_its_harness_and_models_and_keeps_it(golem, care
         assert plan.vars_of(job)["free_model"] == "opencode/fake-free"  # …kept for the whole job
         assert plan.snapshot(job)["mode"]["key"] == careful and plan.snapshot(job)["mode"]["harness"] == "opencode"
         assert golem.store.runs()[0]["model"] == "opencode/fake-free"
-        assert len(plan.planned(golem.settings, golem.store, job)) == 37
+        assert len(plan.planned(golem.settings, golem.store, job)) == 38
 
     run(go())
 

@@ -91,9 +91,9 @@ def test_anyone_sees_what_is_under_way(golem, page):
     assert "https://trees.unlaunched.dev/" in html and ">Queued</span>" in html and "Next up: plan it, starting <time" in html
     assert "data-focus='list'" in html and "<h2>Trees &lt;b&gt;</h2>" not in html  # a phone shows the list; the name's escaped
     # Its steps as the blocks of its workflow, in order: each container (Ship) one row.
-    names = ["set up", "spec", "scaffold", "Ship", "mvp", "your check-in", "design", "guide", "apply", "buildout", "review", "docs"]
+    names = ["set up", "spec", "lay down the kit", "scaffold", "Ship", "mvp", "your check-in", "design", "guide", "apply", "buildout", "review", "docs"]
     rows = html[html.index("class=route-list") :]
-    assert rows.count("<li class='rl todo") == 16 and [rows.index(f"<b>{n}</b>") for n in names] == sorted(rows.index(f"<b>{n}</b>") for n in names)
+    assert rows.count("<li class='rl todo") == 17 and [rows.index(f"<b>{n}</b>") for n in names] == sorted(rows.index(f"<b>{n}</b>") for n in names)
     assert "href='/jobs/1/planned/2'" in html  # each opens its sheet, by position until the job starts
     assert "Sign in (Settings) to see what golem and you said about this job." in html and "/act" not in html
     assert "class='card ask-form'" not in html  # signed out: no asking
@@ -432,7 +432,7 @@ def test_job_page(golem, page):
     r = page.get(f"/jobs/{page.job.id}", follow_redirects=False)
     assert r.status_code == 302 and r.headers["location"] == f"/p/trees/jobs/{page.job.id}"  # where a job's page is now
     html = page.get(f"/p/trees/jobs/{page.job.id}").text
-    assert html.count("<li class='rl done") == 4 and "<li class='rl next'>" in html and "The request" in html  # set up, spec, scaffold, Ship; mvp
+    assert html.count("<li class='rl done") == 5 and "<li class='rl next'>" in html and "The request" in html  # set up, spec, kit, scaffold, Ship; mvp
     assert page.get("/jobs/99").status_code == 404 and page.get("/p/trees/jobs/99").status_code == 404
     golem.store.add_project("birds", "Birds", "")
     assert page.get(f"/p/birds/jobs/{page.job.id}").status_code == 404  # another project's job

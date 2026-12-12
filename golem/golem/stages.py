@@ -63,6 +63,7 @@ class Stage:
     base_after: bool  # its setting's part says what, before its base says how (Build)
     variants: dict[str, tuple[str, str]]  # name: (the part it's used instead of, when)
     spec: dict = field(hash=False, compare=False)  # turns, turn, contract, outputs, produces as written
+    codebase: frozenset[str] = frozenset()  # parts about how a project's code is built: a kit's to change (kits.py)
 
     def pick(self, name: str, node: dict, default: object = None) -> object:
         """A per-stage value (turns, turn, contract, outputs) for this block's settings: the one
@@ -132,13 +133,17 @@ def _load(folder: Path) -> tuple[dict[str, Stage], dict[str, dict[str, str]]]:
             for name, v in (s.get("settings") or {}).items()
         )
         variants = {name: (str(v["instead"]), str(v.get("when", ""))) for name, v in (s.get("variants") or {}).items()}
-        found[key] = Stage(key, s["label"], s.get("help", ""), settings, bool(s.get("care")), bool(s.get("optional")), s.get("base") == "after", variants, s)
+        codebase = frozenset(str(p) for p in s.get("codebase") or ())
+        found[key] = Stage(key, s["label"], s.get("help", ""), settings, bool(s.get("care")), bool(s.get("optional")), s.get("base") == "after",
+                           variants, s, codebase)  # fmt: skip
         md = (folder / f"{key}.md").read_text() if (folder / f"{key}.md").exists() else ""
         pieces = SECTION_RE.split(md)
         texts[key] = {name: body.strip() for name, body in zip(pieces[1::2], pieces[2::2])}
         known = {"base", *variants, *(f"{st.key}.{o}" for st in settings for o, _ in st.options), *(f"care.{c}" for c in CARE)}
         if extra := set(texts[key]) - known:
             raise ValueError(f"stages/{key}.md: parts no setting uses: {', '.join(sorted(extra))}")
+        if extra := codebase - known:
+            raise ValueError(f"stages/stages.yml: {key}'s codebase names parts it doesn't have: {', '.join(sorted(extra))}")
     return found, texts
 
 

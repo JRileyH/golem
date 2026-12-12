@@ -27,7 +27,7 @@ from .timeline import QUEUE, RETRIES, JobTime
 from .watch import span
 
 # Minutes a step takes before golem has timed one of its kind.
-GUESS = {"agent": 20, "fix": 15, "setup": 1, "push": 0.5, "pr": 0.5, "checks": 4, "merge": 0.5,
+GUESS = {"agent": 20, "fix": 15, "setup": 1, "starter": 0.2, "push": 0.5, "pr": 0.5, "checks": 4, "merge": 0.5,
          "lint": 0.1, "deploy": 5, "checkin": 0, "choose": 0, "pick": 0, "promote": 0, "alert": 0.1, "sync": 0.5}  # fmt: skip
 RECENT = 20  # a kind's estimate is the median of its latest this many steps
 UNFINISHED = {"error", "limit", "max_turns", "killed"}  # run outcomes that didn't finish the step

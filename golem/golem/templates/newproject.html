@@ -19,6 +19,14 @@
 {% endif %}
 {% endmacro %}
 
+{# The Kit field: what the project's code is built on (kits.py). Auto lets its plan step choose; it's
+   set for good once its starter is laid down. #}
+{% macro kit_field(c, f) %}
+{% call field("Kit", f, "kit") %}<select name=kit>
+  {% for v, label, about in [("", "Auto", "Its plan step chooses the kit that fits.")] + c.kits|list %}<option value='{{ v }}'{% if f.get("kit") == v %} selected{% endif %} title='{{ about }}'>{{ label }}</option>{% endfor %}
+</select>{% endcall %}
+{% endmacro %}
+
 {% macro new_form(c, f) %}
 <form method=post action=/new class='card new-form'>{{ error(f, "") }}<h2>A new project</h2>
   {% call field("Name", f, "name") %}<input id=new-name name=name required maxlength=60 autocomplete=off value='{{ f.get("name") }}' placeholder='Tree Cards'>{% endcall %}
@@ -28,6 +36,7 @@
     {% call field("Workflow", f, "workflow") %}<select name=workflow>
       {% for k, n, about in c.workflows %}<option value='{{ k }}'{% if f.get("workflow", c.fallback) == k %} selected{% endif %} title='{{ about }}'>{{ n }}</option>{% endfor %}
     </select>{% endcall %}
+    {{ kit_field(c, f) }}
     {{ modes(c, f) }}
     {{ tag_field(c, f) }}
   </div>

@@ -64,3 +64,18 @@ is a separate framework built on web APIs, moving away from React, so "Remix" in
 model's memory can mean React Router 7's predecessor or something else entirely.
 Changed: the plan's upgrade job leans on future flags (a kit minor per flag), and
 `rr-app`'s stack card opens with the import and naming corrections.
+
+## 2026-12-12: K1, kits in golem, built without a live run
+
+Saw: a mode's texts are frozen when a job starts, but on Auto the kit is only chosen
+inside that job's plan step, so kit texts must be read when each step runs. The plan
+step's choice has to travel from a worker to golem the way reports do: `golem kit
+choose` writes a file in the job's logs that the `starter` block reads. SQLite can't
+drop a table's last column when a comment follows it, which only a test simulating an
+old database showed.
+Changed: kit texts come from the project's kit at run time, from the one copy golem
+has; a step on Auto before the choice is told the kits to choose from; a plan step
+that doesn't choose leaves the project kit-less and files a report. Still to prove in
+the final test: a real worker runs `golem kit choose`, the starter's commit reaches
+main and CI, the skeleton step remakes the notes migration, and the deploy shows the
+widget (K0's live half).

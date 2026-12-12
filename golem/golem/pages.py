@@ -40,6 +40,7 @@ LIVE = " data-live"
 # What golem's own steps do, for their sheets.
 DOES = {
     "setup": "Makes sure the repo, the checkout and the job's issue exist.",
+    "starter": "Lays the project's kit down as its first commit, and pins its version.",
     "lint": "Checks the checkout against golem's rules before a push.",
     "push": "Commits anything left and pushes the job's branch to GitHub.",
     "pr": "Opens a pull request for the work since the last merge.",

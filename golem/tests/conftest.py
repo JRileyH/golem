@@ -240,7 +240,9 @@ class Golem:
         return True
 
     async def new_project(self, idea: str, name: str = "Tree Cards", slug: str = "", **more) -> Job:
-        """A project made on the New project form (bot.new_project), and its first job."""
+        """A project made on the New project form (bot.new_project), and its first job. Kit-less unless
+        a test says (kit="" is Auto): the fake harness never runs `golem kit choose`."""
+        more.setdefault("kit", "none")
         return await self.bot.new_project(name, idea, slug=slug or intake.slugify(name), **more)
 
     async def ask(self, slug: str, text: str, **more) -> Job:
@@ -298,7 +300,7 @@ def own(tmp_path):
     """A golem whose process files (prompts, skills, workflows) are a copy, for tests that add
     workflows of their own (add_workflow)."""
     process = tmp_path / "process"
-    for name in ("prompts", "skills", "workflows", "modes"):
+    for name in ("prompts", "skills", "workflows", "modes", "kits"):
         shutil.copytree(REPO / name, process / name)
     return Golem(tmp_path, process_dir=process)
 

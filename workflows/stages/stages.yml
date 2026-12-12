@@ -8,6 +8,9 @@
 # about (golem/golem/about.py) and the block's own extra instructions. The Architect can change any
 # part's text in a mode's prompt set (modes/).
 #
+# `codebase` names the parts about how a project's code is built, not how golem works: a kit
+# (kits/) has its own text for those, used in place of golem's on a project built on it.
+#
 # `turns`, `turn`, `contract` and `outputs` are the stage's, or a map from `<setting>.<option>` to
 # the value for that option, with `default` for the rest. `produces` is what a block leaves for
 # later ones to hold to, by option.
@@ -36,6 +39,7 @@ build:
   turn: build
   care: true
   base: after  # what it builds, then how
+  codebase: [builds.skeleton]  # how the project's code starts: its kit says (kits/)
   variants:
     pick: {instead: builds.auto, when: "Building the Architect's pick, after an Architect picks block"}
   settings:

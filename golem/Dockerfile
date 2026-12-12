@@ -63,6 +63,7 @@ COPY workflows /opt/golem/workflows
 COPY skills /opt/golem/skills
 COPY prompts /opt/golem/prompts
 COPY modes /opt/golem/modes
+COPY kits /opt/golem/kits
 
 WORKDIR /opt/golem/app
 COPY golem/pyproject.toml golem/uv.lock ./

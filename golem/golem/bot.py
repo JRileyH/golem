@@ -20,7 +20,7 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from . import adopt, intake, modes, options, plan, pointing, teardown, trials
+from . import adopt, intake, kits, modes, options, plan, pointing, teardown, trials
 from .config import Settings
 from .deployer_client import Deployer, DeployerError
 from .harness import Harness, model_env
@@ -62,12 +62,13 @@ class Bot:
     # --- new projects ---------------------------------------------------------
 
     async def new_project(self, name: str, idea: str, *, slug: str, workflow: str = "", mode: str | None = None, tag: str = "",
-                          vacuum: bool = False) -> Job:  # fmt: skip
+                          vacuum: bool = False, kit: str = "") -> Job:  # fmt: skip
         """A project as the Architect named it on the New project form, and its first job, which starts
         straight away: the form already said all a minute's grace was for. `workflow`: one for new
         projects by key, else the fallback; `mode` one of golem's (modes.py), or "" for golem's default. The
-        project's own default mode stays unset: only the Architect sets that, in its settings. Raises
-        ValueError if the address can't be had (web.py checks first, and says why)."""
+        project's own default mode stays unset: only the Architect sets that, in its settings. `kit`: one
+        of golem's (kits.py), or "" for Auto, which the plan step chooses. Raises ValueError if the address
+        can't be had (web.py checks first, and says why)."""
         async with self.lock:
             if not intake.valid_slug(slug) or await self.slug_taken(slug):
                 raise ValueError(f"{slug} can't be had.")
@@ -75,7 +76,7 @@ class Bot:
             if wf is None or wf.start != "new":
                 wf = self.library.fallback("new")
             about = await self.summarize(name, idea)
-            project = self.store.add_project(slug, name.strip()[:60], about.summary, mode="")
+            project = self.store.add_project(slug, name.strip()[:60], about.summary, mode="", kit=kit)
             if tag and (found := self.store.tag(tag)):
                 project = self.store.update_project(slug, tag=found.name)
             if vacuum:  # golem's memory of its own, from nothing (Settings.memory; Settings.lessons from before)
@@ -120,7 +121,8 @@ class Bot:
             if blocked := adopt.preflight(slug, about, False, self.settings.org):
                 return None, adopt.refusal(slug, blocked)
             brief = await self.adopt_brief(slug, words, about)
-            project = self.store.add_project(slug, (name.strip() or brief.name)[:60], brief.summary, mode="")
+            # Kit-less: a repo golem didn't make is built its own way (a switch-kits job can move it onto one).
+            project = self.store.add_project(slug, (name.strip() or brief.name)[:60], brief.summary, mode="", kit=kits.NONE)
             if tag and (found := self.store.tag(tag)):
                 project = self.store.update_project(slug, tag=found.name)
             wf = self.builtin("adopt", "adopt")

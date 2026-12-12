@@ -1,0 +1,276 @@
+"""Kits: a framework choice for golem's projects, packaged (docs/kits/README.md).
+
+A kit (`kits/<key>/`) is how a project's code is built: its first commit (`starter/`, with
+`{{vars}}` golem fills in), the texts its workers get (`prompts/instructions.md` for every step,
+and `prompts/stages/<stage>.md`, `## <part>` sections replacing golem's codebase parts of a stage,
+the ones `stages.yml` marks `codebase`), its docs (`docs/`, the stack card first) and `kit.yml`,
+what it is. `none` is the kit-less kit: no starter, nothing changed, golem's texts as they are.
+
+A project has a kit and the version it was laid down at (Project.kit, kit_version): set once,
+by the New project form or the plan step (`golem kit choose`), when the `starter` block lays the
+starter down, and changed after that only by a switch-kits or upgrade job (not built yet). ""
+means Auto: not chosen yet.
+
+A kit's texts reach a step when it runs, not when its job starts as a mode's do: on Auto the kit
+is only chosen during the job's own plan step, and the steps after it are the kit's. golem has
+one version of each kit, the one in its image; a project pinned to an older one gets this one's
+texts (a patch only changes texts, by the plan's versioning rule; an upgrade job moves the rest).
+
+Like modes, the files have a fixed format, checked as they're read: a key golem doesn't know, a
+var it can't fill, a part that isn't a codebase part, are refused. Nothing in a kit runs: it's
+data and text, which is what makes a kit from anywhere safe to install later.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+
+from . import stages
+
+FOLDER = Path(__file__).resolve().parents[2] / "kits"  # in a checkout; Settings.process_dir / "kits" in the image
+NONE = "none"  # the kit-less kit: golem's way before kits (skills/new-repo.md)
+FORMAT = 1  # the kit format golem reads
+KEY_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
+VERSION_RE = re.compile(r"^\d+\.\d+\.\d+(-[0-9a-z.]+)?$")
+KIT_KEYS = {"key", "name", "version", "format", "about", "for", "pins", "dependencies", "generators", "zones", "guards", "vars", "replaces"}
+REQUIRED = {"key", "name", "version", "format", "about", "for"}
+# A var in a starter's files: `{{name}}`, no spaces. A `{{` after `$` is GitHub Actions' own (`${{ … }}`).
+VAR_RE = re.compile(r"(?<!\$)\{\{([a-z][a-z0-9_.]*)\}\}")
+# The vars golem can fill in, and what each is: a kit's `vars` names those its starter uses.
+VARS = {
+    "slug": "the project's slug (its repo and image name)",
+    "name": "the project's name, as written",
+    "name.json": "the name as a JSON string, quotes included (safe in code)",
+    "summary": "one line on what it is",
+    "summary.json": "the summary as a JSON string",
+    "golem.url": "the project's live address",
+    "golem.widget": "golem's widget script address",
+    "golem.platform": "the server's image platform (linux/arm64)",
+    "kit.version": "the kit's version",
+}
+STARTER_COMMIT = "Starter: the {name} kit ({key} {version})"
+
+
+class KitError(ValueError):
+    """Something about a kit golem can't use: a file it can't read, a starter it can't lay down."""
+
+
+@dataclass(frozen=True)
+class Kit:
+    key: str
+    name: str
+    version: str
+    about: str
+    for_: str  # what it's for: the plan step reads it to choose a kit on Auto
+    folder: Path
+    pins: dict[str, str] = field(default_factory=dict)
+    guards: tuple[str, ...] = ()
+    replaces: tuple[str, ...] = ()  # the only files the starter may overwrite in a new repo
+    vars: tuple[str, ...] = ()
+    instructions: str = ""  # told to every agent step of a project on this kit
+    parts: dict[str, dict[str, str]] = field(default_factory=dict)  # stage -> codebase part -> its text, in place of golem's
+
+    @property
+    def starter(self) -> Path | None:
+        found = self.folder / "starter"
+        return found if found.is_dir() else None
+
+    @property
+    def label(self) -> str:
+        return f"{self.key} {self.version}"
+
+    def docs(self) -> list[str]:
+        """Its docs' topics, as `golem kit docs` takes them: `stack`, `recipes/auth`."""
+        root = self.folder / "docs"
+        return sorted(str(p.relative_to(root).with_suffix("")) for p in root.rglob("*.md")) if root.is_dir() else []
+
+    def doc(self, topic: str) -> str | None:
+        """A doc's text, by topic; None for one it doesn't have (or a path out of its docs)."""
+        return (self.folder / "docs" / f"{topic}.md").read_text() if topic in self.docs() else None
+
+    def stage_parts(self, stage: str, parts: dict[str, str]) -> dict[str, str]:
+        """A stage block's texts with this kit's codebase parts in their place: only parts the block uses."""
+        mine = self.parts.get(stage, {})
+        return {name: mine.get(name, text) for name, text in parts.items()}
+
+
+# --- reading the files -------------------------------------------------------------------------
+
+_LOADED: dict[tuple, dict[str, Kit]] = {}
+_where = [FOLDER]
+
+
+def use(folder: Path) -> None:
+    """Where the kits are: `<process dir>/kits` (workflows.Library says)."""
+    _where[0] = folder
+
+
+def where() -> Path:
+    return _where[0]
+
+
+def load(folder: Path | None = None) -> dict[str, Kit]:
+    """Every kit in the folder, by key, read once per version of its files."""
+    folder = folder or _where[0]
+    files = sorted(p for p in folder.rglob("*") if p.is_file()) if folder.is_dir() else []
+    stamp = (str(folder), *((str(p), p.stat().st_mtime_ns, p.stat().st_size) for p in files))
+    if stamp not in _LOADED:
+        _LOADED.clear()
+        _LOADED[stamp] = {p.name: _kit(p) for p in sorted(folder.iterdir()) if (p / "kit.yml").is_file()} if folder.is_dir() else {}
+    return _LOADED[stamp]
+
+
+def get(key: str) -> Kit | None:
+    return load().get(key)
+
+
+def _kit(folder: Path) -> Kit:
+    name = f"kits/{folder.name}"
+    if not KEY_RE.match(folder.name):
+        raise KitError(f"{name}: a kit's key is lowercase letters, digits and dashes")
+    spec = yaml.safe_load((folder / "kit.yml").read_text()) or {}
+    if not isinstance(spec, dict):
+        raise KitError(f"{name}/kit.yml: not a map")
+    if unknown := set(spec) - KIT_KEYS:
+        raise KitError(f"{name}/kit.yml: golem doesn't know {', '.join(sorted(unknown))}")
+    if missing := REQUIRED - set(spec):
+        raise KitError(f"{name}/kit.yml: it needs {', '.join(sorted(missing))}")
+    if spec["key"] != folder.name:
+        raise KitError(f"{name}/kit.yml: its key is {spec['key']}, not its folder's name")
+    if spec["format"] != FORMAT:
+        raise KitError(f"{name}/kit.yml: format {spec['format']} is one golem can't read (it reads {FORMAT})")
+    version = str(spec["version"])
+    if not VERSION_RE.match(version):
+        raise KitError(f"{name}/kit.yml: a version is major.minor.patch")
+    declared = spec.get("vars") or {}
+    if unknown := set(declared) - set(VARS):
+        raise KitError(f"{name}/kit.yml: golem can't fill the var(s) {', '.join(sorted(unknown))}")
+    kit = Kit(
+        key=folder.name, name=str(spec["name"]), version=version, about=str(spec["about"]).strip(), for_=" ".join(str(spec["for"]).split()),
+        folder=folder, pins={str(k): str(v) for k, v in (spec.get("pins") or {}).items()},
+        guards=tuple(str(g) for g in spec.get("guards") or ()), replaces=tuple(str(r) for r in spec.get("replaces") or ()),
+        vars=tuple(declared), instructions=_read(folder / "prompts" / "instructions.md"), parts=_parts(folder, name),
+    )  # fmt: skip
+    if kit.starter is not None:
+        for path, text in _texts(kit.starter):
+            if unknown := {m.group(1) for m in VAR_RE.finditer(text)} - set(kit.vars):
+                raise KitError(f"{name}/starter/{path}: var(s) its kit.yml doesn't list: {', '.join(sorted(unknown))}")
+        if missing := [g for g in kit.guards if not (kit.starter / g).is_file()]:
+            raise KitError(f"{name}/kit.yml: guard file(s) its starter doesn't have: {', '.join(missing)}")
+    elif kit.guards:
+        raise KitError(f"{name}/kit.yml: guard files, but no starter to have them")
+    return kit
+
+
+def _read(path: Path) -> str:
+    return path.read_text().strip() if path.is_file() else ""
+
+
+def _parts(folder: Path, name: str) -> dict[str, dict[str, str]]:
+    """Its codebase parts of golem's stages: only parts `stages.yml` marks codebase."""
+    catalog = stages.catalog()
+    parts: dict[str, dict[str, str]] = {}
+    for path in sorted((folder / "prompts" / "stages").glob("*.md")):
+        stage = catalog.get(path.stem)
+        if stage is None:
+            raise KitError(f"{name}/prompts/stages/{path.name}: there's no stage {path.stem}")
+        text = path.read_text()
+        names, bodies = stages.SECTION_RE.findall(text), stages.SECTION_RE.split(text)[2::2]
+        if other := set(names) - stage.codebase:
+            ours = ", ".join(sorted(stage.codebase)) or "none"
+            raise KitError(f"{name}/prompts/stages/{path.name}: a kit changes only a stage's codebase parts ({ours}), not {', '.join(sorted(other))}")
+        parts[stage.key] = {n: b.strip() for n, b in zip(names, bodies, strict=True) if b.strip()}
+    return parts
+
+
+def _texts(root: Path):
+    """A starter's text files, by path: the ones that may hold vars."""
+    for path in sorted(p for p in root.rglob("*") if p.is_file()):
+        try:
+            yield path.relative_to(root).as_posix(), path.read_text()
+        except UnicodeDecodeError:
+            continue
+
+
+# --- laying a starter down -----------------------------------------------------------------------
+
+
+def values(kit: Kit, *, slug: str, name: str, summary: str, url: str, widget: str, platform: str) -> dict[str, str]:
+    """What a starter's vars are, for a project."""
+    return {
+        "slug": slug, "name": name, "name.json": json.dumps(name, ensure_ascii=False), "summary": summary,
+        "summary.json": json.dumps(summary, ensure_ascii=False), "golem.url": url, "golem.widget": widget,
+        "golem.platform": platform, "kit.version": kit.version,
+    }  # fmt: skip
+
+
+def fill(text: str, found: dict[str, str]) -> str:
+    """A file's text with its vars filled in. A var golem has no value for is an error, not left in."""
+    if unknown := {m.group(1) for m in VAR_RE.finditer(text)} - set(found):
+        raise KitError(f"no value for {', '.join(sorted(unknown))}")
+    return VAR_RE.sub(lambda m: found[m.group(1)], text)
+
+
+def lay(kit: Kit, root: Path, found: dict[str, str]) -> list[str]:
+    """The kit's starter, written into a checkout with its vars filled in: the files written. A file
+    the checkout already has is an error, and nothing is written, unless the kit `replaces` it (the
+    README golem's new repo starts with) or it's already what the starter would write (a step tried
+    again)."""
+    if kit.starter is None:
+        return []
+    files = {p.relative_to(kit.starter).as_posix(): _filled(p, found) for p in sorted(kit.starter.rglob("*")) if p.is_file()}
+    clash = [rel for rel, data in files.items() if (root / rel).exists() and rel not in kit.replaces and (root / rel).read_bytes() != data]
+    if clash:
+        raise KitError(f"the checkout already has {', '.join(clash[:5])}: the {kit.key} starter would overwrite it")
+    for rel, data in files.items():
+        target = root / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        target.chmod((kit.starter / rel).stat().st_mode & 0o777)  # bin/test stays executable
+    return list(files)
+
+
+def _filled(path: Path, found: dict[str, str]) -> bytes:
+    try:
+        return fill(path.read_text(), found).encode()
+    except UnicodeDecodeError:  # not text: as it is
+        return path.read_bytes()
+
+
+# --- what a step is told ------------------------------------------------------------------------
+
+
+def intro(kit: Kit | None) -> str:
+    """What every agent step of a project on the kit is told, after its workflow's own text."""
+    if kit is None or kit.key == NONE or not kit.instructions:
+        return ""
+    return f"# The kit: {kit.name} ({kit.label})\n\nThis project is built on golem's {kit.key} kit. Build it the kit's way.\n\n{kit.instructions}"
+
+
+def choosing(kits: dict[str, Kit]) -> str:
+    """The kits a plan step on Auto chooses from, a line each."""
+    return "\n".join(f"- `{k.key}`: {k.name}. {k.for_}" for k in kits.values())
+
+
+# --- `golem kit choose`: the plan step's pick, for the starter block ---------------------------------
+
+
+def write_choice(path: Path, key: str, why: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"kit": key, "why": why}))
+
+
+def read_choice(path: Path) -> tuple[str, str] | None:
+    """The kit a worker chose (`golem kit choose`), and why; None if none was."""
+    try:
+        said = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(said, dict) or not isinstance(said.get("kit"), str):
+        return None
+    return said["kit"], str(said.get("why") or "")

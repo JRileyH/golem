@@ -4,8 +4,13 @@ Turn the request into a spec. The repo is new: it has only a README.
    one-paragraph summary, who it's for).
 2. Write `docs/specs/mvp.md` with skills/spec-writing.md: the MVP, what comes
    after it, what's out of scope, and the bar for "good" (see the quality bar).
-3. Choose the stack (skills/new-repo.md), and record why as a decision memory
-   (skills/memory.md).
+3. The stack. If the project has no kit yet ("Choosing the kit", above), choose
+   the one that fits what the Architect asked for with `golem kit choose <key>
+   --why "<one line>"`: a kit fixes the stack, the layout and the checks, so
+   prefer one that fits over `none`. golem lays its starter down after this
+   step. On `none` (chosen, or the project's already), choose the stack
+   (skills/new-repo.md) and record why as a decision memory (skills/memory.md).
+   On any other kit, the kit is the stack: plan with it.
 
 Decide anything the request leaves open yourself and carry on: a choice a later
 worker would otherwise undo is a decision memory (skills/memory.md).

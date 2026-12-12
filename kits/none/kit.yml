@@ -1,0 +1,10 @@
+key: none
+name: No kit
+version: 1.0.0
+format: 1
+about: >-
+  Kit-less: the plan step picks a stack for the project, the way golem did before kits
+  (skills/new-repo.md).
+for: >-
+  What no kit fits yet: static sites, games and tools that keep their state in the
+  browser, and repos golem didn't make.

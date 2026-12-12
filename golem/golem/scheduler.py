@@ -45,7 +45,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from . import about, adopt, digest, engine, glance, lint, memory, modes, options, plan, proposals, reports, shipments, staged, stages, stepreport, teardown, trials, triage, turns, upkeep
+from . import about, adopt, digest, engine, glance, kits, lint, memory, modes, options, plan, proposals, reports, shipments, staged, stages, stepreport, teardown, trials, triage, turns, upkeep
 from .workflows import Library, parts_for
 from .cards import Cards
 from .config import Settings
@@ -105,7 +105,7 @@ WORKER_ENV_DENY = frozenset({"DEPLOYER_ADMIN_SECRET", "GOLEM_WEB_PASSWORD", "GH_
 ANNOUNCED = {"pr", "deploy", "choose"}
 # Steps that work in the job's tree (made by setup, vet or refresh, the first step).
 USES_TREE = ("agent", "test", "lint", "push", "merge", "deploy", "alert", "sync")
-TREE_STEPS = ("setup", "vet", "agent", "test", "sync", "push", "merge")  # steps after which the branch's commit is kept
+TREE_STEPS = ("setup", "vet", "starter", "agent", "test", "sync", "push", "merge")  # steps after which the branch's commit is kept
 
 
 @dataclass
@@ -1030,6 +1030,8 @@ class Scheduler:
         intro = intros.get("", "")
         if block.get("path") and intros.get(block["path"]):  # a sub-workflow's own text, after the job's
             intro = f"{intro}\n\n{intros[block['path']]}".strip()
+        kit, said = self.kit_intro(job)
+        intro = f"{intro}\n\n{said}".strip() if said else intro
         if not block:
             if step.name == "resolve":  # merging main in, put in where a catch-up conflicted
                 return intro, self.prompts.render(step.name, problem=step.problem or "")
@@ -1037,12 +1039,30 @@ class Scheduler:
         text = block.get("instructions") or ""
         if block.get("stage"):  # golem's text for its settings, taken when the job started, and what it's about now
             found = about.about(snap.get("nodes") or {}, self.store.steps(job.id), step, job.request)
-            text = stages.compose(block, block.get("parts") or parts_for(block, modes.load()[modes.DEFAULT].prompts), found.text, found.variant)
+            parts = block.get("parts") or parts_for(block, modes.load()[modes.DEFAULT].prompts)
+            if kit is not None:  # the project's kit's codebase parts, now: on Auto it was only chosen during this job
+                parts = kit.stage_parts(block["stage"], parts)
+            text = stages.compose(block, parts, found.text, found.variant)
         if "$problem" in text:
             return intro, Template(text).safe_substitute(problem=step.problem or "(nothing reported)")
         if step.problem:
             text += f"\n\n## What golem's checks found\n\n{step.problem}"
         return intro, text
+
+    def kit_intro(self, job: Job) -> tuple[kits.Kit | None, str]:
+        """The project's kit, as it is when a step runs (kits.py), and what every step is told of it:
+        its instructions; or, on Auto before one's chosen, the kits to choose from."""
+        project = self.store.project(job.slug)
+        if project is None or project.slug == INTERNAL:
+            return None, ""
+        if not project.kit:
+            return None, (
+                "# Choosing the kit\n\nThis new project has no kit yet: its plan step chooses one with "
+                "`golem kit choose <key> --why \"<one line>\"` (`golem kit list` says more). golem's kits:\n\n"
+                f"{kits.choosing(kits.load())}"
+            )
+        kit = kits.get(project.kit)
+        return kit, kits.intro(kit)
 
     def history(self, project: Project, job: Job) -> tuple[list[str], list[str]]:
         """For a job that only looks: the project's latest jobs, and its conversation lately."""
@@ -1346,6 +1366,50 @@ class Scheduler:
         if job.issue:
             links["issue"] = f"{self.settings.repo_url(slug)}/issues/{job.issue}"
         return Outcome("done", _also("Repo, checkout and issue ready.", ships), links)
+
+    async def do_starter(self, job: Job, project: Project, step: Step) -> Outcome:
+        """A new project's kit (kits.py), laid down as the first commit on the job's branch, and the
+        project pinned to it: the kit the Architect picked, else the one the plan step chose (`golem
+        kit choose`), else none, said so and reported (a plan step that didn't choose is golem's to
+        fix). On the branch, not main, so the starter's own migrations are the branch's until it
+        ships, and the skeleton step can make them the project's. Once a project has its kit, this
+        step does nothing: kits change only by a switch-kits job."""
+        project = self.store.project(project.slug) or project
+        if project.kit_version:
+            return Outcome("skipped", f"Already on its kit: {project.kit} {project.kit_version}".strip() + ".")
+        found, key, why = kits.load(), project.kit, ""
+        if not key:
+            chosen = kits.read_choice(self.kit_choice(job))
+            key, why = chosen if chosen else ("", "")
+            if key not in found:
+                said = f"chose {key}, which golem doesn't have" if key else "didn't choose one"
+                self.incident(job, step, ("starter", "no-choice"), "bug", "minor", f"A new project's plan step {said} (golem kit choose): built kit-less",
+                              f"{project.name}: the plan step {said}, so the starter block fell back to the kit-less way.")  # fmt: skip
+                await self.say(project, "No kit was chosen for it, so it's built kit-less: the way golem picked per project before kits.", notice=True)
+                key, why = kits.NONE, ""
+        kit = found.get(key)
+        if kit is None:
+            return Outcome("error", problem=f"golem has no kit called {key} (kits/): it may have gone in an upgrade.")
+        written: list[str] = []
+        if kit.starter is not None:
+            tree = self.tree(job)
+            await self.workspace.start_branch(project.slug, self.branch(job), job=tree)
+            values = kits.values(kit, slug=project.slug, name=project.name, summary=project.summary, url=self.settings.project_url(project.slug),
+                                 widget=f"{self.settings.url('golem')}/widget.js", platform=self.settings.platform)  # fmt: skip
+            try:
+                written = await asyncio.to_thread(kits.lay, kit, self.checkout(project, job), values)
+            except kits.KitError as e:
+                return Outcome("error", problem=f"The {kit.key} starter couldn't be laid down: {e}")
+            await self.workspace.commit_all(project.slug, kits.STARTER_COMMIT.format(name=kit.name, key=kit.key, version=kit.version), job=tree)
+        self.store.update_project(project.slug, kit=kit.key, kit_version=kit.version)
+        if kit.key == kits.NONE:
+            return Outcome("done", "Kit-less: its stack is picked for it, as golem did before kits.")
+        await self.say(project, f"It's built on the {kit.name} kit ({kit.label}): {kit.about}" + (f" Why: {why}" if why else ""))
+        return Outcome("done", f"Laid down the {kit.name} kit ({kit.label}): {len(written)} files.")
+
+    def kit_choice(self, job: Job) -> Path:
+        """Where a worker's `golem kit choose` leaves the kit it chose, for the starter block (cli.py)."""
+        return self.settings.job_logs(job.id) / "kit-choice.json"
 
     async def arm_setup(self, job: Job, project: Project) -> Job:
         """A trial's arm's tree, at the commit of main its trial started from (the first arm to
@@ -2317,6 +2381,11 @@ class Scheduler:
             GOLEM_MEMORY_RETIRED=str(self.memory_retired(job)),
             GOLEM_URL=self.settings.project_url(project.slug),
             GOLEM_WIDGET=f"{self.settings.url('golem')}/widget.js",  # every page of the app loads it (skills/new-repo.md)
+            # The project's kit for `golem kit` (cli.py, kits.py): "" until chosen; where its pick goes on Auto.
+            GOLEM_KITS=str(kits.where()),
+            GOLEM_KIT=project.kit,
+            GOLEM_KIT_VERSION=project.kit_version,
+            GOLEM_KIT_CHOICE=str(self.kit_choice(job)),
             GITHUB_ORG=self.settings.org,
             GOLEM_PLATFORM=self.settings.platform,
             DEPLOYER_URL=self.settings.deployer_url,

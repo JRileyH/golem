@@ -40,6 +40,7 @@ NAMES = {
     "promote": "You promote it",
     "hint": "Your hint",
     "setup": "Get ready",
+    "starter": "Lay down the kit",
     "refresh": "Catch up",
     "test": "Test it",
     "examine": "Look into it",
@@ -87,7 +88,7 @@ def pieces(steps: list[Step]) -> list[Piece]:
             out[-1].ship.append(s)
         elif s.kind == "alert":
             continue
-        elif s.kind in ("setup", "refresh", "sync"):  # shown only while they run or if they fail
+        elif s.kind in ("setup", "starter", "refresh", "sync"):  # shown only while they run or if they fail
             if s.state in ("running", "failed"):
                 out.append(Piece(s))
         else:
