@@ -414,3 +414,59 @@ def test_the_changelog_after_a_version_is_read_oldest_first(tmp_path, capsys):
     assert kits.changes_since(kit, "1.2.0") == ""
     assert cli.main(["kit", "changes", "--since", "0.0.0"], env_for(tmp_path, "rr-app")) == 0
     assert "## " + kits.get("rr-app").version in capsys.readouterr().out
+
+
+# --- switching kits ---------------------------------------------------------------------------
+
+
+def test_a_kit_less_project_is_rebuilt_on_a_kit_staged_and_moves_when_promoted(golem):
+    from test_staged import live
+
+    async def go():
+        live(golem)
+        golem.store.update_project("trees", kit="none")
+        root = golem.workspace.path("trees")
+        for path, text in {"index.html": "<h1>Trees</h1>", "Dockerfile": "FROM nginx", "docs/brief.md": "# Trees", "app.js": "1"}.items():
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / path).write_text(text)
+
+        def record(call):
+            assert (call.env["GOLEM_KIT"], call.env["GOLEM_KIT_SWITCH"]) == ("none", "1")
+            assert cli.main(["kit", "choose", "rr-app", "--why", "it keeps scores"], call.env) == 0
+            tree = golem.workspace.tree_path(int(call.env["GOLEM_JOB"]))
+            (tree / "tests/behavior").mkdir(parents=True)
+            (tree / "tests/behavior/home.spec.ts").write_text("// what the home page does\n")
+
+        golem.harness.script = answers(record=record)
+        job = await golem.ask("trees", "switch it to rr-app", workflow="kit_switch")
+        await golem.finish()
+        assert golem.store.job(job.id).state == "waiting"  # the Architect checks what was recorded first
+        assert "say go, and I'll rebuild it on the new kit" in golem.chat.texts("trees")[-1]
+        await golem.reply("trees", "go")
+        await golem.finish()
+        steps = {s.kind: s for s in golem.store.steps(job.id)}
+        assert steps["kit-switch"].state == "done" and "in place of the old code" in steps["kit-switch"].summary
+        tree = golem.workspace.tree_path(job.id)
+        assert (tree / "package.json").exists() and not (tree / "index.html").exists() and not (tree / "app.js").exists()
+        assert (tree / "docs/brief.md").read_text() == "# Trees" and (tree / "tests/behavior/home.spec.ts").exists()
+        rebuild = next(c for c in golem.harness.calls if c.label == "rebuild")
+        assert rebuild.env["GOLEM_KIT"] == "rr-app" and "# The kit: React Router app" in rebuild.prompt
+        assert "Rebuild this project on its new kit" in rebuild.prompt and "The old app is on main" in rebuild.prompt
+        assert steps["lint"].state == "done" and "the kit's" in steps["lint"].summary  # held to the new kit's rules
+        job = golem.store.job(job.id)
+        assert (job.staged, job.kit) == ("staged", "rr-app")
+        assert golem.store.project("trees").kit == "none"  # main is still the old app
+
+        await golem.control.promote(job.id)
+        await golem.finish()
+        project = golem.store.project("trees")
+        assert (project.kit, project.kit_version) == ("rr-app", kits.get("rr-app").version)
+
+    run(go())
+
+
+def test_choosing_a_kit_to_switch_to_is_only_another_with_a_starter(tmp_path, capsys):
+    env = {**env_for(tmp_path, "rr-app", "0.1.0"), "GOLEM_KIT_SWITCH": "1"}
+    assert cli.main(["kit", "choose", "rr-app", "--why", "x"], env) == 2 and "on that one already" in capsys.readouterr().err
+    assert cli.main(["kit", "choose", "none", "--why", "x"], env) == 2 and "none has no starter" in capsys.readouterr().err
+    assert cli.main(["kit", "choose", "rr-app", "--why", "x"], {**env_for(tmp_path, "rr-app"), "GOLEM_KIT_SWITCH": ""}) == 1

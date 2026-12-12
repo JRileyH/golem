@@ -173,7 +173,7 @@ def library(tmp_path):
 
 def test_the_library_is_golems_files(library):
     assert library.fallback("new").key == "web_app" and library.fallback("change").key == "change"
-    assert {w.key for w in library.choices(("change", "look"))} == {"change", "options", "design", "kit_upgrade", "question"}
+    assert {w.key for w in library.choices(("change", "look"))} == {"change", "options", "design", "kit_switch", "kit_upgrade", "question"}
     yml = library.folder / "change.yml"
     yml.write_text(yml.read_text().replace("name: Change", "name: Make a change"))
     assert library.get("change").name == "Make a change"  # read again once its files change

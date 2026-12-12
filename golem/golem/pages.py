@@ -42,6 +42,7 @@ DOES = {
     "setup": "Makes sure the repo, the checkout and the job's issue exist.",
     "starter": "Lays the project's kit down as its first commit, and pins its version.",
     "kit-upgrade": "Moves the kit's own files to golem's newer version of the kit, and passes its changelog on.",
+    "kit-switch": "Lays another kit's starter down in place of the old code, keeping the docs and the behaviour checks.",
     "lint": "Checks the checkout against golem's rules before a push.",
     "push": "Commits anything left and pushes the job's branch to GitHub.",
     "pr": "Opens a pull request for the work since the last merge.",

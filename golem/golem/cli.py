@@ -321,11 +321,16 @@ def run_kit(args: argparse.Namespace, env: Mapping[str, str]) -> int:
             print(f"{kit.key}: {kit.name} ({kit.version})\n  {kit.about}\n  For: {kit.for_}\n")
         return 0
     if args.do == "choose":
-        if key:
+        switching = bool(env.get("GOLEM_KIT_SWITCH"))  # a switch-kits job chooses the kit it moves to
+        if key and not switching:
             print(f"This project is already on {key}: a project's kit is chosen once, and changes only by a switch-kits job.", file=sys.stderr)
             return 1
         if args.key not in found:
             print(f"golem has no kit called {args.key}. Its kits: {', '.join(found)}.", file=sys.stderr)
+            return 2
+        if switching and (args.key == key or found[args.key].starter is None):
+            said = "it's on that one already" if args.key == key else f"{args.key} has no starter to rebuild it on"
+            print(f"A switch moves a project to another kit with a starter: {said}.", file=sys.stderr)
             return 2
         why = " ".join(args.why.split())
         if not env.get("GOLEM_KIT_CHOICE"):
@@ -337,6 +342,8 @@ def run_kit(args: argparse.Namespace, env: Mapping[str, str]) -> int:
         kits.write_choice(Path(env["GOLEM_KIT_CHOICE"]), args.key, why[:300])
         chosen = found[args.key]
         then = "choose its stack: `golem kit docs stack --kit none`." if chosen.key == kits.NONE else f"golem lays the {chosen.name} starter down after this step."
+        if switching:
+            then = f"golem lays the {chosen.name} starter down in place of the old code once the Architect says go."
         print(f"Chosen: {chosen.key}. {then} Choosing again before then replaces it.")
         return 0
     if args.do == "selftest":

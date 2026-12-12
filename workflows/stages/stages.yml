@@ -30,9 +30,11 @@ plan:
       options:
         spec: a spec, for a new project
         mini-spec: a mini-spec, for a change
+        switch: "what it does now, as behaviour checks, and the plan to rebuild it on another kit"
   produces:
     writes.spec: [docs/brief.md, docs/specs/mvp.md]
     writes.mini-spec: [the mini-spec in docs/specs/]
+    writes.switch: [tests/behavior/, docs/specs/kit-switch.md]
 
 build:
   label: Build
@@ -54,6 +56,7 @@ build:
         rest: the rest of the plan
         everything: everything, in one pass
         upgrade: "the project's code moved to its kit's newer version, as the changelog says (after a kit-upgrade block)"
+        switch: "the project rebuilt on another kit's starter, feature by feature (after a kit-switch block)"
   produces:
     builds.auto: ["this job's mini-spec in docs/specs/, if it has one"]
 

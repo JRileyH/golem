@@ -1,0 +1,21 @@
+key: kit_switch
+name: Switch kits
+start: change
+ingest: >-
+  The Architect asks to rebuild the project on a different kit, or to bring a kit-less
+  project onto one ("switch it to rr-app", "put it on the kit", "convert it to the web
+  app kit"). Not an upgrade to a newer version of the kit it's on (that's Upgrade the
+  kit), and not a change of one library.
+md: kit_switch.md
+blocks:
+  - setup
+  - {stage: plan, name: record, writes: switch, turns: 250, turn: none}
+  - checkin: go
+    reply_to: rebuild
+    message: "That's what it does now, recorded as checks in tests/behavior/, and the plan in docs/specs/kit-switch.md. Reply with anything missing or that should change, or say go, and I'll rebuild it on the new kit: the biggest job golem runs. It's staged, so you'll try it on a preview before it goes live."
+  - kit-switch
+  - {stage: build, name: rebuild, builds: switch, turns: 600}
+  - {stage: review, turns: 200, turn: none, extra: "Hold it to the behaviour checks in tests/behavior/ and the plan in docs/specs/kit-switch.md: every feature the old app had, on the new kit. A check loosened without the plan saying why is a finding."}
+  - {stage: docs, message: changed, turns: 60, optional: true, turn: none}
+  - {use: ship}
+  - end

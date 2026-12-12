@@ -40,3 +40,28 @@ Research what makes this kind of thing good: think about the best existing apps
 or games like it and what makes them satisfying. Write the findings that matter
 into the plan, with a concrete bar for "good": the details that make it
 delightful.
+
+## writes.switch
+
+This project is moving to another kit: rebuilt on the new kit's starter, feature by
+feature, in this job. Before anything is rebuilt, pin down what it does now, so the
+rebuild can't quietly lose any of it:
+
+1. Choose the kit it moves to: `golem kit choose <key> --why "<one line>"`, the one
+   the Architect named, else the one that fits it best (`golem kit list`, `golem kit
+   docs stack --kit <key>`). Moving to kit-less isn't a switch.
+2. Write behaviour checks of what it does now: Playwright tests (`@playwright/test`)
+   in `tests/behavior/`, a file per feature, each taking the site's address from
+   `BASE_URL`. Run them against the live site (`BASE_URL=$GOLEM_URL`) until they pass
+   there. Cover every page, every action and every rule a person would notice, and
+   find things by role, label and text, never by CSS classes or the old code's
+   structure: the same checks must hold the rebuilt app. Checks that change data make
+   their own and leave the live data as it was.
+3. Write `docs/specs/kit-switch.md`: each feature, with its checks; the data the app
+   keeps (on the server, in files, in the browser's storage) and where each piece goes
+   in the new kit's tables; anything that changes or goes, and why; and the order to
+   rebuild in.
+
+Message: what it does, as the list of features you recorded, and how big the rebuild
+is (features, tables, data to move), for the Architect to check before it starts.
+

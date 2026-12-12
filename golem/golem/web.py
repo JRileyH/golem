@@ -772,11 +772,12 @@ def create_app(
     def kit_standing(project: Project) -> projectsettings.KitStanding:
         """Where the project stands with its kit, from its checkout of main."""
         found = kits.get(project.kit) if project.kit and project.kit != kits.NONE else None
+        others = [k for k in kits.load().values() if k.starter is not None and k.key != project.kit] if project.kit else []
         root = scheduler.workspace.path(project.slug)
         if found is None or found.starter is None or not root.is_dir():
-            return projectsettings.KitStanding(found)
+            return projectsettings.KitStanding(found, others=others)
         checkout = lint.Checkout(root, lint.files(root), "")
-        return projectsettings.KitStanding(found, kitrules.off_kit_share(checkout, found), kitrules.extras(found, checkout.text("package.json")))
+        return projectsettings.KitStanding(found, kitrules.off_kit_share(checkout, found), kitrules.extras(found, checkout.text("package.json")), others)
 
     async def project_settings(request: Request) -> Response:
         project = visible_project(request.path_params["slug"])

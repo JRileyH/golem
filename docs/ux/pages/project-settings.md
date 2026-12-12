@@ -26,6 +26,8 @@ proposes on the Proposals tab, and a job's place in the queue on its Job pane.
 │ │ 3% of its app code is custom; packages the kit …     │ │
 │ │ Upgrade                     [Upgrade to 0.2.0]       │ │
 │ │ A job moves its code across, as the kit's changelog… │ │
+│ │ Switch kits            [Other kit ▾] [Switch]        │ │
+│ │ Rebuilds it on that kit: what it does now is record… │ │
 │ └──────────────────────────────────────────────────────┘ │
 │ ┌ Widget ──────────────────────────────────────────────┐ │ 2
 │ │ Widget on every page                [On]             │ │
@@ -49,7 +51,7 @@ proposes on the Proposals tab, and a job's place in the queue on its Job pane.
 | # | Group | Rows | Action |
 | --- | --- | --- | --- |
 | 1 | **Work** | Default mode (golem's default + modes; hidden with no modes); Changes at once (1–4); Work on it: Pause project / Resume project | `setting mode`, `setting parallel_jobs`; `pause`/`resume` |
-| K | **Kit** | Kit: its name, key and version, and what it's for ("Not chosen yet" on Auto before its first plan step; "None" kit-less). Off the kit (a kit with a starter): the custom zone's share of its app code, and packages the kit doesn't pin or allow. Upgrade, only when golem has a newer minor or major version: a request on the project's page for the `kit_upgrade` workflow, always staged. A patch needs no button: it ships with the next change | Upgrade posts `/p/<slug>/ask` (workflow `kit_upgrade`) |
+| K | **Kit** | Kit: its name, key and version, and what it's for ("Not chosen yet" on Auto before its first plan step; "None" kit-less). Off the kit (a kit with a starter): the custom zone's share of its app code, and packages the kit doesn't pin or allow. Upgrade, only when golem has a newer minor or major version: a request on the project's page for the `kit_upgrade` workflow, always staged. A patch needs no button: it ships with the next change. Switch kits ("Put it on a kit" when kit-less), when golem has another kit with a starter: a request for the `kit_switch` workflow, always staged; the project's kit changes when it's promoted | Upgrade and Switch post `/p/<slug>/ask` (workflow `kit_upgrade`, `kit_switch`) |
 | 2 | **Widget** | Widget on every page: On/Off ("Turn off for a project with no pages, like an API."); lint checks it's on every page before every push | `setting widget` |
 | 3 | **Tag** | Tag (none + tags); "The tags ›" → golem Settings#tags | `setting tag` |
 | 4 | **Name and address** | Name → Rename; Address → Move ("Renames the repo too.") | `rename`, `project-slug` |

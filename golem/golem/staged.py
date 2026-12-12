@@ -61,7 +61,7 @@ LOOK_PAST = ("review", "docs")  # agent blocks after the build that look over it
 WAITING = "Staged: waiting for you to promote, change or drop it."  # its promote block, waiting on the Architect
 
 
-ALWAYS = ("kit_upgrade",)  # workflows whose changes are always staged: moving a project's kit is tried on a preview first
+ALWAYS = ("kit_upgrade", "kit_switch")  # workflows whose changes are always staged: moving a project's kit is tried on a preview first
 
 
 def chosen(job: Job, project: Project) -> bool:

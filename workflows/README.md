@@ -69,6 +69,13 @@ the usual way on.
   upgrade`), which moves the code the project owns. `current` when there's nothing newer.
   `kit_upgrade.yml` is the job around it, always staged (`staged.ALWAYS`). A newer patch
   needs no job: setup applies it to every job's branch (`Scheduler.kit_patch`).
+- **Kit switch** (`kit-switch`) moves a job onto another kit: the one its record step
+  chose (`golem kit choose`, allowed in a `kit_switch` job), whose starter goes on the
+  job's branch in place of the old code (`docs/` and `tests/behavior/` stay). Every step
+  after it is told and linted by the new kit (`Scheduler.on_kit`). The project's own kit
+  changes when the change merges: a merge sets the project to whatever its
+  `.golem/kit.json` says main is now on. `kit_switch.yml` records what the app does as
+  behaviour checks, waits for the Architect's go, rebuilds, and is always staged.
 - **Ask the Architect** (`checkin`): posts a message and waits; their reply goes to
   `reply_to` (or the next agent). With several outputs, a cheap call reads which the
   Architect means.

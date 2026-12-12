@@ -105,7 +105,8 @@ WORKER_ENV_DENY = frozenset({"DEPLOYER_ADMIN_SECRET", "GOLEM_WEB_PASSWORD", "GH_
 ANNOUNCED = {"pr", "deploy", "choose"}
 # Steps that work in the job's tree (made by setup, vet or refresh, the first step).
 USES_TREE = ("agent", "test", "lint", "push", "merge", "deploy", "alert", "sync")
-TREE_STEPS = ("setup", "vet", "starter", "kit-upgrade", "agent", "test", "sync", "push", "merge")  # steps after which the branch's commit is kept
+SWITCH = "kit_switch"  # the workflow that moves a project to another kit (kits.py, do_kit_switch)
+TREE_STEPS = ("setup", "vet", "starter", "kit-upgrade", "kit-switch", "agent", "test", "sync", "push", "merge")  # steps after which the branch's commit is kept
 
 
 @dataclass
@@ -1056,6 +1057,7 @@ class Scheduler:
         project = self.store.project(job.slug)
         if project is None or project.slug == INTERNAL:
             return None, ""
+        project = self.on_kit(job, project)
         if not project.kit:
             return None, (
                 "# Choosing the kit\n\nThis new project has no kit yet: its plan step chooses one with "
@@ -1432,6 +1434,45 @@ class Scheduler:
         context = f"From {kit.key} {have} to {kit.version}. golem has rewritten the kit's own files ({', '.join(written) or 'none changed'}).\n\n{notes}"
         return Outcome("done", f"Moved the kit's own files from {have} to {kit.version}: {len(written)} changed.", context=context)
 
+    async def do_kit_switch(self, job: Job, project: Project, step: Step) -> Outcome:
+        """golem's half of moving a project to another kit: the kit the record step chose (`golem kit
+        choose`), its starter laid down on the job's branch in place of the old code (docs and the
+        behaviour checks stay: kits.KEEP_ON_SWITCH), and the job on it, so every step after builds
+        and is checked its way. The project moves when the change is merged (do_merge): until
+        then, main and every other job stay on the old kit."""
+        project = self.store.project(project.slug) or project
+        chosen = kits.read_choice(self.kit_choice(job))
+        kit = kits.get(chosen[0]) if chosen else None
+        if kit is None or kit.starter is None:
+            said = f"chose {chosen[0]}, which golem has no starter for" if chosen else "didn't choose a kit"
+            self.incident(job, step, ("kit-switch", "no-choice"), "bug", "minor", f"A switch of kits' record step {said} (golem kit choose)",
+                          f"{project.name}: the record step {said}, so there's nothing to switch to.")  # fmt: skip
+            return Outcome("error", problem=f"The record step {said}: `golem kit choose <key>` names the kit to move to.")
+        if kit.key == job.kit and kits.checkout_kit(self.checkout(project, job))[0] == kit.key:
+            return Outcome("skipped", f"Already on {kit.label}: laid down by an earlier try at this step.")
+        if kit.key == project.kit:
+            return Outcome("error", problem=f"It's on {kit.key} already: a switch moves it to another kit.")
+        tree, root = self.tree(job), self.checkout(project, job)
+        await self.workspace.start_branch(project.slug, self.branch(job), job=tree)
+        gone = await asyncio.to_thread(kits.clear_for_switch, root, await asyncio.to_thread(lint.files, root))
+        try:
+            written = await asyncio.to_thread(kits.lay, kit, root, self.kit_values(project, kit))
+        except kits.KitError as e:
+            return Outcome("error", problem=f"The {kit.key} starter couldn't be laid down: {e}")
+        await self.workspace.commit_all(project.slug, f"Switching kits: the {kit.name} starter ({kit.label}) in place of the old code", job=tree)
+        self.store.update_job(job.id, kit=kit.key, kit_version=kit.version)
+        context = (f"golem took out the old code ({len(gone)} files; `docs/` and `tests/behavior/` stay) and laid down the {kit.name} "
+                   f"starter ({len(written)} files). The old app is on main: `git ls-tree -r --name-only origin/main`, "
+                   "`git show origin/main:<path>`.")  # fmt: skip
+        return Outcome("done", f"Laid down {kit.label} in place of the old code: {len(gone)} files out, {len(written)} in.", context=context)
+
+    def on_kit(self, job: Job, project: Project) -> Project:
+        """The project as the job's code sees it: on the job's kit when that's another (a switch of
+        kits, after its starter's laid down), else as it is."""
+        if job.kit and job.kit != project.kit:
+            return replace(project, kit=job.kit, kit_version=job.kit_version)
+        return project
+
     async def kit_patch(self, job: Job, project: Project) -> Job:
         """The job, with the kit its project's code is on recorded (for Insights). If golem has a
         later patch of that kit, its own files are brought up to it first, on the job's branch, so
@@ -1605,6 +1646,7 @@ class Scheduler:
         """golem's rules, checked by code on the job's checkout before its push (lint.py). A rule
         broken fails it, and what's wrong, file by file, goes to the fix step after it."""
         root, golem = self.checkout(project, job), self.settings.url("golem")
+        project = self.on_kit(job, project)  # a switch of kits is held to its new kit's rules
         theirs = [e.name for e in memory.load(self.memory_folders(project, job)["golem"], "golem")]
         theirs += list(self.store.memory_tombstones(project.slug, "project"))  # retired: golem memory show says why
         kit = kits.get(project.kit)
@@ -1698,8 +1740,11 @@ class Scheduler:
             changed = await self.workspace.changed(project.slug, job=self.tree(job))
         except WorkspaceError:
             changed = []
+        on = kits.checkout_kit(self.checkout(project, job))  # the kit main is on once it's merged: the branch has main in it
         sha = await self.workspace.merge(project.slug, pr, self.branch(job), job=self.tree(job))
         self.memory_touched(project, job, step, changed)
+        if on[0] and on != (project.kit, project.kit_version):  # a switch of kits, or an upgrade, is the project's now
+            self.store.update_project(project.slug, kit=on[0], kit_version=on[1])
         return Outcome("done", f"Merged PR #{pr.number} as {sha[:7]}.", {"pr": pr.url, "commit": self.commit_url(project, sha)})
 
     def memory_touched(self, project: Project, job: Job, step: Step, changed: list[str]) -> None:
@@ -2440,9 +2485,10 @@ class Scheduler:
             GOLEM_WIDGET=f"{self.settings.url('golem')}/widget.js",  # every page of the app loads it (skills/new-repo.md)
             # The project's kit for `golem kit` (cli.py, kits.py): "" until chosen; where its pick goes on Auto.
             GOLEM_KITS=str(kits.where()),
-            GOLEM_KIT=project.kit,
-            GOLEM_KIT_VERSION=project.kit_version,
+            GOLEM_KIT=self.on_kit(job, project).kit,
+            GOLEM_KIT_VERSION=self.on_kit(job, project).kit_version,
             GOLEM_KIT_CHOICE=str(self.kit_choice(job)),
+            GOLEM_KIT_SWITCH="1" if job.workflow == SWITCH else "",  # `golem kit choose` may choose a project's next kit
             GITHUB_ORG=self.settings.org,
             GOLEM_PLATFORM=self.settings.platform,
             DEPLOYER_URL=self.settings.deployer_url,

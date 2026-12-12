@@ -141,3 +141,16 @@ back in line with main. The review after an upgrade can't see the build step's c
 text, so `golem kit changes --since` prints it for any step.
 Changed: the `kit-upgrade` block, `kit_upgrade.yml`, `builds.upgrade`, `staged.ALWAYS`,
 a changelog section required for a kit's own version, Project settings → Kit.
+
+## 2026-12-12: K6, switching kits
+
+Saw: the project's kit can't change when the switch job starts, or every other job and
+main would be told the new kit while main still holds the old app; and it can't change
+at a block after the ship, because a staged change's promote comes after everything in
+its workflow. A merge is the moment main changes, so a merge sets the project to what its
+`.golem/kit.json` says (upgrades too), and until then the switch job alone is on the new
+kit (`job.kit`, `Scheduler.on_kit`). Behaviour checks need to run against the live site
+to record and against the local build to rebuild, so rr-app's Playwright config takes
+`BASE_URL` and runs `tests/behavior/` beside the journeys.
+Changed: `kit-switch` block, `kit_switch.yml`, `writes.switch`, `builds.switch`,
+`golem kit choose` in a switch, `kits.clear_for_switch`, the merge record, the Switch row.

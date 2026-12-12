@@ -77,7 +77,7 @@ Place names are from the [vocabulary](README.md#vocabulary).
 | F33 | **Version and upgrades** | golem Settings → golem; the Dot on Settings; Now's news "Upgrading golem…" |
 | F43 | **GitHub connection** (the box's own GitHub App) | golem Settings → GitHub (connect, install, what it lacks, disconnect); Now's news while nothing is connected or the App needs something |
 | F44 | **Images kept per project** (how many of each project's releases keep their image on the box, and the disk they use) | golem Settings → Images |
-| F45 | **Kits** (the framework a project is built on: which, its version, how far off it, upgrading it) | New project → Kit; Project settings → Kit (kit and version, Off the kit, Upgrade, which starts a kit_upgrade job); Insights → Usage → by kit |
+| F45 | **Kits** (the framework a project is built on: which, its version, how far off it, upgrading it) | New project → Kit; Project settings → Kit (kit and version, Off the kit, Upgrade and Switch kits, which start kit_upgrade and kit_switch jobs); Insights → Usage → by kit |
 
 ## Projects themselves
 

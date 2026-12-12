@@ -14,6 +14,13 @@
 <form method=post action='/p/{{ slug }}/ask' class=inline><input type=hidden name=text value='{{ text }}'><input type=hidden name=workflow value=kit_upgrade><button>{{ label }}</button></form>
 {% endmacro %}
 
+{# Switching kits: a request on the project's page, for the kit_switch workflow. #}
+{% macro switch(slug, choices) %}
+<form method=post action='/p/{{ slug }}/ask' class=inline><input type=hidden name=workflow value=kit_switch><select name=text aria-label='Kit to switch to'>
+  {% for text, label in choices %}<option value='{{ text }}'>{{ label }}</option>{% endfor %}
+</select><button>Switch</button></form>
+{% endmacro %}
+
 {% macro tag(pick) %}{{ pick }}<a href=/settings/tags>The tags ›</a>{% endmacro %}
 
 {% macro delete(control) %}

@@ -42,6 +42,7 @@ NAMES = {
     "setup": "Get ready",
     "starter": "Lay down the kit",
     "kit-upgrade": "Move the kit's files",
+    "kit-switch": "Lay down the new kit",
     "refresh": "Catch up",
     "test": "Test it",
     "examine": "Look into it",

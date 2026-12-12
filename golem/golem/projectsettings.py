@@ -28,6 +28,7 @@ class KitStanding:
     kit: kits.Kit | None  # golem's copy of it; None for a kit golem doesn't have, or none chosen
     custom: float = 0.0  # the custom zone's share of its app code, 0 to 1 (kitrules.off_kit_share)
     extras: list[str] = field(default_factory=list)  # packages it added that the kit doesn't pin or allow
+    others: list[kits.Kit] = field(default_factory=list)  # the kits it could switch to: golem's others with a starter
 
 
 def page(project: Project, tags: list[str], modes: list[tuple[str, str]] = (), standing: KitStanding | None = None) -> Markup:
@@ -57,9 +58,11 @@ def kit(project: Project, standing: KitStanding) -> Markup:
     if not project.kit:
         return settings_card("Kit", setting_row("Kit", "Not chosen yet", "Its first job's plan step chooses one."), id="kit")
     if project.kit == kits.NONE:
-        return settings_card("Kit", setting_row("Kit", "None", "Kit-less: its stack is its own, as AGENTS.md says."), id="kit")
+        rows = setting_row("Kit", "None", "Kit-less: its stack is its own, as AGENTS.md says.")
+        return settings_card("Kit", rows + switch(project, standing, "Put it on a kit"), id="kit")
     if found is None:
-        return settings_card("Kit", setting_row("Kit", f"{project.kit} {project.kit_version}", "golem doesn't have this kit any more."), id="kit")
+        rows = setting_row("Kit", f"{project.kit} {project.kit_version}", "golem doesn't have this kit any more.")
+        return settings_card("Kit", rows + switch(project, standing, "Switch kits"), id="kit")
     rows = setting_row("Kit", f"{found.name} ({project.kit} {project.kit_version or found.version})", found.about)
     if found.starter is not None:
         off = f"{round(100 * standing.custom)}% of its app code is custom"
@@ -68,7 +71,16 @@ def kit(project: Project, standing: KitStanding) -> Markup:
     if kits.newer_minor(project.kit_version, found):
         ask = T.upgrade(project.slug, f"Upgrade the kit to {found.label}", f"Upgrade to {found.version}")
         rows += setting_row("Upgrade", ask, "A job moves its code across, as the kit's changelog says, and stages it for you to try first.")
-    return settings_card("Kit", rows, id="kit")
+    return settings_card("Kit", rows + switch(project, standing, "Switch kits"), id="kit")
+
+
+def switch(project: Project, standing: KitStanding, label: str) -> Markup:
+    """Rebuilding it on another kit (kit_switch): a request on the project's page."""
+    if not standing.others:
+        return Markup()
+    choices = [(f"Switch the kit to {k.key}", f"{k.name} ({k.key})") for k in standing.others]
+    hint = "Rebuilds it on that kit: what it does now is recorded first, for you to check, and it's staged for you to try."
+    return setting_row(label, T.switch(project.slug, choices), hint)
 
 
 def widget(project: Project, back: str) -> Markup:

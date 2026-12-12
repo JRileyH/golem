@@ -1666,6 +1666,10 @@ def test_a_projects_kit_is_on_its_settings_with_how_far_off_it_is_and_an_upgrade
 
     sign_in(page)
     assert "Its first job&#39;s plan step chooses one." in page.get("/p/trees/settings").text  # on Auto, not chosen yet
+    golem.store.update_project("trees", kit="none")
+    html = page.get("/p/trees/settings").text
+    assert "Put it on a kit" in html and "<option value='Switch the kit to rr-app'>React Router app (rr-app)</option>" in html
+    assert "value=kit_switch" in html
     kit = kits.get("rr-app")
     root = golem.workspace.path("trees")
     kits.lay(kit, root, kits.values(kit, slug="trees", name="Trees", summary="x", url="u", widget="w", platform="linux/arm64"))

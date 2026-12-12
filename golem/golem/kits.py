@@ -355,13 +355,37 @@ def newer_minor(have: str, kit: Kit) -> bool:
     return bool(_numbers(have)) and not same_minor(have, kit.version) and _numbers(kit.version) > _numbers(have)
 
 
-def checkout_version(root: Path) -> str:
-    """The kit version a checkout says it's on (`.golem/kit.json`); "" if it doesn't say."""
+def checkout_kit(root: Path) -> tuple[str, str]:
+    """The kit and version a checkout says it's on (`.golem/kit.json`): its code's record, which
+    golem's row for the project follows (Scheduler.do_merge). ("", "") if it doesn't say."""
     try:
         found = json.loads((root / KIT_JSON).read_text())
     except (OSError, ValueError):
-        return ""
-    return str(found.get("version") or "") if isinstance(found, dict) else ""
+        return "", ""
+    return (str(found.get("kit") or ""), str(found.get("version") or "")) if isinstance(found, dict) else ("", "")
+
+
+def checkout_version(root: Path) -> str:
+    """The kit version a checkout says it's on; "" if it doesn't say."""
+    return checkout_kit(root)[1]
+
+
+# What a switch of kits keeps from the old code: the docs (brief, specs, memories, design) and the
+# checks of what the app did, which the rebuild must pass. The rest is on main, to read.
+KEEP_ON_SWITCH = ("docs/", "tests/behavior/")
+
+
+def clear_for_switch(root: Path, files: list[str]) -> list[str]:
+    """The old code's files taken out of a checkout, for a new kit's starter to go in their place: the
+    ones removed. `files` are the checkout's (lint.files)."""
+    gone = [f for f in files if not f.startswith(KEEP_ON_SWITCH)]
+    for f in gone:
+        (root / f).unlink(missing_ok=True)
+    for folder in sorted({(root / f).parent for f in gone}, key=lambda p: -len(p.parts)):
+        while folder != root and folder.is_dir() and not any(folder.iterdir()):
+            folder.rmdir()
+            folder = folder.parent
+    return gone
 
 
 CHANGELOG_RE = re.compile(r"^## (\d+\.\d+\.\d+(?:-[0-9a-z.]+)?)\b.*$", re.M)
