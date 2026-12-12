@@ -13,7 +13,9 @@ npm run build
 # The browser journeys run against the built app.
 if [ -n "$CI" ]; then
   npx playwright install --with-deps chromium
-else
+elif ! npx playwright install chromium 2>/dev/null; then
+  # A shared browser folder this user can't write to (golem's workers): this version's own, at home.
+  export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright"
   npx playwright install chromium
 fi
 npm run e2e
