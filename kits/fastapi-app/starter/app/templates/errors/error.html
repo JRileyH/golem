@@ -1,0 +1,7 @@
+{% extends "layout.html" %}
+{% block title %}{{ status }} · {% endblock %}
+{% block content %}
+  <h1>{% if status == 404 %}There's nothing here{% elif status >= 500 %}Something went wrong{% else %}That didn't work{% endif %}</h1>
+  <p class="muted">{{ detail }}</p>
+  <p><a href="{{ path('home') }}">Back to the start</a></p>
+{% endblock %}

@@ -1,0 +1,4 @@
+{#- A button: `kind` is primary, quiet or danger. -#}
+{% macro button(label, kind="primary", type="submit") -%}
+  <button class="button button-{{ kind }}" type="{{ type }}" {{ kwargs | xmlattr }}>{{ label }}</button>
+{%- endmacro %}

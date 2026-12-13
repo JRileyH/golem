@@ -1,0 +1,4 @@
+{#- KIT-TODO: what the {{name.words}} is, and what it takes. -#}
+{% macro {{name.snake}}(label) -%}
+  <span class="{{name}}" {{ kwargs | xmlattr }}>{{ label }}</span>
+{%- endmacro %}

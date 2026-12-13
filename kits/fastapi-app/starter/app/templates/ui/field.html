@@ -1,0 +1,17 @@
+{#- A form field with its label and, if any, its error (shown, and named to screen readers). -#}
+{% macro field(name, label, value="", error=None, type="text", multiline=False) -%}
+  <div class="field{% if error %} field-invalid{% endif %}">
+    <label for="field-{{ name }}">{{ label }}</label>
+    {% if multiline %}
+      <textarea id="field-{{ name }}" name="{{ name }}" {% if error %}aria-invalid="true" aria-describedby="field-{{ name }}-error"{% endif %} {{ kwargs | xmlattr }}>{{ value }}</textarea>
+    {% else %}
+      <input id="field-{{ name }}" name="{{ name }}" type="{{ type }}" value="{{ value }}" {% if error %}aria-invalid="true" aria-describedby="field-{{ name }}-error"{% endif %} {{ kwargs | xmlattr }}>
+    {% endif %}
+    {% if error %}<p class="field-error" id="field-{{ name }}-error">{{ error }}</p>{% endif %}
+  </div>
+{%- endmacro %}
+
+{#- What's wrong with the form as a whole, not one field (`errors["form"]`), if anything. -#}
+{% macro form_error(errors) -%}
+  {% if errors.get("form") %}<p class="field-error" role="alert">{{ errors["form"] }}</p>{% endif %}
+{%- endmacro %}

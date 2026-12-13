@@ -41,7 +41,7 @@ from pathlib import Path
 import yaml
 
 KINDS = ("word", "route", "pascal", "flag")
-KEYS = {"name", "about", "when", "args", "files", "next", "recipe"}
+KEYS = {"name", "about", "when", "args", "files", "next", "recipe", "refuse"}
 ARG_KEYS = {"name", "kind", "about"}
 FILE_KEYS = {"from", "to", "if"}
 NAME_RE = re.compile(r"^[a-z][a-z0-9-]{0,30}$")
@@ -88,6 +88,7 @@ class Generator:
     next: str
     recipe: str
     folder: Path
+    refuse: frozenset[str] = frozenset()  # names its code already uses, and the language's own words
 
     def usage(self) -> str:
         return " ".join(["golem kit add", self.name, *(a.usage() for a in self.args)])
@@ -105,6 +106,8 @@ class Generator:
         found: dict[str, str | bool] = {a.name: a.name in on for a in self.args if a.flag}
         for arg, value in zip(wanted, values, strict=True):
             check(arg, value)
+            if arg.kind == "word" and value.replace("-", "_") in self.refuse:
+                raise GeneratorError(f"{arg.name}: {value} is a name the code it writes uses already, or one the language keeps; say it another way")
             found[arg.name] = value
         return found
 
@@ -177,8 +180,9 @@ def fill(text: str, values: dict[str, str]) -> str:
     return VAR_RE.sub(lambda m: values[m.group(1)], text)
 
 
-def load(folder: Path, where: str) -> Generator:
-    """A generator from its folder, checked: every var its templates use is one its arguments give."""
+def load(folder: Path, where: str, reserved: frozenset[str] = frozenset()) -> Generator:
+    """A generator from its folder, checked: every var its templates use is one its arguments give.
+    `reserved` are words its language keeps (`import`), refused as names as its own `refuse` are."""
     spec = yaml.safe_load((folder / "generator.yml").read_text()) or {}
     if not isinstance(spec, dict):
         raise GeneratorError(f"{where}/generator.yml: not a map")
@@ -214,7 +218,8 @@ def load(folder: Path, where: str) -> Generator:
     if unknown := {m.group(1) for m in VAR_RE.finditer(str(spec.get("next") or ""))} - given:
         raise GeneratorError(f"{where}/generator.yml: its next text uses var(s) no argument gives: {', '.join(sorted(unknown))}")
     return Generator(folder.name, " ".join(str(spec.get("about") or "").split()), " ".join(str(spec.get("when") or "").split()),
-                     tuple(args), tuple(files), str(spec.get("next") or "").strip(), str(spec.get("recipe") or ""), folder)  # fmt: skip
+                     tuple(args), tuple(files), str(spec.get("next") or "").strip(), str(spec.get("recipe") or ""), folder,
+                     frozenset(str(w).replace("-", "_") for w in spec.get("refuse") or ()) | reserved)  # fmt: skip
 
 
 def write(root: Path, planned: dict[str, str]) -> list[str]:

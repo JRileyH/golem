@@ -138,6 +138,7 @@ key: rr-app
 name: React Router app
 version: 1.0.0
 format: 1                     # the kit format golem reads; golem refuses one it doesn't know
+language: typescript          # or python: which files, off switches and manifest the kit rules read
 about: A web app with a server and a database, server-rendered React.
 for: >-                       # read by the plan step when it picks a kit for a request left on Auto
   Web apps with pages and data: accounts, lists, forms, dashboards, anything that
@@ -362,9 +363,15 @@ read files and nothing else, as every lint rule does.
 | **pairs** | A zone with a `test` has a file without its test (a route by hand with no test) |
 | **todos** | A `KIT-TODO` is left |
 | **migrations** | A migration folder main already has is changed or deleted |
-| **no off switches** | A comment turns a lint rule or the compiler off (`oxlint-disable`, `eslint-disable`, `@ts-`) |
+| **no off switches** | A comment turns a lint rule or the type checker off (TypeScript: `oxlint-disable`, `eslint-disable`, `@ts-`; Python: `# noqa`, `# type: ignore`, `# ty: ignore`) |
 | **custom** | A file in the custom zone is in no decision memory's `paths` |
-| **pins** | A pinned package's version in `package.json` differs from the kit's (versions move only by upgrading the kit) |
+| **pins** | A pinned package's version in the manifest (`package.json`, or `pyproject.toml`'s `name==x`) differs from the kit's (versions move only by upgrading the kit) |
+
+What differs by language (`kit.yml`'s `language`, `kitrules.PROFILES`) is only which
+files count as code, which comments are off switches, and which manifest the pins are
+read from. The why each rule gives the fix step is golem's, in words for any kit; a kit
+says it in its own commands and files with `prompts/rules.md`, a `## <rule key>` section
+each (`## kit-pins`: "then `uv lock`"), refused for a rule golem doesn't have.
 
 Extra packages aren't a failure: they're off-kit, counted (see below), and each needs
 a decision memory saying why.
@@ -599,6 +606,42 @@ Only one job deploys at a time, so main's migrations are always one line. The ki
   `<script src="{{golem.widget}}" defer></script>` (valid JSX, and the exact tag
   golem's lint looks for).
 
+## The second kit: `fastapi-app`
+
+Built 2026-12-13. The Architect's live test switched mimic (a Python app) to `rr-app`:
+a new language, framework, storage and set of libraries in one job, which is the
+hardest conversion there is, and the rebuilt app came out with broken things. A Python
+kit makes the fair test: same language, same libraries, the kit's shape. It's a kit in
+its own right, not mimic's stack kept: every choice stands for any new app where
+Python's libraries are the point (documents, images, data, ML, existing Python code).
+
+- **The stack:** Python 3.13 with uv; FastAPI with sync routes; pydantic 2 and
+  pydantic-settings; SQLite through SQLAlchemy 2.1 with Alembic, migrated at start;
+  Jinja templates with htmx 2 (vendored, no JS build), UI macros over a tokens
+  stylesheet; ruff and ty at their strict settings; pytest with xdist, pytest-playwright
+  for journeys and behaviour checks.
+- **Safe by default, for every app on it:** cross-site changes refused; scrypt bounded to
+  two hashes at once; `__Host-` session cookies; an account waits after ten wrong
+  passwords; no framing by other sites; request bodies capped (`max_body_mb`).
+- **The layers are import rules:** a `ruff.toml` in `app/routes/`, `app/models/`,
+  `app/domain/` and `app/workers/` (each a guard) bans what that folder mustn't import.
+- **Built in:** `app/main.py` finds every router in `app/routes/` and every worker in
+  `app/workers/` (a thread from start to stop), refuses cross-site changes by
+  `Origin`/`Sec-Fetch-Site`, sets safe headers, renders error pages, and serves
+  `/healthz`; `app/web.py` gives every route `render` (the part alone to htmx, with a 200),
+  `redirect`, `check` (a form as a pydantic model, or each field's error) and
+  `FormFields`.
+- **Migrations:** `bin/db-migration <what>` autogenerates against a scratch database at
+  the latest migration; `bin/test` fails on two heads (a clash with main) and on a table
+  changed without its migration (`alembic check`); `bin/db-remake` moves this branch's on
+  top of main's as they are, so hand-written ones (a data import) survive. Proven on two branches that each added a
+  table.
+- **System packages** go in `deploy/apt-packages`: the image installs them, and so does
+  `bin/test` in CI, so WeasyPrint's Pango is there wherever the tests run.
+- **The same generators as `rr-app`** (api, auth, component, e2e, form, page,
+  resource) and six recipes: accounts, pagination, uploads, background work,
+  documents (WeasyPrint, Pillow), and importing an old app's data once, as a migration.
+
 ## Making a kit
 
 What a kit needs before projects use it, and how to make the next one. This section
@@ -701,7 +744,7 @@ its own:
 | `golem/golem/kits.py` | New: reads and validates kits (strict, as `modes.py` is), fills in starters, runs generators, serves docs |
 | `golem/golem/cli.py` | `golem kit` (map), `choose`, `add`, `docs`, `check`, `selftest` |
 | `golem/golem/store.py` | `Project.kit`, `Project.kit_version` |
-| `golem/golem/lint.py` | The kit rules: guards, zones, pairs, todos, custom, pins |
+| `golem/golem/lint.py`, `kitrules.py` | The kit rules: guards, zones, pairs, todos, custom, pins; by the kit's language, in the kit's words where it gives them |
 | `golem/golem/stages.py`, `stages/stages.yml` | Parts marked process or codebase; kit parts layered in |
 | `golem/golem/modes.py` | Prompt sets limited to process parts |
 | `workflows/` | `starter` block in `web_app.yml`; new `kit_upgrade.yml`, `kit_switch.yml` |
@@ -728,6 +771,7 @@ extraordinarily more expensive than kit-less do we stop and work out why.
 | **K5** | Upgrade kit job, tested with a kit minor that turns on a React Router future flag | A project moves versions with its tests passing, staged. **Built 2026-12-12** with golem's fakes: the `kit-upgrade` block, `kit_upgrade.yml` (always staged), `builds: upgrade`, `golem kit changes --since`, Project settings → Kit with Upgrade. The real test is the first real minor (React Router 9's flags): the final test can't prove it, as there's no newer rr-app to move to |
 | **K6** | Switch kits job, tested on a `none` project | A `none` app rebuilt on `rr-app`, its behaviour checks passing. **Built 2026-12-12** with golem's fakes: `kit_switch.yml` (record, the Architect's go, `kit-switch`, rebuild, review, staged), `on_kit`, the project moving on merge, Project settings → Switch kits; rr-app's Playwright runs `tests/behavior/` and takes `BASE_URL`. A real switch is a candidate for the final test |
 | **K7** | Installable kits | A kit installed from a repo, at a tag. **Built 2026-12-12**: `kits.install`/`remove`, the loader reading golem's and installed kits, `GOLEM_KITS` as a list for workers, golem Settings → Kits and a Kit page; tested with local repos |
+| **K8** | A second kit, in Python: `fastapi-app` | Its starter, generators and recipes pass `bin/test`; kit rules read Python. **Built 2026-12-13:** `kit.yml`'s `language` and `prompts/rules.md` in golem; the kit's selftest (47 tests and 2 journeys on every generator's code), every recipe's code (64 tests, CI's path), a migration clash moved on top of main's with a hand-written migration in it, and the image (non-root, migrates at start, a PDF inside it); then an independent review's findings fixed (below, and in `learnings.md`) |
 | **Final test** | The bench (`kits/bench/`) on a real box: its brief from the New project form on **Auto**, then its eight changes; every worker's log and the code read after | What it shows goes in `learnings.md`, and what to tune next |
 
 The web app's parts (Kit field, project page, Settings → Kits) come with the step that
@@ -754,8 +798,11 @@ deployer:
   it's extraordinarily more expensive, stop and work out why.
 
 Not provable on the bench: an upgrade (there's no newer `rr-app` yet) and a switch
-(the bench starts on its kit). A switch can be tried after it, on a small kit-less
-project, from Project settings → Switch kits.
+(the bench starts on its kit). The switch's test is mimic, kit-less and in Python,
+switched to `fastapi-app` from Project settings → Switch kits: its code should be moved
+onto the map, not rewritten, its JSON library imported once into tables, and its
+behaviour checks passing on the preview with a copy of the live data. Its cost beside
+the `rr-app` switch is the comparison.
 
 ## Open questions
 

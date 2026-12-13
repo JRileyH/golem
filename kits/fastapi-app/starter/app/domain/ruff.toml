@@ -1,0 +1,10 @@
+# The domain is what the app does apart from the web and the database: a kit file.
+extend = "../../ruff.toml"
+
+[lint.flake8-tidy-imports.banned-api]
+"fastapi".msg = "The domain knows nothing of the web: routes call it."
+"starlette".msg = "The domain knows nothing of the web: routes call it."
+"app.routes".msg = "The domain knows nothing of the web: routes call it."
+"app.web".msg = "The domain knows nothing of the web: routes call it."
+"sqlalchemy".msg = "The domain takes and returns pydantic models; models (app/models/) reach the database."
+"app.db".msg = "The domain takes and returns pydantic models; models (app/models/) reach the database."

@@ -1,0 +1,16 @@
+#!/bin/sh
+# Makes the migration for what's changed in the tables (app/db/tables/), against a scratch
+# database at the latest migration, so it holds only this change:
+#   bin/db-migration <what it does, in a few words>
+# Read what it made before you commit it: a rename looks like a drop and an add.
+set -e
+cd "$(dirname "$0")/.."
+if [ -z "$1" ]; then
+  echo "usage: bin/db-migration <what the migration does>" >&2
+  exit 2
+fi
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+export DATABASE_PATH="$work/scratch.db"
+uv run alembic upgrade head >/dev/null
+uv run alembic revision --autogenerate -m "$*"

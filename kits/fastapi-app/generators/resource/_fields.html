@@ -1,0 +1,4 @@
+{% from "ui/field.html" import field, form_error %}
+{{ form_error(errors) }}
+{# KIT-TODO: a field() for each of its fields, as New{{name.pascal}} has them. #}
+{{ field("name", "Name", value=form.get("name", ""), error=errors.get("name")) }}

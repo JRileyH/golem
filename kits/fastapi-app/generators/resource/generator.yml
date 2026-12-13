@@ -1,0 +1,27 @@
+name: resource
+about: >-
+  A new kind of thing the app keeps: its table, its model (list, get, create, update, delete,
+  and what it accepts), the model's test. With --pages, its list (adding one with htmx), detail
+  and edit pages, and their test.
+when: "The app keeps a new kind of thing (scores, games, players)."
+refuse: [app, web, router, request, session, context, form, errors, new, changed, item, items, item_id, index, add, show, edit, save, delete, page, part, listed, get, create, update, base, now, select]  # names its code already uses
+args:
+  - {name: name, kind: word, about: "One of it: score, game-round"}
+  - {name: plural, kind: word, about: "More than one: scores, game-rounds"}
+  - {name: pages, kind: flag, about: "Its pages too: list, detail, edit"}
+files:
+  - {from: table.py, to: "app/db/tables/{{plural.snake}}.py"}
+  - {from: model.py, to: "app/models/{{plural.snake}}.py"}
+  - {from: test_model.py, to: "tests/models/test_{{plural.snake}}.py"}
+  - {from: route.py, to: "app/routes/{{plural.snake}}.py", if: pages}
+  - {from: index.html, to: "app/templates/{{plural.snake}}/index.html", if: pages}
+  - {from: _list.html, to: "app/templates/{{plural.snake}}/_list.html", if: pages}
+  - {from: _fields.html, to: "app/templates/{{plural.snake}}/_fields.html", if: pages}
+  - {from: show.html, to: "app/templates/{{plural.snake}}/show.html", if: pages}
+  - {from: edit.html, to: "app/templates/{{plural.snake}}/edit.html", if: pages}
+  - {from: test_route.py, to: "tests/routes/test_{{plural.snake}}.py", if: pages}
+next: >-
+  Fill in each KIT-TODO: its columns in the table, the same fields in the model's two pydantic
+  models (and, with pages, a field() for each in _fields.html). Then make its migration:
+  bin/db-migration {{plural.words}}, and read it. Its tests need the migration to run.
+  Then uv run ruff format .

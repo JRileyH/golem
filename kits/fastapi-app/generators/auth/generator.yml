@@ -1,0 +1,26 @@
+name: auth
+about: >-
+  Accounts: people sign up with an email and a password, sign in and out. Its users and
+  sessions tables and models, password hashing, the session cookie and the signed-in user as a
+  dependency, the sign-up, sign-in and sign-out pages, and all their tests.
+when: "The app needs to know who's using it: their own data, or things only some people may do."
+args: []
+files:
+  - {from: users.table.py, to: "app/db/tables/users.py"}
+  - {from: sessions.table.py, to: "app/db/tables/sessions.py"}
+  - {from: users.py, to: "app/models/users.py"}
+  - {from: test_users.py, to: "tests/models/test_users.py"}
+  - {from: sessions.py, to: "app/models/sessions.py"}
+  - {from: test_sessions.py, to: "tests/models/test_sessions.py"}
+  - {from: init.py, to: "app/auth/__init__.py"}
+  - {from: passwords.py, to: "app/auth/passwords.py"}
+  - {from: current.py, to: "app/auth/current.py"}
+  - {from: accounts.py, to: "app/routes/accounts.py"}
+  - {from: signup.html, to: "app/templates/accounts/signup.html"}
+  - {from: signin.html, to: "app/templates/accounts/signin.html"}
+  - {from: test_accounts.py, to: "tests/routes/test_accounts.py"}
+next: >-
+  Make its migration (bin/db-migration accounts), then wire it in as the recipe says: who's
+  signed in in the layout's nav, and SignedIn in every route that's someone's own.
+  Then uv run ruff format .
+recipe: recipes/accounts

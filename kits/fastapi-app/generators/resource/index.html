@@ -1,0 +1,6 @@
+{% extends "layout.html" %}
+{% block title %}{{plural.title}} · {% endblock %}
+{% block content %}
+  <h1>{{plural.title}}</h1>
+  {% include "{{plural.snake}}/_list.html" %}
+{% endblock %}

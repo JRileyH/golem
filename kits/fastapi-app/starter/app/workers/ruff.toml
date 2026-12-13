@@ -1,0 +1,6 @@
+# Workers reach the database only through models (app/models/), as routes do: a kit file.
+extend = "../../ruff.toml"
+
+[lint.flake8-tidy-imports.banned-api]
+"sqlalchemy".msg = "Workers reach the database through a model (app/models/); `with new_session() as session:` from app.db.engine."
+"app.db.tables".msg = "Workers reach the database through a model (app/models/), never a table."

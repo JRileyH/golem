@@ -797,7 +797,7 @@ def create_app(
         if found is None or found.starter is None or not root.is_dir():
             return projectsettings.KitStanding(found, others=others)
         checkout = lint.Checkout(root, lint.files(root), "")
-        return projectsettings.KitStanding(found, kitrules.off_kit_share(checkout, found), kitrules.extras(found, checkout.text("package.json")), others)
+        return projectsettings.KitStanding(found, kitrules.off_kit_share(checkout, found), kitrules.extras(found, checkout), others)
 
     async def project_settings(request: Request) -> Response:
         project = visible_project(request.path_params["slug"])

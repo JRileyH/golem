@@ -1,0 +1,10 @@
+{% extends "layout.html" %}
+{% from "ui/button.html" import button %}
+{% block title %}Edit {{ item.name }} · {% endblock %}
+{% block content %}
+  <h1>Edit {{ item.name }}</h1>
+  <form method="post" action="{{ path('save_{{name.snake}}', item_id=item.id) }}">
+    {% include "{{plural.snake}}/_fields.html" %}
+    {{ button("Save") }}
+  </form>
+{% endblock %}

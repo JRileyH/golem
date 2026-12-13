@@ -1,0 +1,19 @@
+{% from "ui/button.html" import button %}
+{% from "ui/card.html" import card %}
+<section id="{{plural}}">
+  <form method="post" action="{{ path('add_{{name.snake}}') }}"
+        hx-post="{{ path('add_{{name.snake}}') }}" hx-target="#{{plural}}" hx-swap="outerHTML">
+    {% include "{{plural.snake}}/_fields.html" %}
+    {{ button("Add {{name.words}}") }}
+  </form>
+  {% if items %}
+    <ul class="stack">
+      {% for item in items %}
+        {# KIT-TODO: what a {{name.words}} shows in the list. #}
+        <li>{% call card() %}<a href="{{ path('{{name.snake}}', item_id=item.id) }}">{{ item.name }}</a>{% endcall %}</li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="muted">No {{plural.words}} yet.</p>
+  {% endif %}
+</section>

@@ -1,0 +1,31 @@
+[project]
+name = "app"
+version = "0.1.0"
+requires-python = "==3.13.*"
+# The kit's packages at the kit's exact versions (golem's lint checks them); a project's own go
+# below them, and `uv lock` brings uv.lock with any change here.
+dependencies = [
+    "fastapi==0.168.0",
+    "uvicorn==0.56.0",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.4",
+    "sqlalchemy==2.1.10",
+    "alembic==1.20.1",
+    "jinja2==3.1.6",
+    "python-multipart==0.0.34",
+]
+
+[dependency-groups]
+dev = [
+    "ruff==0.17.7",
+    "ty==1.4.0",
+    "pytest==9.2.0",
+    "pytest-xdist==3.9.0",
+    "pytest-playwright==0.10.0",
+    "pytest-base-url==2.1.0",  # pytest-playwright's base_url, without which it makes its own the deprecated way
+    "playwright==1.66.0",
+    "httpx2==2.18.1",  # Starlette's TestClient uses it
+]
+
+[tool.uv]
+package = false  # an app, not a library: nothing to build or install

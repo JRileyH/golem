@@ -1,0 +1,50 @@
+#!/bin/sh
+# Every check this project has, from a fresh checkout: CI and golem's Test steps run this.
+set -e
+cd "$(dirname "$0")/.."
+
+# In CI, the system packages the app's image installs (deploy/apt-packages), so the tests run
+# with what the app will have.
+packages="$(grep -v '^#' deploy/apt-packages | xargs)"
+if [ -n "$CI" ] && [ -n "$packages" ]; then
+  sudo=""
+  if [ "$(id -u)" -ne 0 ]; then sudo=sudo; fi
+  $sudo apt-get update -qq && $sudo apt-get install -y -qq --no-install-recommends $packages
+fi
+
+uv sync --frozen --quiet
+uv run ruff check .
+uv run ruff format --check .
+uv run ty check
+
+# The migrations: one line of them (two heads is a clash with main's: bin/db-remake), and
+# the tables as they run them (a table changed without its migration fails here).
+check="$(mktemp -d)"
+trap 'rm -rf "$check"' EXIT
+export DATABASE_PATH="$check/check.db"
+heads="$(uv run alembic heads | grep -c . || true)"
+if [ "$heads" -gt 1 ]; then
+  echo "This branch's migrations and main's both follow the same one: bin/db-remake puts this branch's on top of main's." >&2
+  exit 1
+fi
+uv run alembic upgrade head
+uv run alembic check
+unset DATABASE_PATH
+
+uv run pytest -n auto --ignore=tests/e2e --ignore=tests/behavior
+
+# The browser journeys, against the app as it runs (tests/support/server.py starts it).
+if [ -n "$CI" ]; then
+  uv run playwright install --with-deps chromium
+elif ! uv run playwright install chromium 2>/dev/null; then
+  # A shared browser folder this user can't write to (golem's workers): this version's own, at home.
+  export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright"
+  uv run playwright install chromium
+fi
+browser=""
+for folder in tests/e2e tests/behavior; do
+  if [ -d "$folder" ]; then browser="$browser $folder"; fi
+done
+if [ -n "$browser" ]; then
+  uv run pytest $browser || [ $? -eq 5 ]  # 5: no tests in them, which is fine
+fi

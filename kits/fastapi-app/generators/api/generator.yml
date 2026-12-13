@@ -1,0 +1,12 @@
+name: api
+about: JSON endpoints under /api/, with their test. They're in the API's docs at /api/docs.
+when: "Something other than the app's own pages reads or changes its data: a script, another server, a phone app. Not another site's pages in a browser: changes from them are refused."
+refuse: [app, router, session, item_id, get_one]  # names its code already uses
+args:
+  - {name: name, kind: word, about: "What the endpoints are about, which is their URL too: scores"}
+files:
+  - {from: route.py, to: "app/routes/api_{{name.snake}}.py"}
+  - {from: test_route.py, to: "tests/routes/test_api_{{name.snake}}.py"}
+next: >-
+  Fill in each KIT-TODO: what each endpoint takes and answers (pydantic models, the model's own
+  where it has one), loaded and changed through a model. Then their tests. Then uv run ruff format .

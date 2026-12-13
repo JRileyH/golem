@@ -1,0 +1,13 @@
+# What `golem kit selftest fastapi-app` builds on a fresh starter to prove the kit: every
+# generator, then commands a worker would run after them, then bin/test. golem's CI runs it.
+runs:
+  - resource gadget gadgets --pages
+  - page about
+  - form contact
+  - api gadgets
+  - component stat-badge
+  - e2e add-a-gadget
+  - auth
+then:
+  - uv sync --frozen --quiet
+  - bin/db-migration gadgets and accounts

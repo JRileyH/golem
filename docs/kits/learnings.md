@@ -187,3 +187,62 @@ An independent review found eight problems; all fixed, each with a test:
 - **A job straddling a golem update to a newer patch** failed its lint on the kit's own
   files: lint brings them up to the patch first.
 - `tests/behavior/**` is a zone, so a record step's helpers have a place.
+
+## 2026-12-13: a second kit, in Python (K8)
+
+The Architect switched mimic, a Python app, to rr-app on the box: the switch ran as
+designed, but the rebuilt app had broken things. A language, a framework, storage and
+every library at once is the hardest conversion there is. So: a Python kit, as complete
+as rr-app, for the comparable test.
+
+- **The first draft kept mimic's choices** (JSON files on a volume, plain scripts with no
+  conventions), and the Architect stopped it: a kit's choices go into every app built on
+  it, so they must stand on their own, never because one project has them. It's
+  SQLAlchemy and Alembic on SQLite, htmx with UI macros, accounts and CSRF built in.
+- **Rule texts were TypeScript's.** The kit rules' whys named `npm install` and
+  `@ts-ignore`; they're now golem's in words for any kit, with rr-app's own in its
+  `prompts/rules.md`, and the files, off switches and manifest they read are the kit's
+  `language`.
+- **What the sandbox caught, that reading wouldn't have:**
+  - ty's `unsound-*` rules refuse SQLAlchemy's own `Mapped[int] = mapped_column()`; left at
+    their default.
+  - Alembic writes a TypeDecorator as `app.db.base.UTCDateTime()` with no import; env.py
+    renders it as the `sa.DateTime()` SQLite keeps.
+  - A copied SQLite file in WAL mode loses its last writes (`shutil.copy`); the tests'
+    databases are copied with SQLite's backup.
+  - The project's name in Python source gets re-quoted by ruff for a name with `"` in it,
+    failing `ruff format --check` on a fresh starter; the name lives in
+    `app/data/site.json`.
+  - Starlette 1.10 deprecates `httpx` for its TestClient (`httpx2`); pytest 9 deprecates
+    pytest-playwright's own `base_url` unless pytest-base-url is there; warnings are errors,
+    so each failed the first run.
+  - uv 0.13's images are trixie, not bookworm.
+  - Running ruff inside the kit's starter leaves `.ruff_cache` folders, which the kit's
+    own zone check then refuses: `--no-cache` in a kit.
+- **Generators and formatting:** a template's lines can't be formatted by ruff (its vars
+  aren't Python), so the selftest's names are where they're checked; every generator's
+  `next` says `uv run ruff format .` for names that make a line longer.
+- **An independent review found what the sandbox couldn't**, all fixed before handing over:
+  - 20 sign-ups at once took the app past its 256 MB (scrypt is 16 MB a hash, 40 threads):
+    hashing is now two at a time.
+  - The data-import recipe imported nothing on a real first start: every migration runs
+    at once, before anyone has signed up, so every thing's owner was missing. Its test
+    hid it by making an account between migrations. Now the import brings the people
+    first, and the test runs every migration at once on an empty database, as the first
+    start does. **A recipe's test has to run the way production does, not the way that's
+    easy to set up.**
+  - `# NOQA`, `# flake8: noqa` and a nested `ruff.toml` all switched checks off unseen by
+    golem's rule: Python's off switches are case-insensitive, and a check config outside
+    the kit's guards is now an off switch, for every language.
+  - `bin/db-remake` deleted this branch's migrations and made one again, losing a
+    hand-written one (a data import). It now moves this branch's on top of main's as they
+    are.
+  - Generators wrote `def import(` and `def web(` for those names: generators can `refuse`
+    names their code uses, and golem refuses the language's keywords.
+  - Smaller: a session cookie any app on the domain could set (now `__Host-`), htmx
+    swapping the whole sign-in page into a part (now `HX-Redirect`), a repeated form
+    field keeping only its last value, history restores getting a part, no `Vary`, no
+    framing protection, uploads written to disk whole before any check, WeasyPrint free
+    to fetch any URL, jobs left `running` forever after a restart, raw JSON for a bad
+    address on a page.
+

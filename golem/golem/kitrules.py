@@ -15,16 +15,92 @@ from __future__ import annotations
 import fnmatch
 import json
 import re
+import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from . import kits, memory
 from .kits import Kit
 
-CODE = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".css", ".sql", ".html"}  # files a KIT-TODO or an off switch counts in
 TODO_RE = re.compile(r"KIT-TODO")
-# A comment that turns a check off: a linter's (Oxlint's, ESLint's, Biome's) or the compiler's.
-OFF_RE = re.compile(r"(oxlint|eslint)-disable|biome-ignore|@ts-(ignore|expect-error|nocheck)\b")
+
+
+@dataclass(frozen=True)
+class Profile:
+    """What the kit rules read in a kit's language (Kit.language): where its code is, the comments
+    that switch its checks off, and the manifest its packages are pinned in."""
+
+    code: frozenset[str]  # extensions a KIT-TODO or an off switch counts in
+    off: re.Pattern[str]  # a comment that turns a check off: the linter's or the type checker's
+    manifest: str  # the file its packages are listed in
+    runtime: str  # the pin that's the language's own version, not a package (the image has it)
+    app: frozenset[str]  # extensions of the app's own code under app/, for off_kit_share
+    packages: Callable[[str], dict[str, str]]  # the manifest's text -> each package and its version (spec)
+    configs: frozenset[str] = frozenset()  # names of the checks' configs: one in a folder rules that folder
+
+
+def _npm(text: str) -> dict[str, str]:
+    package = json.loads(text)
+    return {**(package.get("dependencies") or {}), **(package.get("devDependencies") or {})}
+
+
+# A requirement in pyproject.toml (PEP 508): its name, then `==1.2.3` or another spec, extras and markers aside.
+REQUIREMENT_RE = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*([^;]*)")
+
+
+def python_name(name: str) -> str:
+    """A Python package's name as PyPI compares them (PEP 503): `Jinja2` and `jinja2` are one."""
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def _pyproject(text: str) -> dict[str, str]:
+    """[project].dependencies, its optional-dependencies and every [dependency-groups] list: name ->
+    its version if pinned exactly (`==`), else its spec as written."""
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as e:
+        raise ValueError(str(e)) from e
+    project = data.get("project") or {}
+    listed = list(project.get("dependencies") or [])
+    for extra in (project.get("optional-dependencies") or {}).values():
+        listed += list(extra)
+    for group in (data.get("dependency-groups") or {}).values():
+        listed += [r for r in group if isinstance(r, str)]  # {include-group = …} adds nothing of its own
+    found = {}
+    for requirement in listed:
+        if m := REQUIREMENT_RE.match(str(requirement)):
+            spec = m.group(2).strip()
+            if spec.startswith("(") and spec.endswith(")"):  # the old way: name (==1.0)
+                spec = spec[1:-1].strip()
+            found[python_name(m.group(1))] = spec[2:].strip() if spec.startswith("==") and "," not in spec else spec
+    return found
+
+
+PROFILES = {
+    "typescript": Profile(
+        code=frozenset({".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".css", ".sql", ".html"}),
+        # Oxlint's, ESLint's or Biome's, or the compiler's.
+        off=re.compile(r"(oxlint|eslint)-disable|biome-ignore|@ts-(ignore|expect-error|nocheck)\b"),
+        manifest="package.json", runtime="node", app=frozenset({".ts", ".tsx", ".css"}), packages=_npm,
+        configs=frozenset({"tsconfig.json", ".oxlintrc.json", "eslint.config.js", "eslint.config.mjs", ".eslintrc.json", "biome.json"}),
+    ),
+    "python": Profile(
+        code=frozenset({".py", ".pyi", ".js", ".mjs", ".css", ".html", ".sql"}),
+        # ruff's (or flake8's) noqa, in any case as ruff takes it, or a type checker's: ty's, pyright's, mypy's.
+        off=re.compile(r"#\s*(noqa\b|(ruff|flake8)\s*:\s*noqa|type\s*:\s*ignore|ty\s*:\s*ignore|pyright\s*:\s*(ignore|basic))", re.I),
+        manifest="pyproject.toml", runtime="python", app=frozenset({".py", ".html", ".css", ".js"}), packages=_pyproject,
+        configs=frozenset({"ruff.toml", ".ruff.toml", "ty.toml", "pyproject.toml", "setup.cfg", "tox.ini", "pytest.ini", "mypy.ini", ".flake8", "pyrightconfig.json"}),
+    ),
+}  # fmt: skip
+assert set(PROFILES) == set(kits.LANGUAGES)
+
+
+def profile(kit: Kit) -> Profile:
+    return PROFILES[kit.language]
+
+
+def _name(kit: Kit, name: str) -> str:
+    return python_name(name) if kit.language == "python" else name
 
 
 @dataclass
@@ -100,18 +176,22 @@ def pairs(c, k: Context):
 def todos(c, k: Context):
     """No generator's `KIT-TODO` left unfilled."""
     left = []
-    for name in _code(c):
+    for name in _code(c, k.kit):
         text = c.text(name) or ""
         left += [f"{name} (line {text.count(chr(10), 0, m.start()) + 1}): {_line(text, m.start())}" for m in TODO_RE.finditer(text)]
     return Found(left) if left else Found(checked="no KIT-TODO left")
 
 
 def off_switches(c, k: Context):
-    """No comment switching a lint rule or the compiler off."""
+    """No comment switching a lint rule or the compiler off, and no config of the checks but the
+    kit's: one in a folder (app/domain/x/ruff.toml) takes the place of the kit's for everything in it."""
     found = []
-    for name in _code(c):
+    for name in _code(c, k.kit):
         text = c.text(name) or ""
-        found += [f"{name} (line {text.count(chr(10), 0, m.start()) + 1}): {_line(text, m.start())}" for m in OFF_RE.finditer(text)]
+        found += [f"{name} (line {text.count(chr(10), 0, m.start()) + 1}): {_line(text, m.start())}" for m in profile(k.kit).off.finditer(text)]
+    configs = profile(k.kit).configs
+    found += [f"{name}: a config of the checks the kit doesn't have, which rules its folder instead of the kit's"
+              for name in c.files if "/" in name and name.rsplit("/", 1)[1] in configs and name not in k.kit.guards]  # fmt: skip
     return Found(found) if found else Found(checked="no check switched off")
 
 
@@ -153,39 +233,41 @@ def _names(path: str, name: str) -> bool:
 
 def pins(c, k: Context):
     """Each package the kit pins is at the kit's version: versions move only by upgrading the kit."""
+    lang = profile(k.kit)
     try:
-        package = json.loads(c.text("package.json") or "")
+        deps = {_name(k.kit, n): v for n, v in lang.packages(c.text(lang.manifest) or "").items()}
     except ValueError:
-        return Found(["package.json: not JSON golem can read"])
-    deps = {**(package.get("dependencies") or {}), **(package.get("devDependencies") or {})}
-    pinned = {name: v for name, v in k.kit.pins.items() if name != "node"}
+        return Found([f"{lang.manifest}: not something golem can read"])
+    pinned = {_name(k.kit, name): v for name, v in k.kit.pins.items() if name != lang.runtime}
     if not kits.same_minor(k.version, k.kit.version):
         return Found(checked=f"pins: this project is on {k.kit.key} {k.version}, golem has {k.kit.version}")
-    wrong = [f"package.json: {name} is {deps[name]}; the kit pins {v}" if name in deps else f"package.json: no {name}; the kit pins {v}"
+    wrong = [f"{lang.manifest}: {name} is {deps[name] or 'unpinned'}; the kit pins {v}" if name in deps else f"{lang.manifest}: no {name}; the kit pins {v}"
              for name, v in pinned.items() if deps.get(name) != v]  # fmt: skip
     return Found(wrong) if wrong else Found(checked=f"{len(pinned)} packages at the kit's versions")
 
 
-def extras(kit: Kit, package_text: str | None) -> list[str]:
+def extras(kit: Kit, c) -> list[str]:
     """The packages a project added that the kit neither pins nor allows: off-kit."""
+    lang = profile(kit)
     try:
-        package = json.loads(package_text or "")
+        deps = lang.packages(c.text(lang.manifest) or "")
     except ValueError:
         return []
-    deps = {**(package.get("dependencies") or {}), **(package.get("devDependencies") or {})}
-    return sorted(d for d in deps if d not in kit.pins and d not in kit.allowed)
+    known = {_name(kit, d) for d in (*kit.pins, *kit.allowed)}
+    return sorted(d for d in deps if _name(kit, d) not in known)
 
 
 def off_kit_share(c, kit: Kit) -> float:
     """The custom zone's lines over all the app's code lines (app/), 0 to 1."""
-    app = [name for name in c.files if name.startswith("app/") and name.rsplit(".", 1)[-1] in ("ts", "tsx", "css")]
+    app = [name for name in c.files if name.startswith("app/") and "." + name.rsplit(".", 1)[-1] in profile(kit).app]
     lines = {name: (c.text(name) or "").count("\n") for name in app}
     custom_lines = sum(n for name, n in lines.items() if (z := kit.zone(name)) is not None and z.kind == "custom")
     return custom_lines / max(sum(lines.values()), 1)
 
 
-def _code(c) -> list[str]:
-    return [name for name in c.files if not name.startswith("docs/") and ("." + name.rsplit(".", 1)[-1]) in CODE]
+def _code(c, kit: Kit) -> list[str]:
+    code = profile(kit).code
+    return [name for name in c.files if not name.startswith("docs/") and ("." + name.rsplit(".", 1)[-1]) in code]
 
 
 def _line(text: str, at: int) -> str:
@@ -224,26 +306,25 @@ RULES = (
             "(skills/memory.md).", zones),
     KitRule("kit-pairs", "every route and model with its test", _n("1 file without its test", "{n} files without their tests"),
             "Every route and model has its test file, named after it, so each change is checked where it's made. Add each "
-            "test listed: call the loader or action with `requestArgs`/`formArgs` (tests/support/args.ts), as the tests "
-            "beside it do. A generator writes the test with the file; these were made by hand.", pairs),
+            "test listed, written the way the tests beside it are. A generator writes the test with the file; these were "
+            "made by hand.", pairs),
     KitRule("kit-todos", "no KIT-TODO left", _n("1 KIT-TODO left", "{n} KIT-TODOs left"),
             "A generator marks what it leaves for you with `KIT-TODO`: each one listed is something the feature still needs "
             "(its fields, what it loads, its title). Do what each says and delete the marker. One that doesn't apply to this "
             "feature: delete what it marks along with it.", todos),
     KitRule("kit-off-switches", "no check switched off", _n("1 check switched off", "{n} checks switched off"),
-            "A comment switching a lint rule or the compiler off (`oxlint-disable`, `eslint-disable`, `@ts-ignore`, "
-            "`@ts-expect-error`, `@ts-nocheck`) lets one mistake through every check after it. Delete each, and fix the code "
-            "the check found: narrow a type with a check, parse unknown data with zod (`golem kit docs stack`).", off_switches),
+            "A comment switching a lint rule or the type checker off lets one mistake through every check after it. Delete "
+            "each, and fix the code the check found (`golem kit docs stack` says how this kit's code keeps to its checks).", off_switches),
     KitRule("kit-migrations", "main's migrations left as they are", _n("1 of main's migrations changed", "{n} of main's migrations changed"),
             "A migration on main has run on the live database already, and won't run again: a change to it never reaches the "
             "database, and one deleted breaks the next. Restore each listed (`git checkout origin/main -- <path>`), and make "
-            "the change as a new migration: change the table's file, then `npm run db:generate -- --name <what>`.", migrations),
+            "the change as a new migration, the way `golem kit docs stack` says.", migrations),
     KitRule("kit-custom", "every custom file with its decision", _n("1 custom file without a decision", "{n} custom files without a decision"),
             "Code in `app/custom/` is code the kit has no shape for, so the next worker needs to know why it's there and what "
             "it's for. Write a decision memory for each (skills/memory.md) whose `paths` name it (a file, its folder or a "
             "glob), saying why it couldn't be done the kit's way. Or move it where the map puts it, if it has a place.", custom),
     KitRule("kit-pins", "the kit's packages at the kit's versions", _n("1 package off the kit's version", "{n} packages off the kit's versions"),
             "The kit's stack card, generators and checks were written and checked against exact versions. A different version "
-            "of one is a different API than every step is told. Set each back to the kit's version in package.json and run "
-            "`npm install` to bring the lock file with it. Versions move when golem upgrades the kit.", pins),
+            "of one is a different API than every step is told. Set each back to the kit's version in the file each line "
+            "names, and bring the lock file with it. Versions move when golem upgrades the kit.", pins),
 )  # fmt: skip

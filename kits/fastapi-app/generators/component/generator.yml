@@ -1,0 +1,12 @@
+name: component
+about: A UI macro (app/templates/ui/), the way the kit's button, field and card are, with its test.
+when: "A piece of the look that's used in more than one place: a badge, a stat, an empty state."
+args:
+  - {name: name, kind: word, about: "What it is: stat-badge"}
+files:
+  - {from: macro.html, to: "app/templates/ui/{{name.snake}}.html"}
+  - {from: test_macro.py, to: "tests/ui/test_{{name.snake}}.py"}
+next: >-
+  Fill in each KIT-TODO: what it takes and draws. Its styles go in app/static/css/ui.css, from
+  the tokens. Use it with {% from "ui/{{name.snake}}.html" import {{name.snake}} %}. Then
+  uv run ruff format .

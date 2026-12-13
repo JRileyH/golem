@@ -1,0 +1,18 @@
+{% from "ui/button.html" import button %}
+{% from "ui/field.html" import field %}
+{% from "ui/card.html" import card %}
+<section id="notes">
+  <form method="post" action="{{ path('add_note') }}" hx-post="{{ path('add_note') }}" hx-target="#notes" hx-swap="outerHTML">
+    {{ field("text", "New note", value=(form or {}).get("text", ""), error=(errors or {}).get("text")) }}
+    {{ button("Add note") }}
+  </form>
+  {% if notes %}
+    <ul class="stack">
+      {% for note in notes %}
+        <li>{% call card() %}{{ note.text }}{% endcall %}</li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="muted">No notes yet.</p>
+  {% endif %}
+</section>

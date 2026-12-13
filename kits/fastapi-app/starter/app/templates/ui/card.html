@@ -1,0 +1,4 @@
+{#- A card around what it's called with: {% call card() %}…{% endcall %}. -#}
+{% macro card() -%}
+  <div class="card" {{ kwargs | xmlattr }}>{{ caller() }}</div>
+{%- endmacro %}

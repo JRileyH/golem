@@ -24,6 +24,7 @@ data and text, which is what makes a kit from anywhere safe to install later.
 from __future__ import annotations
 
 import json
+import keyword
 import os
 import re
 import shutil
@@ -43,7 +44,10 @@ FORMAT = 1  # the kit format golem reads
 KEY_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 KIT_JSON = ".golem/kit.json"  # in a project on a kit: which kit, at which version (a guard file)
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+(-[0-9a-z.]+)?$")
-KIT_KEYS = {"key", "name", "version", "format", "about", "for", "pins", "dependencies", "generators", "zones", "guards", "vars", "replaces"}
+KIT_KEYS = {"key", "name", "version", "format", "about", "for", "language", "pins", "dependencies", "generators", "zones", "guards", "vars", "replaces"}
+LANGUAGES = ("typescript", "python")  # what a kit's code is in: which files and manifest its kit rules read (kitrules.PROFILES)
+# Words a language keeps, refused as a generator's names: `golem kit add page import` would write `def import(`.
+RESERVED = {"python": frozenset(keyword.kwlist), "typescript": frozenset()}
 REQUIRED = {"key", "name", "version", "format", "about", "for"}
 # A var in a starter's files: `{{name}}`, no spaces. A `{{` after `$` is GitHub Actions' own (`${{ … }}`).
 VAR_RE = re.compile(r"(?<!\$)\{\{([a-z][a-z0-9_.]*)\}\}")
@@ -107,6 +111,7 @@ class Kit:
     about: str
     for_: str  # what it's for: the plan step reads it to choose a kit on Auto
     folder: Path
+    language: str = "typescript"  # LANGUAGES: a kit.yml without one is typescript, as every kit before it was
     pins: dict[str, str] = field(default_factory=dict)
     guards: tuple[str, ...] = ()
     replaces: tuple[str, ...] = ()  # the only files the starter may overwrite in a new repo
@@ -117,6 +122,7 @@ class Kit:
     zones: tuple[Zone, ...] = ()
     allowed: tuple[str, ...] = ()  # packages a project may add without them counting as off-kit
     review: str = ""  # the kit's review checklist: what its checks can't see (prompts/review.md)
+    rules: dict[str, str] = field(default_factory=dict)  # kit rule key -> its own why, in place of golem's (prompts/rules.md)
     selftest: tuple[tuple[str, ...], ...] = ()  # generator runs that prove it (selftest.yml), each a command line
     selftest_then: tuple[str, ...] = ()  # shell commands after them, before bin/test
     source: dict[str, str] = field(default_factory=dict)  # an installed kit's repo, tag and commit (SOURCE); {} for golem's own
@@ -239,16 +245,20 @@ def _kit(folder: Path) -> Kit:
     version = str(spec["version"])
     if not VERSION_RE.match(version):
         raise KitError(f"{name}/kit.yml: a version is major.minor.patch")
+    language = str(spec.get("language") or "typescript")
+    if language not in LANGUAGES:
+        raise KitError(f"{name}/kit.yml: language {language} isn't one golem's kit rules read ({', '.join(LANGUAGES)})")
     declared = spec.get("vars") or {}
     if unknown := set(declared) - set(VARS):
         raise KitError(f"{name}/kit.yml: golem can't fill the var(s) {', '.join(sorted(unknown))}")
     kit = Kit(
         key=folder.name, name=str(spec["name"]), version=version, about=str(spec["about"]).strip(), for_=" ".join(str(spec["for"]).split()),
-        folder=folder, pins={str(k): str(v) for k, v in (spec.get("pins") or {}).items()},
+        folder=folder, language=language, pins={str(k): str(v) for k, v in (spec.get("pins") or {}).items()},
         guards=tuple(str(g) for g in spec.get("guards") or ()), replaces=tuple(str(r) for r in spec.get("replaces") or ()),
         vars=tuple(declared), instructions=_read(folder / "prompts" / "instructions.md"), parts=_parts(folder, name),
-        generators=_generators(folder, name, spec.get("generators") or []), zones=_zones(spec.get("zones") or [], name),
+        generators=_generators(folder, name, spec.get("generators") or [], language), zones=_zones(spec.get("zones") or [], name),
         allowed=tuple(str(d) for d in (spec.get("dependencies") or {}).get("allowed") or ()), review=_read(folder / "prompts" / "review.md"),
+        rules=_rules(folder, name),
         **_selftest(folder, name), source=_source(folder),
     )  # fmt: skip
     for gen in kit.generators.values():
@@ -281,13 +291,13 @@ def _kit(folder: Path) -> Kit:
     return kit
 
 
-def _generators(folder: Path, name: str, listed: list) -> dict[str, Generator]:
+def _generators(folder: Path, name: str, listed: list, language: str) -> dict[str, Generator]:
     """Its generators: exactly the ones kit.yml lists, each a folder in generators/."""
     there = sorted(p.name for p in (folder / "generators").iterdir() if p.is_dir()) if (folder / "generators").is_dir() else []
     if sorted(str(g) for g in listed) != there:
         raise KitError(f"{name}/kit.yml: its generators ({', '.join(map(str, listed)) or 'none'}) aren't the folders in generators/ ({', '.join(there) or 'none'})")
     try:
-        return {g: generators.load(folder / "generators" / g, f"{name}/generators/{g}") for g in there}
+        return {g: generators.load(folder / "generators" / g, f"{name}/generators/{g}", RESERVED.get(language, frozenset())) for g in there}
     except GeneratorError as e:
         raise KitError(str(e)) from e
 
@@ -322,6 +332,21 @@ def _zones(listed: list, name: str) -> tuple[Zone, ...]:
 
 def _read(path: Path) -> str:
     return path.read_text().strip() if path.is_file() else ""
+
+
+def _rules(folder: Path, name: str) -> dict[str, str]:
+    """Its own words for golem's kit rules (prompts/rules.md, a `## <rule key>` section each): what
+    the fix step is told a rule is for, in the kit's commands and files."""
+    from .kitrules import RULES  # kitrules reads kits; this reads it only once both are loaded
+
+    path = folder / "prompts" / "rules.md"
+    if not path.is_file():
+        return {}
+    text = path.read_text()
+    names, bodies = stages.SECTION_RE.findall(text), stages.SECTION_RE.split(text)[2::2]
+    if other := set(names) - {r.key for r in RULES}:
+        raise KitError(f"{name}/prompts/rules.md: there's no kit rule {', '.join(sorted(other))} (golem kit rules: {', '.join(r.key for r in RULES)})")
+    return {n: b.strip() for n, b in zip(names, bodies, strict=True) if b.strip()}
 
 
 def _parts(folder: Path, name: str) -> dict[str, dict[str, str]]:

@@ -1,0 +1,17 @@
+name: form
+about: >-
+  A page with a form: shown, checked (each error beside its field) and acted on, the same with
+  htmx or without it. Its route, its form's template, and their test.
+when: "People send something on a page: a contact form, settings, a search. To keep a new kind of thing, use resource."
+refuse: [app, web, router, request, session, context, form, errors, sent, show, send, page, part]  # names its code already uses
+args:
+  - {name: name, kind: word, about: "What the form is, which is its URL too: contact, settings"}
+files:
+  - {from: route.py, to: "app/routes/{{name.snake}}.py"}
+  - {from: index.html, to: "app/templates/{{name.snake}}/index.html"}
+  - {from: _form.html, to: "app/templates/{{name.snake}}/_form.html"}
+  - {from: test_route.py, to: "tests/routes/test_{{name.snake}}.py"}
+next: >-
+  Fill in each KIT-TODO: the form's fields in its pydantic model (a form that saves something
+  takes the model's own, from app/models/), a field() for each in _form.html, and what sending it
+  does. Then its tests. Then uv run ruff format .

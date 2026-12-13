@@ -1,0 +1,10 @@
+{% from "ui/button.html" import button %}
+{% from "ui/field.html" import field, form_error %}
+<form id="{{name}}-form" method="post" action="{{ path('{{name.snake}}_send') }}"
+      hx-post="{{ path('{{name.snake}}_send') }}" hx-target="this" hx-swap="outerHTML">
+  {% if done %}<p role="status">Sent.</p>{% endif %}
+  {{ form_error(errors) }}
+  {# KIT-TODO: a field() for each of the form's fields. #}
+  {{ field("name", "Name", value=form.get("name", ""), error=errors.get("name")) }}
+  {{ button("Send") }}
+</form>

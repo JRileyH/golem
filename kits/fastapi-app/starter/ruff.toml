@@ -1,0 +1,42 @@
+# The kit's lint and format rules (a kit file: golem's lint stops a push that changes it).
+# Folders add their own import rules in their own ruff.toml, which extends this one.
+target-version = "py313"
+line-length = 100
+
+[lint]
+select = [
+    "E", "W", "F",  # pycodestyle and pyflakes: the basics
+    "I",            # imports sorted
+    "UP",           # today's Python syntax
+    "B",            # bugbear: likely bugs
+    "S",            # bandit: security
+    "ANN",          # every function's parameters and return typed
+    "DTZ",          # no naive datetimes
+    "FAST",         # FastAPI: Annotated dependencies, no redundant response models
+    "ASYNC",        # no blocking calls in async functions
+    "SIM", "C4", "PIE", "RET", "RUF",  # simpler, clearer code
+    "N",            # names as PEP 8 has them
+    "T20",          # no print: log instead
+    "ERA",          # no commented-out code
+    "BLE",          # no bare `except Exception` swallowing everything
+    "PT",           # pytest's style
+    "PTH",          # pathlib, not os.path
+    "TID",          # absolute imports, and each folder's banned imports
+    "PLE", "PLW",   # pylint's errors and warnings
+]
+ignore = [
+    "E501",  # line length is the formatter's
+]
+
+[lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S310", "S311", "S603", "ANN"]
+"app/db/migrations/**" = ["ERA001", "N999"]
+
+[lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[lint.isort]
+known-first-party = ["app", "tests"]
+
+[format]
+docstring-code-format = true

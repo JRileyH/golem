@@ -1,0 +1,14 @@
+{% extends "layout.html" %}
+{% from "ui/button.html" import button %}
+{% from "ui/field.html" import field, form_error %}
+{% block title %}Sign in · {% endblock %}
+{% block content %}
+  <h1>Sign in</h1>
+  <form method="post" action="{{ path('signin_send') }}">
+    {{ form_error(errors) }}
+    {{ field("email", "Email", value=form.get("email", ""), error=errors.get("email"), type="email", autocomplete="email") }}
+    {{ field("password", "Password", error=errors.get("password"), type="password", autocomplete="current-password") }}
+    {{ button("Sign in") }}
+  </form>
+  <p class="muted">New here? <a href="{{ path('signup') }}">Sign up</a></p>
+{% endblock %}

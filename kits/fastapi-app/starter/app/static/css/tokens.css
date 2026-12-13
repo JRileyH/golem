@@ -1,0 +1,29 @@
+/* The design's tokens: every colour, font, size and space the styles use. A design pass
+   changes the look here. */
+@layer tokens {
+  :root {
+    --color-page: #fafaf9;
+    --color-surface: #ffffff;
+    --color-text: #1c1917;
+    --color-muted: #78716c;
+    --color-line: #e7e5e4;
+    --color-brand: #2563eb;
+    --color-brand-text: #ffffff;
+    --color-danger: #dc2626;
+
+    --font-body: system-ui, sans-serif;
+    --font-heading: system-ui, sans-serif;
+    --text-base: 1rem;
+    --text-lg: 1.25rem;
+    --text-xl: 1.75rem;
+
+    --space-1: 0.25rem;
+    --space-2: 0.5rem;
+    --space-3: 0.75rem;
+    --space-4: 1rem;
+    --space-6: 1.5rem;
+
+    --radius-ui: 0.5rem;
+    --width-page: 48rem;
+  }
+}

@@ -1,0 +1,123 @@
+key: fastapi-app
+name: FastAPI app
+version: 0.1.0
+format: 1
+language: python
+about: A Python web app with a server and a database, pages rendered on the server with htmx.
+for: >-
+  Web apps with pages, accounts and data, when Python's libraries are the reason to use it:
+  documents and PDFs, images, data work, science and ML, or Python code the app already has.
+  Otherwise rr-app.
+
+# The exact versions; docs/stack.md says what each means for code written against it.
+pins:
+  python: "3.13"
+  fastapi: 0.168.0
+  uvicorn: 0.56.0
+  pydantic: 2.14.4
+  pydantic-settings: 2.16.4
+  sqlalchemy: 2.1.10
+  alembic: 1.20.1
+  jinja2: 3.1.6
+  python-multipart: 0.0.34
+  ruff: 0.17.7
+  ty: 1.4.0
+  pytest: 9.2.0
+  pytest-xdist: 3.9.0
+  pytest-playwright: 0.10.0
+  pytest-base-url: 2.1.0
+  playwright: 1.66.0
+  httpx2: 2.18.1
+
+# Packages a project may add without it counting as off-kit: the ones the recipes use.
+dependencies:
+  allowed: [weasyprint, pillow, pypdfium2, fonttools, markdown-it-py, mdit-py-plugins]
+
+generators: [api, auth, component, e2e, form, page, resource]
+
+# The map, as code: what lives where. Every file a project has is in one (the first that
+# matches) or is a guard file; the custom zone is for what fits nothing else.
+zones:
+  - {path: "**/__init__.py", kind: package}
+  - {path: "app/routes/*.py", kind: route, test: "tests/routes/test_{stem}.py"}
+  - {path: "app/models/*.py", kind: model, test: "tests/models/test_{stem}.py"}
+  - {path: "app/workers/*.py", kind: worker, test: "tests/workers/test_{stem}.py"}
+  - {path: "app/db/tables/*.py", kind: table}
+  - {path: "app/db/migrations/versions/*.py", kind: migration}
+  - {path: "app/domain/**", kind: domain}
+  - {path: "app/auth/*.py", kind: auth}
+  - {path: "app/lib/*.py", kind: helper}
+  - {path: "app/data/**", kind: data}
+  - {path: "app/custom/**", kind: custom}
+  - {path: "app/settings.py", kind: settings}
+  - {path: "app/templates/layout.html", kind: document}
+  - {path: "app/templates/ui/*.html", kind: ui}
+  - {path: "app/templates/*/**/*.html", kind: template}
+  - {path: "app/static/css/*.css", kind: style}
+  - {path: "app/static/js/*.js", kind: script}
+  - {path: "app/static/img/**", kind: asset}
+  - {path: "app/static/fonts/**", kind: asset}
+  - {path: "app/static/vendor/**", kind: vendor}
+  - {path: "app/static/*.*", kind: asset}  # favicon.ico, robots.txt: served at /static/, linked from the layout
+  - {path: "tests/routes/test_*.py", kind: test}
+  - {path: "tests/models/test_*.py", kind: test}
+  - {path: "tests/ui/test_*.py", kind: test}
+  - {path: "tests/workers/test_*.py", kind: test}
+  - {path: "tests/domain/**", kind: test}
+  - {path: "tests/test_*.py", kind: test}
+  - {path: "tests/e2e/test_*.py", kind: journey}
+  - {path: "tests/behavior/**", kind: behavior}  # what the app did before a switch of kits, kept as checks
+  - {path: "tests/**/conftest.py", kind: test}
+  - {path: "tests/fixtures/**", kind: test}  # sample files the tests read
+  - {path: "docs/**", kind: docs}
+  - {path: "deploy/compose.yml", kind: deploy}
+  - {path: "deploy/apt-packages", kind: deploy}
+  - {path: "pyproject.toml", kind: project}
+  - {path: "uv.lock", kind: project}
+  - {path: "README.md", kind: project}
+  - {path: "AGENTS.md", kind: project}
+  - {path: "CLAUDE.md", kind: project}
+  - {path: ".gitignore", kind: project}
+
+# Files the kit owns: they must match the kit's copy, vars filled in.
+guards:
+  - .golem/kit.json
+  - .github/workflows/build.yml
+  - .dockerignore
+  - Dockerfile
+  - bin/test
+  - bin/db-migration
+  - bin/db-remake
+  - ruff.toml
+  - app/routes/ruff.toml
+  - app/models/ruff.toml
+  - app/domain/ruff.toml
+  - app/workers/ruff.toml
+  - ty.toml
+  - pytest.ini
+  - alembic.ini
+  - app/main.py
+  - app/web.py
+  - app/db/base.py
+  - app/db/engine.py
+  - app/db/migrations/env.py
+  - app/db/migrations/script.py.mako
+  - app/static/css/base.css
+  - app/static/vendor/htmx.min.js
+  - tests/support/client.py
+  - tests/support/server.py
+
+# What the starter's files may hold, filled in by golem: `{{name}}` with no spaces (Jinja's own
+# are always written with spaces: `{{ x }}`).
+vars:
+  slug: the project's slug (its repo and image name)
+  name: the project's name, as written
+  name.json: the name as a JSON string, quotes included (safe in code)
+  summary: one line on what it is
+  golem.url: the project's live address
+  golem.widget: golem's widget script address
+  golem.platform: the server's image platform (linux/arm64)
+  kit.version: this kit's version
+
+# The starter replaces only these if the repo has them already (golem's new-repo stub).
+replaces: [README.md]

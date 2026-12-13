@@ -1,0 +1,2 @@
+/* The app's own styles, beyond the UI macros: from the tokens, never raw colours. */
+#notes form { margin-block-end: var(--space-6); }

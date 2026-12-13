@@ -1,0 +1,11 @@
+{% extends "layout.html" %}
+{% from "ui/button.html" import button %}
+{% block title %}{{ item.name }} · {% endblock %}
+{% block content %}
+  <h1>{{ item.name }}</h1>
+  {# KIT-TODO: what a {{name.words}} shows on its own page. #}
+  <p><a href="{{ path('edit_{{name.snake}}', item_id=item.id) }}">Edit</a> · <a href="{{ path('{{plural.snake}}') }}">All {{plural.words}}</a></p>
+  <form method="post" action="{{ path('delete_{{name.snake}}', item_id=item.id) }}">
+    {{ button("Delete", kind="danger") }}
+  </form>
+{% endblock %}

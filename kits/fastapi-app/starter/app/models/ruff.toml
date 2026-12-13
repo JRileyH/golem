@@ -1,0 +1,8 @@
+# Models know nothing of the web: a kit file.
+extend = "../../ruff.toml"
+
+[lint.flake8-tidy-imports.banned-api]
+"fastapi".msg = "Models know nothing of the web: take and return plain values and pydantic models."
+"starlette".msg = "Models know nothing of the web: take and return plain values and pydantic models."
+"app.routes".msg = "Models know nothing of the web."
+"app.web".msg = "Models know nothing of the web."

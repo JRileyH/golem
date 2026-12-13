@@ -1,0 +1,29 @@
+/* The kit's base (a kit file): the order of the layers, a reset, and plain elements drawn from
+   the tokens (tokens.css). Components are ui.css; the app's own styles are app.css. */
+@layer reset, tokens, base, ui;
+
+@layer reset {
+  *, *::before, *::after { box-sizing: border-box; }
+  * { margin: 0; }
+  html { -webkit-text-size-adjust: none; text-size-adjust: none; }
+  body { min-height: 100dvh; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  img, picture, video, canvas, svg { display: block; max-width: 100%; }
+  input, button, textarea, select { font: inherit; color: inherit; }
+  p, h1, h2, h3, h4, h5, h6 { overflow-wrap: break-word; }
+}
+
+@layer base {
+  body {
+    font-family: var(--font-body);
+    font-size: var(--text-base);
+    color: var(--color-text);
+    background: var(--color-page);
+  }
+  h1, h2, h3 { font-family: var(--font-heading); line-height: 1.2; }
+  h1 { font-size: var(--text-xl); margin-block-end: var(--space-4); }
+  h2 { font-size: var(--text-lg); margin-block-end: var(--space-3); }
+  a { color: var(--color-brand); }
+  main { max-width: var(--width-page); margin-inline: auto; padding: var(--space-6) var(--space-4); }
+  .muted { color: var(--color-muted); }
+  .stack { list-style: none; padding: 0; display: grid; gap: var(--space-3); }
+}

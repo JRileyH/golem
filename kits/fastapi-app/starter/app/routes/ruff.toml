@@ -1,0 +1,6 @@
+# Routes reach the database only through models (app/models/): a kit file.
+extend = "../../ruff.toml"
+
+[lint.flake8-tidy-imports.banned-api]
+"sqlalchemy".msg = "Routes reach the database through a model (app/models/); take the session as DbSession from app.db.engine."
+"app.db.tables".msg = "Routes reach the database through a model (app/models/), never a table."

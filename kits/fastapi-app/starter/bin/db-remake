@@ -1,0 +1,44 @@
+#!/bin/sh
+# Puts this branch's migrations on top of main's: for when both follow the same migration (two
+# heads; bin/test says so). Nothing is deleted or made again, so a migration written by hand (a
+# data import) comes along as it is: the first of this branch's own now follows main's last.
+#   bin/db-remake
+set -e
+cd "$(dirname "$0")/.."
+versions=app/db/migrations/versions
+git fetch --quiet origin main 2>/dev/null || true
+base="$(git merge-base origin/main HEAD)"
+ours="$(git diff --name-only --diff-filter=A "$base" HEAD -- "$versions"; git ls-files --others --exclude-standard -- "$versions")"
+uv run python - "$versions" $ours <<'EOF'
+import re
+import sys
+from pathlib import Path
+
+REVISION = re.compile(r"^revision = [\"'](\w+)[\"']$", re.M)
+DOWN = re.compile(r"^down_revision = (?:[\"'](\w+)[\"']|None)$", re.M)
+
+folder, *mine = sys.argv[1:]
+files = {}
+for path in Path(folder).glob("*.py"):
+    text = path.read_text()
+    rev, down = REVISION.search(text), DOWN.search(text)
+    if rev is None or down is None:
+        sys.exit(f"{path}: no plain `revision = \"...\"` and `down_revision = ...` lines to follow")
+    files[rev.group(1)] = (path, down.group(1))
+ours = {rev for rev, (path, _) in files.items() if str(path) in mine}
+followed = {down for _, down in files.values()}
+theirs = [rev for rev in files if rev not in followed and rev not in ours]
+first = [rev for rev in ours if files[rev][1] not in ours]
+if not ours or len(theirs) != 1 or len(first) != 1:
+    sys.exit(
+        "This branch's migrations aren't one line after main's, so they can't simply move on top."
+        " Delete this branch's own (git diff --name-only origin/main... -- app/db/migrations),"
+        " then make one again: bin/db-migration <what it does>."
+    )
+path, down = files[first[0]]
+if down == theirs[0]:
+    print("This branch's migrations follow main's already.")
+    sys.exit(0)
+path.write_text(DOWN.sub(f'down_revision = "{theirs[0]}"', path.read_text(), count=1))
+print(f"{path} now follows {theirs[0]}, main's last. Run bin/test.")
+EOF

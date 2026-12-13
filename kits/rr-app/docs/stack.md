@@ -101,3 +101,12 @@ these versions, and every API in it was checked by building with them.
 - **Playwright 1.66** for journeys in `tests/e2e/`, against the built app. Find things
   by role and label (`getByRole("button", { name: "Save" })`), as a person would.
 - Every route and model has its test file, named after it.
+
+## Behaviour checks
+
+What an app did before a switch of kits, kept as checks the rebuilt app must pass, in
+`tests/behavior/`: Playwright tests (`@playwright/test`), a file per feature
+(`notes.spec.ts`), each taking the site's address from `BASE_URL`
+(`test.use({ baseURL: process.env.BASE_URL })` is already in `playwright.config.ts`).
+Run them against a running site with `BASE_URL=<address> npx playwright test tests/behavior`;
+`bin/test` runs them against the built app with the journeys.

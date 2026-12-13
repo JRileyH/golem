@@ -1,0 +1,20 @@
+services:
+  web:
+    image: golem.local/{{slug}}
+    mem_limit: 256m
+    environment:
+      DATABASE_PATH: /app/data/app.db
+    volumes:
+      - data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
+    labels:
+      golem.public: "true"
+      golem.port: "8000"
+volumes:
+  data: {}

@@ -1,0 +1,3 @@
+# System packages the app's image installs, one per line (Debian's names, for
+# python:3.13-slim-trixie): what a library needs from the system, like WeasyPrint's
+# Pango (libpango-1.0-0 libpangoft2-1.0-0) or ffmpeg. Lines starting with # are skipped.

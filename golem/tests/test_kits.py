@@ -633,3 +633,34 @@ def test_a_job_set_up_before_golem_got_a_newer_patch_gets_it_at_its_lint(own):
         assert kits.checkout_version(tree) == "0.1.99" and '"perf": "error"' in (tree / ".oxlintrc.json").read_text()
 
     run(go())
+
+
+# --- a kit's language, and its words for golem's kit rules -----------------------------------
+
+
+def test_a_kit_without_a_language_is_typescript_and_an_unknown_one_is_refused(tmp_path):
+    assert kits.load(a_kit(tmp_path / "a"))["tiny"].language == "typescript"
+    assert kits.load(REPO / "kits")["fastapi-app"].language == "python"
+    yml = "key: tiny\nname: T\nversion: 0.1.0\nformat: 1\nabout: a\nfor: b\nlanguage: cobol\n"
+    with pytest.raises(kits.KitError, match="language cobol isn't one golem's kit rules read"):
+        kits.load(a_kit(tmp_path / "b", yml=yml))
+
+
+def test_a_kit_says_its_rules_in_its_own_words_and_only_for_rules_golem_has(tmp_path):
+    root = a_kit(tmp_path / "a")
+    (root / "tiny/prompts").mkdir()
+    (root / "tiny/prompts/rules.md").write_text("## kit-pins\n\nRun `pnpm install`.\n")
+    assert kits.load(root)["tiny"].rules == {"kit-pins": "Run `pnpm install`."}
+    (root / "tiny/prompts/rules.md").write_text("## kit-pins\n\nx\n\n## kit-vibes\n\ny\n")
+    with pytest.raises(kits.KitError, match="there's no kit rule kit-vibes"):
+        kits.load(root)
+    assert set(kits.load(REPO / "kits")["rr-app"].rules) == {"kit-pairs", "kit-off-switches", "kit-migrations", "kit-pins"}
+
+
+def test_the_python_kit_is_whole():
+    py = kits.load(REPO / "kits")["fastapi-app"]
+    assert set(py.generators) == {"api", "auth", "component", "e2e", "form", "page", "resource"}
+    assert py.parts.keys() == {"build", "design"} and "app/static/css/tokens.css" in py.parts["design"]["makes.restyle"]
+    assert {"stack", "recipes/accounts", "recipes/data-import", "recipes/documents"} <= set(py.docs())
+    assert "## Behaviour checks" in (py.folder / "docs/stack.md").read_text()
+    assert "## Behaviour checks" in (REPO / "kits/rr-app/docs/stack.md").read_text()

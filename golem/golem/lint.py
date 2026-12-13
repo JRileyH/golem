@@ -82,6 +82,7 @@ class Found:
     checked: str = ""
     blind: str = ""
     blind_detail: str = ""
+    why: str = ""  # the rule's why in its kit's words (prompts/rules.md), in place of the rule's own
 
 
 @dataclass(frozen=True)
@@ -308,7 +309,7 @@ def _kit_rule(r: kitrules.KitRule) -> Rule:
         if c.kit is None:
             return Found()
         found = r.check(c, c.kit)
-        return Found(found.problems, found.checked)
+        return Found(found.problems, found.checked, why=c.kit.kit.rules.get(r.key, ""))
 
     return Rule(key=r.key, name=r.name, failed=r.failed, why=lambda c: r.why, check=check,
                 applies=lambda project: project.kit not in ("", kits.NONE) and project.slug != INTERNAL)  # fmt: skip
@@ -396,7 +397,7 @@ def problem(results: list[Result], root: Path, golem: str) -> str:
         listed = r.found.problems[:MAX_LISTED]
         more = len(r.found.problems) - len(listed)
         parts.append(
-            f"## {r.rule.name}\n\n{r.rule.why(checkout)}\n\nWhere it's broken:\n"
+            f"## {r.rule.name}\n\n{r.found.why or r.rule.why(checkout)}\n\nWhere it's broken:\n"
             + "\n".join(f"- {p}" for p in listed)
             + (f"\n- …and {more} more" if more > 0 else "")
         )

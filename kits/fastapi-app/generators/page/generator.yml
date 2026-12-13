@@ -1,0 +1,15 @@
+name: page
+about: A page at a URL that shows something, with its template and its test.
+when: "A page that only shows things (a list, a detail, a dashboard). For one with a form, use form."
+refuse: [app, web, router, request, session, context]  # names its code already uses
+args:
+  - {name: name, kind: word, about: "What the page is, which is its URL too: scores, about"}
+files:
+  - {from: route.py, to: "app/routes/{{name.snake}}.py"}
+  - {from: index.html, to: "app/templates/{{name.snake}}/index.html"}
+  - {from: test_route.py, to: "tests/routes/test_{{name.snake}}.py"}
+next: >-
+  Fill in each KIT-TODO: what the route loads (through a model), and the template that draws it,
+  with the UI macros in app/templates/ui/. Then its test: what the page should show. Link to it
+  with path('{{name.snake}}') in a template. More pages of the same area go in the same router.
+  Then uv run ruff format .

@@ -115,7 +115,7 @@ def test_a_pinned_package_moved_off_its_version(starter):
     assert found.found.problems == ["package.json: react-router is ^8.6.0; the kit pins 8.5.4"]
     from golem import kitrules
 
-    assert kitrules.extras(kit(), (starter / "package.json").read_text()) == ["left-pad"]
+    assert kitrules.extras(kit(), lint.Checkout(starter, [], "")) == ["left-pad"]
 
 
 def test_a_project_on_an_older_minor_isnt_held_to_the_newer_kits_files(starter):
@@ -154,3 +154,79 @@ def test_a_starter_file_in_no_zone_is_refused(tmp_path):
     (tmp_path / "rr-app/starter/stray.ts").write_text("export {};\n")
     with pytest.raises(kits.KitError, match="in none of its zones: stray.ts"):
         kits.load(tmp_path)
+
+
+# --- a Python kit: fastapi-app ---------------------------------------------------------------
+
+
+def py_kit():
+    return kits.load(REPO / "kits")["fastapi-app"]
+
+
+@pytest.fixture
+def py_starter(tmp_path):
+    """fastapi-app's starter, laid down and committed, with main where it is."""
+    kits.lay(py_kit(), tmp_path, kits.values(py_kit(), slug="trees", name="Trees", summary="Trees.", url="https://trees.unlaunched.dev/",
+                                             widget=f"{GOLEM}/widget.js", platform="linux/arm64"))  # fmt: skip
+    git(tmp_path, "init", "-q", "-b", "main")
+    git(tmp_path, "add", "-A")
+    git(tmp_path, "commit", "-qm", "Starter")
+    git(tmp_path, "update-ref", "refs/remotes/origin/main", "HEAD")
+    return tmp_path
+
+
+def py_results(root):
+    values = kits.values(py_kit(), slug="trees", name="Trees", summary="Trees.", url="https://trees.unlaunched.dev/",
+                         widget=f"{GOLEM}/widget.js", platform="linux/arm64")  # fmt: skip
+    return {r.rule.key: r for r in lint.run(root, project(kit="fastapi-app", kit_version=py_kit().version), GOLEM, (), values)}
+
+
+def test_the_python_starter_keeps_to_every_kit_rule(py_starter):
+    found = py_results(py_starter)
+    assert {"widget", "kit-guards", "kit-zones", "kit-pairs", "kit-todos", "kit-off-switches", "kit-migrations", "kit-pins"} <= set(found)
+    assert all(r.ok for r in found.values()), {k: r.found.problems for k, r in found.items() if not r.ok}
+    assert "16 packages at the kit's versions" in found["kit-pins"].found.checked
+
+
+def test_pythons_off_switches_are_found(py_starter):
+    (py_starter / "app/lib/sums.py").write_text("x = 1  # noqa: F841\ny: int = 'a'  # type: ignore[assignment]\nz = 2  # ty: ignore\n")
+    (py_starter / "app/lib/fine.py").write_text('"""Says noqa in a docstring, which switches nothing off."""\n')
+    (py_starter / "app/lib/loud.py").write_text("# flake8: noqa\nimport json  # NoQA: F401\n")
+    (py_starter / "app/domain/x").mkdir(parents=True)
+    (py_starter / "app/domain/x/ruff.toml").write_text('[lint]\nselect = ["E"]\n')  # rules its folder, not the kit's
+    found = py_results(py_starter)["kit-off-switches"]
+    assert sorted(p.split(":")[0] for p in found.found.problems) == [
+        "app/domain/x/ruff.toml", "app/lib/loud.py (line 1)", "app/lib/loud.py (line 2)",
+        "app/lib/sums.py (line 1)", "app/lib/sums.py (line 2)", "app/lib/sums.py (line 3)"]  # fmt: skip
+
+
+def test_pythons_pins_are_read_from_pyproject(py_starter):
+    from golem import kitrules
+
+    pyproject = py_starter / "pyproject.toml"
+    text = pyproject.read_text().replace('"fastapi==0.168.0"', '"FastAPI>=0.168"').replace('"jinja2==3.1.6",', '"Jinja2 == 3.1.6",\n    "left_pad==1.0",')
+    pyproject.write_text(text)
+    found = py_results(py_starter)["kit-pins"]
+    assert found.found.problems == ["pyproject.toml: fastapi is >=0.168; the kit pins 0.168.0"]  # Jinja2 == 3.1.6 is jinja2 at its pin
+    assert kitrules.extras(py_kit(), lint.Checkout(py_starter, [], "")) == ["left-pad"]
+    pyproject.write_text("[project\n")
+    assert py_results(py_starter)["kit-pins"].found.problems == ["pyproject.toml: not something golem can read"]
+
+
+def test_the_fix_step_is_told_the_kits_own_why(py_starter):
+    (py_starter / "app/lib/sums.py").write_text("x = 1  # noqa\n")
+    said = lint.problem(list(py_results(py_starter).values()), py_starter, GOLEM)
+    assert "`# ty: ignore`, `# pyright: ignore`" in said and "@ts-ignore" not in said  # fastapi-app's words, not golem's or rr-app's
+
+
+def test_a_generator_refuses_names_its_code_uses_and_the_languages_own():
+    from golem.generators import GeneratorError
+
+    page = py_kit().generators["page"]
+    assert page.parse(["how-it-works"]) == {"name": "how-it-works"}
+    for name in ("import", "web", "class"):
+        with pytest.raises(GeneratorError, match=f"{name} is a name the code it writes uses already"):
+            page.parse([name])
+    with pytest.raises(GeneratorError, match="errors is a name"):
+        py_kit().generators["resource"].parse(["error", "errors"])
+    assert kit().generators["page"].parse(["import"])  # TypeScript has no def import(

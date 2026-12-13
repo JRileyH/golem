@@ -1,0 +1,20 @@
+# The kit's type checks (a kit file: golem's lint stops a push that changes it).
+[environment]
+python-version = "3.13"
+
+[src]
+include = ["app", "tests"]
+
+[terminal]
+error-on-warning = true
+
+[rules]
+# Stricter than ty's defaults: what's maybe missing is missing, generics say what they hold,
+# and every import is a package pyproject.toml lists. (Not the unsound-* rules: they refuse
+# SQLAlchemy's own `Mapped[int] = mapped_column()`, and any value from an untyped library.)
+possibly-missing-attribute = "error"
+possibly-missing-import = "error"
+possibly-unresolved-reference = "error"
+missing-type-argument = "error"
+missing-direct-dependency = "error"
+division-by-zero = "error"
