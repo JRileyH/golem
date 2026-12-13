@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import asyncio
 import gzip
+import io
 import json
 import re
+from contextlib import redirect_stdout
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from conftest import REPO, Golem
 
-from golem import nuke, plan, scheduler, turns
+from golem import cli, inbox, nuke, plan, scheduler, turns
 from golem.harness import WRAPUP_SCHEMA, RunResult
 from golem.workspace import CI
 
@@ -439,6 +442,53 @@ def test_messages_while_a_job_runs_are_notes_for_its_next_step(golem):
         golem.harness.script = [verdict("done")]
         await golem.step()
         assert "> use oak and maple first" in golem.harness.calls[-1].prompt
+
+    run(go())
+
+
+def test_a_note_reaches_the_agent_working_now(golem):
+    async def go():
+        await new_project(golem, [])
+        await golem.until("spec")
+        job = golem.store.active_job("tree-cards")
+        sent = {}
+
+        def works(call):  # the Architect sends a note while it works, and its next tool call hears it
+            folder = Path(call.env["GOLEM_INBOX"])
+            assert inbox.is_open(folder)
+            sent["id"] = golem.store.add_note(job.id, "the trees are oak and maple only")
+            assert inbox.post(folder, sent["id"], "the trees are oak and maple only")
+            out = io.StringIO()
+            with redirect_stdout(out):
+                cli.main(["inbox"], env=call.env)
+            sent["heard"] = json.loads(out.getvalue())["hookSpecificOutput"]["additionalContext"]
+            return RunResult("verdict", verdict("done"), session_id="s-1", usage={"num_turns": 1})
+
+        golem.harness.script = works
+        await golem.step()
+        assert "> the trees are oak and maple only" in sent["heard"]
+        assert golem.store.pending_notes(job.id) == []  # given to the step that heard it, not the next as well
+        assert not golem.scheduler.inbox_path(job).exists()  # closed with the run
+        golem.harness.script = [verdict("done")]
+        await golem.step()
+        assert "oak and maple" not in golem.harness.calls[-1].prompt
+
+    run(go())
+
+
+def test_a_note_says_whether_the_agent_working_now_hears_it(golem):
+    async def go():
+        room = await new_project(golem, [])
+        await golem.until("spec")
+        job = golem.store.active_job("tree-cards")
+        golem.store.update_job(job.id, state="running")
+        folder = golem.scheduler.inbox_path(job)
+        inbox.open_(folder)  # as a Claude Code run has it while it goes
+        assert await golem.note(room, "use oak and maple first") == "Sent. The agent working now gets it after its next action."
+        (note,) = golem.store.pending_notes(job.id)  # kept as ever: if the run ends before hearing it, the next step gets it
+        assert (folder / f"{note[0]}.md").read_text() == "use oak and maple first"
+        inbox.close(folder)
+        assert await golem.note(room, "and birch") == "Sent. The next agent step gets it."
 
     run(go())
 

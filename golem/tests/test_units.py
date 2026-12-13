@@ -16,10 +16,10 @@ import httpx
 import pytest
 from conftest import REPO
 
-from golem import config, deploy_cli, intake, options, plan, workflows
+from golem import cli, config, deploy_cli, inbox, intake, options, plan, workflows
 from golem.config import Settings
 from golem.deployer_client import DeployerClient, DeployerError
-from golem.harness import ClaudeHarness, Taken, interpret, merge_results
+from golem.harness import HOOKS, ClaudeHarness, Taken, interpret, merge_results
 from golem.store import EFFORTS, MODELS, Step, Store
 from golem.workspace import About, WorkspaceError
 
@@ -623,8 +623,38 @@ def test_claude_harness_runs_the_cli(tmp_path):
     assert "-p --output-format stream-json --verbose --model sonnet --max-turns 60 --permission-mode bypassPermissions" in message
     assert "--setting-sources project,local" in message  # never user-level settings a run before it left (memory.py)
     assert "--resume old" in message and message.endswith("prompt=build it")
+    assert "--settings" not in message  # no inbox, no hook
     with gzip.open(log_path, "rt") as f:
         assert [json.loads(line)["type"] for line in f] == ["system", "assistant", "result"]
+
+
+def test_a_run_with_an_inbox_hears_notes_after_each_tool_call(tmp_path):
+    binary = tmp_path / "claude"
+    binary.write_text(FAKE_CLAUDE.format(python=sys.executable))
+    binary.chmod(binary.stat().st_mode | stat.S_IEXEC)
+    r = asyncio.run(
+        ClaudeHarness(str(binary)).run(
+            cwd=tmp_path, prompt="x", model="sonnet", max_turns=5, log_path=tmp_path / "log.jsonl.gz", env={"GOLEM_INBOX": str(tmp_path / "in")}
+        )
+    )
+    assert f"--settings {json.dumps(HOOKS)}" in r.verdict["message"]
+    assert HOOKS["hooks"]["PostToolUse"][0]["hooks"][0]["command"] == "golem inbox"
+
+
+def test_the_inbox_hands_each_note_over_once_and_says_which_were_heard(tmp_path, capsys):
+    folder = tmp_path / "inbox"
+    assert not inbox.post(folder, 1, "too early") and inbox.close(folder) == []  # no run: nothing to hear it
+    inbox.open_(folder)
+    assert inbox.post(folder, 7, "the API is v2 now") and inbox.post(folder, 12, "skip the logo\nit's coming")
+    assert cli.main(["inbox"], env={"GOLEM_INBOX": str(folder)}) == 0
+    said = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    assert said["hookEventName"] == "PostToolUse"
+    context = said["additionalContext"]
+    assert context.startswith(inbox.HEADING) and context.endswith("> the API is v2 now\n\n> skip the logo\n> it's coming")
+    assert cli.main(["inbox"], env={"GOLEM_INBOX": str(folder)}) == 0 and capsys.readouterr().out == ""  # once each
+    assert cli.main(["inbox"], env={}) == 0 and capsys.readouterr().out == ""  # outside a step: quietly nothing
+    inbox.post(folder, 13, "after the last tool call")
+    assert inbox.close(folder) == [7, 12] and not folder.exists()  # 13 wasn't heard: the next step gets it
 
 
 LEAVES_SOMETHING_RUNNING = """#!{python}

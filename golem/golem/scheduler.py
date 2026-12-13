@@ -45,7 +45,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from . import about, adopt, digest, engine, glance, kits, lint, memory, modes, options, plan, proposals, reports, shipments, staged, stages, stepreport, teardown, trials, triage, turns, upkeep
+from . import about, adopt, digest, engine, glance, inbox, kits, lint, memory, modes, options, plan, proposals, reports, shipments, staged, stages, stepreport, teardown, trials, triage, turns, upkeep
 from .workflows import Library, parts_for
 from .cards import Cards
 from .config import Settings
@@ -795,11 +795,13 @@ class Scheduler:
             schema = {**VERDICT_SCHEMA, "properties": {**VERDICT_SCHEMA["properties"], "verdict": {"enum": [*(o["name"] for o in outputs), "blocked"]}}}
         turns = step.max_turns or FIX_TURNS
         result = await self.execute(job, project, step, step.name, turns, prompt, resume, schema, block=block)
+        heard = result.heard  # notes it heard as it ran: given to this step, like those in its prompt
         if result.outcome == "max_turns" and result.session_id:
             wrapped = wrapup_schema(schema)
             wrapup = await self.execute(
                 job, project, step, f"{step.name}-wrapup", WRAPUP_TURNS, self.prompts.wrapup(bool(schema)), result.session_id, wrapped
             )
+            heard = heard + wrapup.heard
             said = str((wrapup.verdict or {}).get("message", "")).strip()
             self.incident(
                 job, step, ("max_turns", job.workflow, step.name), "friction", "costly",
@@ -830,7 +832,7 @@ class Scheduler:
                 return Outcome("error", problem=problem)
             if contract == "design":
                 port = "nothing" if options.design_of(self.store.step(step.id)).skip else "directions"
-        self.store.consume_notes([i for i, _ in notes])
+        self.store.consume_notes([i for i, _ in notes] + heard)
         message, link = str(v.get("message", "")).strip(), str(v.get("link") or "").strip()
         links = {"link": link} if link.startswith(("https://", "http://")) else {}
         if job.start == "propose":  # nobody is waiting to answer: a question back is nothing to propose
@@ -1137,6 +1139,11 @@ class Scheduler:
         if mode.harness == "claude" and not project.vacuum:  # a vacuum's job has a Claude Code of its own (worker_env)
             self.clear_claude_config(job, current)
         run_id = self.store.start_run(job.id, label, str(chosen), str(log_path), step.id)
+        env = {**self.worker_env(project, job), "GOLEM_RUN": str(run_id)}
+        mailbox = self.inbox_path(job)
+        if mode.harness == "claude":  # Claude Code hears notes sent while it runs (harness.HOOKS); OpenCode's wait for the next step
+            inbox.open_(mailbox)
+            env["GOLEM_INBOX"] = str(mailbox)
         notes = self.progress_path(job)
         seen = notes.stat().st_size if notes.exists() else 0  # notes from earlier steps were passed on then
         filed = self.reports_path(job)
@@ -1153,7 +1160,7 @@ class Scheduler:
                 effort=chosen.effort,
                 max_turns=max_turns,
                 log_path=log_path,
-                env={**self.worker_env(project, job), "GOLEM_RUN": str(run_id)},
+                env=env,
                 resume=resume,
                 schema=schema,
                 label=label,
@@ -1173,6 +1180,7 @@ class Scheduler:
         finally:
             monitor.cancel()
             github.cancel()
+            heard = inbox.close(mailbox)  # a note heard by a run stopped part way stays pending: the next one gets it again
         if run.cancelled():  # the monitor stopped it
             result = RunResult("error", error=f"no sign of life for {STUCK_SECONDS // 60} minutes")
         elif (e := run.exception()) is not None:  # golem broke reading the run: it ends like any failed run, not left open
@@ -1183,7 +1191,7 @@ class Scheduler:
         self.store.finish_run(run_id, result.outcome, session_id=result.session_id, glance=_glance(log_path), **result.usage)
         self.take_reports(job, project, current, run_id, str(chosen), filed_before)
         self.take_memory(job, project, current, run_id, asked_before, log_path, files)
-        return result
+        return replace(result, heard=heard)
 
     def clear_claude_config(self, job: Job, step: Step) -> None:
         """What runs left in the Claude Code configuration every worker shares, that every run
@@ -2466,6 +2474,10 @@ class Scheduler:
         path = self.settings.job_logs(job.id) / f"{step.position:03d}-{_safe(step.name)}-errors.log"
         path.parent.mkdir(parents=True, exist_ok=True)
         return path
+
+    def inbox_path(self, job: Job) -> Path:
+        """Where the Architect's notes wait for the job's run under way to hear them (inbox.py)."""
+        return self.settings.job_logs(job.id) / "inbox"
 
     def progress_path(self, job: Job) -> Path:
         """Where the worker appends progress notes for the Architect, one line each (prompts/step.md)."""

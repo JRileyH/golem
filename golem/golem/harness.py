@@ -63,6 +63,9 @@ VERDICT_TOOL = "StructuredOutput"  # how Claude Code takes a run's verdict, as a
 VERDICT_GRACE = 60
 # Tools a worker doesn't get: Monitor's watches keep a headless run alive after its verdict.
 DISALLOWED_TOOLS = ("Monitor",)
+# A run with an inbox (GOLEM_INBOX, inbox.py) hears the Architect's notes after each tool call.
+# Passed with --settings, which Claude Code reads whatever --setting-sources says.
+HOOKS = {"hooks": {"PostToolUse": [{"hooks": [{"type": "command", "command": "golem inbox"}]}]}}
 
 
 def model_env(deny: frozenset[str]) -> dict[str, str]:
@@ -85,6 +88,7 @@ class RunResult:
     error: str = ""
     usage: dict = field(default_factory=dict)  # num_turns, cost_usd, input_tokens, output_tokens
     detail: str = ""  # for an error: all that failed said (golem's traceback), for its incident
+    heard: list[int] = field(default_factory=list)  # the Architect's notes it heard mid-run (inbox.py), set by the scheduler
 
 
 class Harness(Protocol):
@@ -129,6 +133,8 @@ class ClaudeHarness:
             args += ["--effort", effort]
         if resume:
             args += ["--resume", resume]
+        if env.get("GOLEM_INBOX"):
+            args += ["--settings", json.dumps(HOOKS)]
         log_path.parent.mkdir(parents=True, exist_ok=True)
         proc = await asyncio.create_subprocess_exec(
             *args,

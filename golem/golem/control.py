@@ -33,7 +33,7 @@ import asyncio
 import re
 from dataclasses import replace
 
-from . import insights, kits, modes, options, plan, pointing, shipments, staged, stepreport, triage, upkeep
+from . import inbox, insights, kits, modes, options, plan, pointing, shipments, staged, stepreport, triage, upkeep
 from .proposals import LENSES, WAITING, kinds
 from .scheduler import Outcome, Scheduler
 from .deployer_client import KEEP_MAX, KEEP_MIN
@@ -605,7 +605,10 @@ class Control:
         if step_id or position:  # context for one upcoming step
             step = self.step(job, step_id, position)
             if not self.configurable(job, step):
-                raise ControlError("That step has started: send a note to the job instead.")
+                if not (job.state == "running" and step.id and step.state == "running"):
+                    raise ControlError("That step has started: send a note to the job instead.")
+                step_id = position = 0  # the step running now: it hears it as a note to the job
+        if step_id or position:
             if step.id:
                 self.store.add_note(job.id, text[:4000], step.id)
             else:  # still to come: for its block, whenever the job gets there
@@ -615,12 +618,14 @@ class Control:
         at = plan.current(self.store.steps(job.id)) if job.state == "waiting" else None
         if at is not None and at.kind == staged.BLOCK and job.staged == staged.STAGED:  # a note to a staged change waiting on them: a change to it
             return await self.change(job.id, text)
-        self.store.add_note(job.id, text[:4000])
+        note = self.store.add_note(job.id, text[:4000])
         await self.scheduler.chat.heard(project.slug, text[:4000], job=job.id)
         if job.state == "waiting":
             self.store.update_job(job.id, state="queued", attempts=0)
             self.scheduler.wake()
             return "Sent. Picking the job back up."
+        if job.state == "running" and inbox.post(self.scheduler.inbox_path(job), note, text[:4000]):
+            return "Sent. The agent working now gets it after its next action."
         return "Sent. The next agent step gets it."
 
 

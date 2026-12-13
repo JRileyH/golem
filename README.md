@@ -30,7 +30,7 @@ phone.
     **All jobs** tab has the rest, to search by words or number and filter by
     how they went and their workflow. On the right, the job you picked (the
     one waiting on you, else the one running, else the latest): where it is and
-    what it needs from you, a note for its next step, run it next or last or
+    what it needs from you, a note for the agent working on it, run it next or last or
     stop it; its steps, with how long each took and what it said; its activity
     (what each block did, notes, questions and your replies); and the request
     and its runs. On a phone it's one side at a time. Its **Settings** tab has
@@ -99,7 +99,9 @@ phone.
     and retried.
   - When golem is waiting on you, your reply is the answer ("looks good",
     "make the photos bigger"), from the job's pane or from Now.
-  - While it's working, a note (Add a note) goes to the job's next step.
+  - While it's working, a note (Add a note, on the job's pane) reaches the agent
+    working now after its next action, ahead of what it was doing; if no agent is
+    working just then, the job's next step gets it.
 - **What a job cost:** each job's page says (usage at API prices, tokens, how
   long its agents ran, cost by model, fixes). For a model to compare two
   projects, `just compare <a> <b>` writes one CSV to `compare/` in the

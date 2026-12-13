@@ -4,6 +4,7 @@
     golem deploy status | logs [service] [tail]
     golem memory show NAME | for PATH | search WORDS… | flag NAME "why"
     golem kit [list | choose KEY --why "…" | docs [TOPIC] | add GENERATOR ARGS… | changes --since V | selftest KEY]
+    golem inbox   (Claude Code's hook runs it after each tool call: the Architect's notes sent mid-step)
 
 Each subcommand is a `Command` in COMMANDS: its name, a line of help, its arguments and what
 it does. Nothing a command does needs golem's web app or database: `report`, `memory` and `kit
@@ -21,7 +22,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import deploy_cli, generators, kits, kitselftest, memory, reports
+from . import deploy_cli, generators, inbox, kits, kitselftest, memory, reports
 from .config import _platform
 
 
@@ -394,11 +395,30 @@ def run_kit(args: argparse.Namespace, env: Mapping[str, str]) -> int:
     return 0
 
 
+# --- golem inbox ---------------------------------------------------------------
+
+
+def configure_inbox(parser: argparse.ArgumentParser) -> None:
+    parser.description = (
+        "Claude Code runs this after each of your tool calls: it hands you any note the Architect sent "
+        "while you work on this step. You never need to run it yourself."
+    )
+
+
+def run_inbox(args: argparse.Namespace, env: Mapping[str, str]) -> int:
+    folder = env.get("GOLEM_INBOX", "")
+    notes = inbox.take(Path(folder)) if folder else []
+    if notes:
+        print(inbox.hook_output(notes))
+    return 0  # nothing to hear is no error: the hook runs after every tool call
+
+
 COMMANDS = (
     Command("report", "report something golem did that got in your way", configure_report, run_report),
     Command("deploy", "your project's deployment: what's live, and its logs", configure_deploy, run_deploy),
     Command("memory", "what golem remembers about working here: show, for a file, search, flag", configure_memory, run_memory),
     Command("kit", "the kit this project is built on: its map, its docs; on a new project, choose it", configure_kit, run_kit),
+    Command("inbox", "(run for you after each tool call) the Architect's notes sent while you work", configure_inbox, run_inbox),
 )
 
 
