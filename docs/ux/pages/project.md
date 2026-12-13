@@ -22,7 +22,7 @@ Desktop (56rem and wider): two panes.
 │ │ └───────────────────────────────┘ │ │ │ ┌ Ask card ─────────────────────────┐ │ │ │
 │ │                                   │ │ │ │ [Try it ↗] [Approve] [What to…]   │ │ │ │
 │ │                                   │ │ │ └───────────────────────────────────┘ │ │ │
-│ │ golem proposes 2 › Units, Dark… │3│ │ ▸ Add a note                          │ │ │
+│ │ golem proposes 2 › Units, Dark… │3│ │ [Add a note for the agent…]    [Send] │ │ │
 │ │                                   │ │ │ [Move to front of queue]              │ │ │
 │ │                                   │ │ │ [Move to back of queue] [Stop job]    │ │ │
 │ │ [Search its jobs…]       [Search] │4│ ┌ Steps ────────────────────────────────┐ │ │ 9
@@ -61,7 +61,7 @@ goes to `/p/<slug>/jobs/<id>`, which shows the Job pane with ‹ <Project> back.
    - a question's **Answer**;
    - the **Working box** while running;
    - the **Ask card** when waiting;
-   - "▸ Add a note" (active, not waiting), which posts `note`;
+   - the note box, "Add a note for this job’s agent…" with Send (active, not waiting), open rather than folded: the Architect often knows something that saves a worker effort or a mistake. It posts `note`, which the agent working now hears after its next tool call (`inbox.py`); when none is working, or its worker can't hear mid-run (OpenCode), the next agent step gets it;
    - **Move to front of queue** (unless it's next already) / **Move to back of queue** / **Stop job** (signed in, active), which post `move` and `kill`. The front and back of golem's one queue, across every project; it takes effect at the next step boundary. These are the only job controls (U12, U38).
 9. **Steps**: the Steps list, with Skip / Undo skip on optional steps still to come (a step waiting on the Architect is answered from the Ask card, U43). A job from before workflows shows "The way it went" instead. (`projectpage.steps_part`)
 10. **Activity**: the job's messages. Signed out: "Sign in (Settings) to see what golem and you said about this job." (`projectpage.activity_part`)

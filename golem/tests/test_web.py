@@ -953,7 +953,7 @@ def test_a_project_page_is_its_jobs_and_asking_always_starts_one(golem, app):
     job = golem.store.active_job("tree-cards")
     html = app.get("/p/tree-cards").text
     assert "Tree Cards" in html and "class=route-list" in html and "href='/p/tree-cards/settings'" in html
-    assert "Add a note" in html and "class='card ask-form'" in html and "<option value='options'>Options</option>" in html
+    assert "class='reply add-note'" in html and "<details class=add-note" not in html and "class='card ask-form'" in html and "<option value='options'>Options</option>" in html
     assert "<details class=ask-options><summary>Options<span class=picked></span></summary><div class=option-grid>" in html  # folded, as a grid
     assert "id=ask-ship" not in html  # not live yet, so nothing to stage against: no Ship to pick
     parts = app.get(f"/p/tree-cards/jobs/{job.id}?parts=jobs,head,nope").json()  # what the page refreshes, a part at a time

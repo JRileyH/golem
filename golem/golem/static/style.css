@@ -244,7 +244,7 @@ main:has(> .panes) { max-width:min(100%, 96rem); }
 .job-head h2 { font:700 1.2rem/1.25 var(--display); margin:0; }
 .job-head .sub { margin:.2rem 0 0; } .job-head .costs { margin:.3rem 0 0; font-size:.85rem; color:var(--muted); } .job-head .costs b { color:var(--ink); font-weight:600; }
 .job-head .answer { margin:.6rem 0 0; padding:.55rem .75rem; background:var(--bg); border-radius:var(--radius); white-space:pre-wrap; }
-.job-head .add-note { margin:.6rem 0 0; } .job-head .add-note summary { cursor:pointer; color:var(--muted); font-size:.88rem; }
+.job-head .add-note { margin:.6rem 0 0; }
 .job-controls { margin-top:.7rem; }
 .route-list { list-style:none; padding:0; margin:0; }
 .rl { padding:.45rem 0; border-top:1px solid var(--line); } .rl:first-child { border-top:0; }

@@ -86,9 +86,7 @@
   {% if answer %}<p class=answer>{{ answer }}</p>{% endif %}
   {{ working }}{{ ask }}
   {% if note %}
-    <details class=add-note data-key=note-{{ id }}><summary>Add a note</summary>
-      <form method=post action=/act class=reply data-send>{{ note }}<textarea name=value rows=1 required placeholder='For the job’s next step…' aria-label='A note for the job’s next step'></textarea><button class=primary>Send</button></form>
-    </details>
+    <form method=post action=/act class='reply add-note' data-send>{{ note }}<textarea name=value rows=1 required placeholder='Add a note for this job’s agent…' aria-label='A note for the agent working on this job'></textarea><button class=primary>Send</button></form>
   {% endif %}
   {% if controls %}<div class='row-form job-controls'>{{ controls }}</div>{% endif %}
 </header>
