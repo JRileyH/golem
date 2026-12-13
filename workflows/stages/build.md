@@ -114,7 +114,10 @@ Architect's reply to it is under "The Architect's feedback".
    the kit says.
 2. Rebuild feature by feature, in the plan's order, with the kit's generators: its
    content, copy and assets brought across from main, and its look (`docs/design.md`
-   if it has one). A feature is done when its behaviour checks pass against this
+   if it has one). Code already in the new kit's language and on its libraries isn't
+   rewritten: bring it across from main (`git checkout origin/main -- <path>`, then
+   `git mv` it) into its place on the kit's map, and change only what the kit's checks
+   and map need. A feature is done when its behaviour checks pass against this
    build. Change a check only where the plan says that behaviour changes.
 3. The data: the new app takes the old one's over on its first start, once, as the
    plan says, and leaves the old data where it was. Keep the old data volume's name in
