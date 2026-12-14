@@ -7,6 +7,7 @@ from string import Template
 
 from . import plan, pointing
 from .config import Settings
+from .harness import OOM
 from .proposals import LENSES, Lens, history, kinds
 from .reports import KIND_HELP, WATCH_DAYS
 from .triage import SHOWN_FIXES
@@ -59,6 +60,12 @@ class Prompts:
                 "# An earlier attempt\n\nThis step was started before and didn't finish: "
                 f"{step.error}\nWhatever it committed is on the branch; carry on from there."
             )
+            if step.error.startswith(OOM):
+                earlier += (
+                    "\nThe memory cap is shared by you, your subagents and every command you run, so run builds, "
+                    "type checks, test suites and browsers one at a time and with fewer workers (`tsc --singleThreaded`, "
+                    "`pytest -n 2`, `playwright test --workers=1`), and don't have parallel subagents run them."
+                )
         return self.render(
             "step",
             name=project.name,

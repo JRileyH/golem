@@ -1268,7 +1268,8 @@ def test_repeated_errors_wait_longer_each_time_then_ask_the_architect_for_help(g
 
 
 def test_out_of_memory_kills_are_one_incident_whatever_command_they_hit(golem):
-    """Job 68's review: killed running bin/test, then vitest, then playwright. One trouble, counted up."""
+    """Job 68's review: killed running bin/test, then vitest, then playwright. One trouble, counted up,
+    and each retry told what it was running and to run it lighter."""
     async def go():
         await new_project(golem, [])
         await golem.until("spec")
@@ -1279,6 +1280,9 @@ def test_out_of_memory_kills_are_one_incident_whatever_command_they_hit(golem):
             await golem.scheduler.step(golem.store.job(job.id))
         [incident] = golem.store.reports()
         assert incident.count == 2
+        retry = golem.harness.calls[-1].prompt
+        assert "didn't finish: killed out of memory: golem's 1.5 GB memory cap (GOLEM_MEM_LIMIT) was full; 1 process killed. The last command was `bin/test`" in retry
+        assert "The memory cap is shared by you, your subagents and every command you run" in retry and "`pytest -n 2`" in retry
 
     run(go())
 
@@ -1389,6 +1393,7 @@ def test_running_out_of_turns_gets_a_wrapup_in_the_same_session(golem):
         golem.harness.script = [RunResult("max_turns", session_id="s-10"), {"finished": True, "message": "Spec written."}]
         await golem.step()
         assert "didn't finish: ran out of turns: The spec has no out-of-scope list yet." in golem.harness.calls[-2].prompt
+        assert "memory cap" not in golem.harness.calls[-2].prompt  # only after a run killed for memory
         assert plan.label(current(golem, job.id)) == "lay down the kit"
         assert [r["phase"] for r in golem.store.runs(job.id)] == ["spec", "spec-wrapup", "spec", "spec-wrapup"]
 
