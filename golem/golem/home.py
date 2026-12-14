@@ -8,6 +8,7 @@ made of. Tags: the sorts of project there are. (Now and Projects are now.py's.)
 from __future__ import annotations
 
 from . import github, modes, pwa
+from .config import size
 from .pages import _hidden, action_form, region, select_form, setting_row, settings_card, signin_card
 from .deployer_client import KEEP_MAX, KEEP_MIN
 from .render import Markup, macros
@@ -83,7 +84,7 @@ def images_card(usage: dict) -> Markup:
     holding = [p for p in usage.get("projects") or [] if p.get("images")]
     if holding:
         count = sum(int(p["images"]) for p in holding)
-        weigh = f"About {_size(int(usage.get('bytes', 0)))}: {count} image{'s' if count != 1 else ''} of {len(holding)} project{'s' if len(holding) != 1 else ''}."
+        weigh = f"About {size(int(usage.get('bytes', 0)))}: {count} image{'s' if count != 1 else ''} of {len(holding)} project{'s' if len(holding) != 1 else ''}."
     else:
         weigh = "No project's image is on this box yet."
     rows = setting_row(label, pick, kept) + setting_row("Disk they use", "", weigh)
@@ -98,14 +99,10 @@ def work_card(paused: bool, workers: int, memory: int | None) -> Markup:
     pick = T.pick(_hidden(action="workers", back="/settings#work"), "workers", "Parallel workers", range(1, MAX_WORKERS + 1), workers)
     tight = ""
     if memory is not None and memory // workers < TIGHT:
-        tight = (f"About {_size(memory // workers)} of memory each: tight for a build and a browser. Raise GOLEM_MEM_LIMIT in "
+        tight = (f"About {size(memory // workers)} of memory each: tight for a build and a browser. Raise GOLEM_MEM_LIMIT in "
                  "golem's .env (then docker compose up -d), or run fewer.")  # fmt: skip
     rows += setting_row("Parallel workers", pick, tight or "Agent steps at once, across projects.")
     return settings_card("Work", rows, id="work")
-
-
-def _size(n: int) -> str:
-    return f"{n / 2**30:.1f} GB".replace(".0 GB", " GB") if n >= 2**30 else f"{n // 2**20} MB"
 
 
 def version_card(upgrades: Upgrades) -> Markup:

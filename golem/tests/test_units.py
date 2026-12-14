@@ -51,6 +51,21 @@ def test_the_memory_cap_is_read_from_the_container(tmp_path):
     assert config.memory_cap((v2, v1)) == 2**30  # v2 first
 
 
+def test_out_of_memory_kills_are_counted_from_the_container(tmp_path):
+    v2, v1 = tmp_path / "memory.events", tmp_path / "memory.oom_control"
+    assert config.oom_kills((v2, v1)) is None  # not in a container
+    v1.write_text("oom_kill_disable 0\nunder_oom 0\noom_kill 3\n")
+    assert config.oom_kills((v2, v1)) == 3  # cgroup v1
+    v2.write_text("low 0\nhigh 0\nmax 412\noom 230\noom_kill 101\noom_group_kill 0\n")  # as job 73's worker read it
+    assert config.oom_kills((v2, v1)) == 101  # v2 first
+    v2.write_text("low 0\n")
+    assert config.oom_kills((v2, v1)) is None  # a kernel too old to count them
+
+
+def test_sizes_read_as_the_architect_reads_them():
+    assert (config.size(1536 * 2**20), config.size(2**30), config.size(512 * 2**20)) == ("1.5 GB", "1 GB", "512 MB")
+
+
 @pytest.mark.parametrize(
     "domain, edge_port, url",
     [

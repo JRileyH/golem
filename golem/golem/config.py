@@ -136,6 +136,31 @@ def memory_cap(paths: tuple[Path, ...] = CGROUP_LIMITS) -> int | None:
     return None
 
 
+# Where the kernel counts the processes it killed for that cap: cgroup v2, then v1.
+CGROUP_EVENTS = (Path("/sys/fs/cgroup/memory.events"), Path("/sys/fs/cgroup/memory/memory.oom_control"))
+
+
+def oom_kills(paths: tuple[Path, ...] = CGROUP_EVENTS) -> int | None:
+    """How many processes the kernel has killed since golem's container started because its
+    memory cap was full (Claude Code, its node child, a test suite); None outside a container."""
+    for path in paths:
+        try:
+            lines = path.read_text().splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            name, _, value = line.partition(" ")
+            if name == "oom_kill" and value.strip().isdigit():
+                return int(value)
+        return None
+    return None
+
+
+def size(n: int) -> str:
+    """Bytes as the Architect reads them: 1.5 GB, 512 MB."""
+    return f"{n / 2**30:.1f} GB".replace(".0 GB", " GB") if n >= 2**30 else f"{n // 2**20} MB"
+
+
 def _platform() -> str:
     """The Docker platform of the machine golem runs on (a container shares the host's)."""
     return "linux/arm64" if platform.machine() in ("aarch64", "arm64") else "linux/amd64"
