@@ -202,18 +202,27 @@ async def _end(proc) -> None:
         proc.kill()
 
 
+COMMAND_CHARS = 200  # of the last command, in an out-of-memory error
+
+
 @dataclass
 class Taken:
     """A run's verdict once Claude Code has taken it (its StructuredOutput call answered without an
     error), and its turns and tokens so far: enough to stand in for the `result` event when golem
-    ends a run that went on after its verdict."""
+    ends a run that went on after its verdict. And the last command it ran, for a run that died."""
 
     verdict: dict | None = None
     calls: dict[str, dict] = field(default_factory=dict)  # verdicts sent, not yet answered: by call id
     usage: dict[str, dict] = field(default_factory=dict)  # each model turn's usage: by message id
+    command: str = ""  # the last shell command it ran, by itself or a subagent: what was going when it died
 
     def read(self, event: dict) -> None:
         message, blocks = watch.message(event), watch.blocks(event)  # some events' message is a string
+        if event.get("type") == "assistant":
+            for b in blocks:
+                if b.get("type") == "tool_use" and b.get("name") == "Bash" and isinstance(b.get("input"), dict):
+                    command = " ".join(str(b["input"].get("command") or "").split())
+                    self.command = command if len(command) <= COMMAND_CHARS else command[: COMMAND_CHARS - 1] + "…"
         if event.get("type") == "assistant" and not event.get("parent_tool_use_id"):
             if message.get("id") and isinstance(message.get("usage"), dict):
                 self.usage[message["id"]] = message["usage"]

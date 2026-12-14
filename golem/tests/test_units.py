@@ -743,6 +743,23 @@ def test_an_event_whose_message_is_a_string_is_read_past():
     assert taken.usage == {"m1": {"input_tokens": 5, "output_tokens": 3}} and taken.verdict is None
 
 
+def test_the_last_command_a_run_ran_is_kept():
+    """For a run the kernel kills for memory: what it was running, by itself or a subagent."""
+    def bash(cmd: str, parent: str | None = None) -> dict:
+        return {"type": "assistant", "parent_tool_use_id": parent,
+                "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"command": cmd}}]}}  # fmt: skip
+
+    taken = Taken()
+    assert taken.command == ""
+    taken.read(bash("bin/test"))
+    taken.read({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Read", "input": {"file_path": "x"}}]}})
+    assert taken.command == "bin/test"
+    taken.read(bash("cd web &&\n  npx playwright test", parent="toolu_1"))  # a subagent's
+    assert taken.command == "cd web && npx playwright test"
+    taken.read(bash("echo " + "x" * 400))
+    assert len(taken.command) == 200 and taken.command.endswith("…")
+
+
 def test_workers_get_no_monitor(tmp_path):
     binary = tmp_path / "claude"
     binary.write_text(FAKE_CLAUDE.format(python=sys.executable))
