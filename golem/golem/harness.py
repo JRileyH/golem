@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
-from . import watch
+from . import config, watch
 
 log =logging.getLogger(__name__)
 
@@ -78,6 +78,10 @@ def model_env(deny: frozenset[str]) -> dict[str, str]:
 # How Claude Code reports running out of subscription usage. Matched loosely on purpose:
 # a false positive only parks a job for a while; a miss burns retries.
 LIMIT_RE = re.compile(r"usage limit|limit reached|limit will reset|resets at|rate.?limit|out of (extra )?usage", re.I)
+# How a run the kernel killed because golem's memory cap was full ends: SIGKILL, or node's abort
+# (SIGABRT) when an allocation failed, or 137 from a shell between them. Its error starts with OOM.
+KILLED_CODES = (-9, -6, 137)
+OOM = "killed out of memory"
 
 
 @dataclass
@@ -136,6 +140,7 @@ class ClaudeHarness:
         if env.get("GOLEM_INBOX"):
             args += ["--settings", json.dumps(HOOKS)]
         log_path.parent.mkdir(parents=True, exist_ok=True)
+        kills = config.oom_kills()  # to tell, if it dies, whether the memory cap killed it
         proc = await asyncio.create_subprocess_exec(
             *args,
             cwd=cwd,
@@ -147,11 +152,11 @@ class ClaudeHarness:
             start_new_session=True,  # its own process group, so what it starts can be stopped with it
         )
         try:
-            return await self._talk(proc, prompt, log_path, resume, schema)
+            return await self._talk(proc, prompt, log_path, resume, schema, kills)
         finally:
             stop_leftovers(proc.pid, env.get("GOLEM_TMP", ""))
 
-    async def _talk(self, proc, prompt: str, log_path: Path, resume: str | None, schema: dict | None) -> RunResult:
+    async def _talk(self, proc, prompt: str, log_path: Path, resume: str | None, schema: dict | None, kills: int | None) -> RunResult:
         results: list[dict] = []
         session_id = resume
         taken = Taken()
@@ -191,7 +196,10 @@ class ClaudeHarness:
             if proc.returncode is None:
                 await _end(proc)
             raise
-        return interpret(merge_results(results), session_id, proc.returncode, stderr, verdict_expected=schema is None)
+        after = config.oom_kills()
+        killed = after - kills if kills is not None and after is not None else 0
+        return interpret(merge_results(results), session_id, proc.returncode, stderr, verdict_expected=schema is None,
+                         killed=killed, command=taken.command, cap=config.memory_cap())  # fmt: skip
 
 
 async def _end(proc) -> None:
@@ -278,12 +286,22 @@ TOKEN_KEYS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_t
 
 
 def interpret(
-    result: dict | None, session_id: str | None, returncode: int | None, stderr: str = "", verdict_expected: bool = True
+    result: dict | None, session_id: str | None, returncode: int | None, stderr: str = "", verdict_expected: bool = True,
+    killed: int = 0, command: str = "", cap: int | None = None,
 ) -> RunResult:
     """Read Claude Code's final `result` event. `verdict` holds the structured output: a step
-    verdict normally, or whatever a custom schema asked for (`verdict_expected=False`)."""
+    verdict normally, or whatever a custom schema asked for (`verdict_expected=False`). A run that
+    ended without one, killed while the kernel killed `killed` processes for golem's memory cap
+    (`cap` bytes), died for memory: its error says so, with the last `command` it ran, for the
+    retry to run lighter (prompts.step)."""
     if result is None:
         tail = stderr.strip()[-500:]
+        if returncode in KILLED_CODES and killed > 0:
+            full = f"golem's {config.size(cap)} memory cap" if cap else "golem's memory cap"
+            last = f" The last command was `{command}`" if command else " It hadn't run a command yet"
+            return RunResult("error", session_id=session_id, error=(
+                f"{OOM}: {full} (GOLEM_MEM_LIMIT) was full; {killed} process{'es' if killed != 1 else ''} killed.{last}"
+            ))  # fmt: skip
         if LIMIT_RE.search(tail):
             return RunResult("limit", session_id=session_id, error=tail)
         return RunResult("error", session_id=session_id, error=f"claude exited {returncode} without a result: {tail}")

@@ -1267,6 +1267,22 @@ def test_repeated_errors_wait_longer_each_time_then_ask_the_architect_for_help(g
     run(go())
 
 
+def test_out_of_memory_kills_are_one_incident_whatever_command_they_hit(golem):
+    """Job 68's review: killed running bin/test, then vitest, then playwright. One trouble, counted up."""
+    async def go():
+        await new_project(golem, [])
+        await golem.until("spec")
+        oom = "killed out of memory: golem's 1.5 GB memory cap (GOLEM_MEM_LIMIT) was full; 1 process killed. The last command was "
+        golem.harness.script = [RunResult("error", error=oom + "`bin/test`"), RunResult("error", error=oom + "`npx vitest run`")]
+        job = golem.store.active_job("tree-cards")
+        for _ in range(2):
+            await golem.scheduler.step(golem.store.job(job.id))
+        [incident] = golem.store.reports()
+        assert incident.count == 2
+
+    run(go())
+
+
 def test_stuck_on_one_of_golems_own_steps_asks_only_to_try_again(golem):
     async def go():
         job = a_change(golem, "trees")

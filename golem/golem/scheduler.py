@@ -50,7 +50,7 @@ from .workflows import Library, parts_for
 from .cards import Cards
 from .config import Settings
 from .deployer_client import IMAGE_GONE, Deployer, DeployerError, Deployment
-from .harness import VERDICT_SCHEMA, VERDICTS, WRAPUP_SCHEMA, Harness, RunResult, model_env, wrapup_schema
+from .harness import OOM, VERDICT_SCHEMA, VERDICTS, WRAPUP_SCHEMA, Harness, RunResult, model_env, wrapup_schema
 from .history import records
 from .talk import STATUS, Talk
 from .upgrade import Upgrades
@@ -705,8 +705,9 @@ class Scheduler:
         step = plan.current(self.store.steps(job.id))
         if step is not None:
             kind = "bug" if error.startswith("golem error:") else "friction" if step.kind == "agent" else "environment"
+            same = OOM if error.startswith(OOM) else reports.normalize(error, job.slug)  # whatever command it was running
             self.incident(
-                job, step, ("retry", step.kind, step.name, reports.normalize(error, job.slug)), kind,
+                job, step, ("retry", step.kind, step.name, same), kind,
                 "minor" if attempts < MAX_ATTEMPTS else "blocked", f"{plan.label(step)} failed: {_first_line(error, 160)}",
                 f"{error}\n\n{detail}".strip(),
             )  # fmt: skip

@@ -612,6 +612,36 @@ def test_interpret_without_a_result():
     assert (r.outcome, r.error) == ("error", "claude exited 1 without a result: segfault")
 
 
+def test_a_run_killed_for_memory_says_so_with_its_last_command():
+    """Jobs 55, 65, 68 and 73's runs: killed at golem's memory cap while running a test suite,
+    with nothing on stderr, so each retry started over and ran the same suite again."""
+    r = interpret(None, "s", -9, "", killed=2, command="npx playwright test", cap=1536 * 2**20)
+    assert (r.outcome, r.session_id) == ("error", "s")
+    assert r.error == ("killed out of memory: golem's 1.5 GB memory cap (GOLEM_MEM_LIMIT) was full; "
+                       "2 processes killed. The last command was `npx playwright test`")  # fmt: skip
+    assert interpret(None, "s", -6, killed=1, command="bin/test").error.startswith(
+        "killed out of memory: golem's memory cap (GOLEM_MEM_LIMIT) was full; 1 process killed. The last command was `bin/test`")
+    assert interpret(None, "s", 137, killed=1).error.endswith("1 process killed. It hadn't run a command yet")
+    # No kill counted (outside a container, or killed some other way): as before.
+    assert interpret(None, "s", -9, "", killed=0, command="bin/test").error == "claude exited -9 without a result: "
+    assert interpret(None, "s", 1, "segfault", killed=3).error == "claude exited 1 without a result: segfault"  # it exited itself
+
+
+def test_a_run_reads_the_kill_count_before_and_after(tmp_path, monkeypatch):
+    counts = iter([58, 60])
+    monkeypatch.setattr(config, "oom_kills", lambda: next(counts))
+    monkeypatch.setattr(config, "memory_cap", lambda: 2**30)
+    binary = tmp_path / "claude"
+    binary.write_text(f"#!{sys.executable}\nimport json, os, signal, sys\nsys.stdin.read()\n"
+                      'print(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"command": "pytest -n 8"}}]}}), flush=True)\n'
+                      "os.kill(os.getpid(), signal.SIGKILL)\n")  # fmt: skip
+    binary.chmod(binary.stat().st_mode | stat.S_IEXEC)
+    r = asyncio.run(
+        ClaudeHarness(str(binary)).run(cwd=tmp_path, prompt="x", model="haiku", max_turns=5, log_path=tmp_path / "log.jsonl.gz", env={})
+    )
+    assert r.error == "killed out of memory: golem's 1 GB memory cap (GOLEM_MEM_LIMIT) was full; 2 processes killed. The last command was `pytest -n 8`"
+
+
 FAKE_CLAUDE = """#!{python}
 import json, sys
 prompt = sys.stdin.read()
