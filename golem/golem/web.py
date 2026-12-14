@@ -390,7 +390,7 @@ def create_app(
     async def settings_page(request: Request) -> Response:
         """golem Settings' General tab (home.py)."""
         signed = signed_in(request)
-        work = home.work_card(scheduler.paused, scheduler.workers, config.memory_cap()) if signed else ""
+        work = home.work_card(scheduler.paused, scheduler.workers, config.memory_cap(), config.oom_kills()) if signed else ""
         version = home.version_card(scheduler.upgrades) if signed else ""
         card = images = ""
         if signed and "parts" not in request.query_params:  # a refresh of the page's regions doesn't ask the deployer

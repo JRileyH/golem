@@ -747,6 +747,18 @@ def test_how_many_workers_and_what_memory_each_has(golem, page, monkeypatch):
 
     monkeypatch.setattr(web.config, "memory_cap", lambda: None)
     assert "tight" not in page.get("/settings").text
+    assert "has killed" not in page.get("/settings").text  # none counted (outside a container)
+
+
+def test_settings_say_how_many_processes_the_memory_cap_killed(golem, page, monkeypatch):
+    """As on the box running jobs 55-73: runs dying at the cap, with nothing on the page to say so."""
+    sign_in(page)
+    monkeypatch.setattr(web.config, "memory_cap", lambda: 1536 * 2**20)
+    monkeypatch.setattr(web.config, "oom_kills", lambda: 0)
+    assert "has killed" not in page.get("/settings").text
+    monkeypatch.setattr(web.config, "oom_kills", lambda: 230)
+    assert ("<small>Agent steps at once, across projects. The memory cap (1.5 GB) has killed 230 processes since golem started. "
+            "Raise GOLEM_MEM_LIMIT in golem&#39;s .env (then docker compose up -d), or run fewer.</small>") in page.get("/settings").text  # fmt: skip
 
 
 def test_tags_in_settings_and_on_a_project(golem, page):
