@@ -123,7 +123,7 @@ opened. When the deployer can't be asked, or there is none, its one row says so.
 | General | **Images** → Images kept per project | 1…20 (3 to start): how many of each project's latest releases have their images kept on the box, the live one included. Saves on change; older images go at each project's next deploy | `images-keep` |
 | General | **Images** → Disk they use | About how much disk the projects' images take, and how many there are | none |
 | General | **Work** → All work | Pause all / Resume all | `pause-all`/`resume-all` |
-| General | **Work** → Parallel workers | 1…MAX; the hint warns when memory is tight, and says how many processes golem's memory cap has killed since it started (when any), to raise GOLEM_MEM_LIMIT | `workers` |
+| General | **Work** → Parallel workers | 1…MAX; the hint warns when memory is tight (under about 2 GB each), and says how many processes golem's memory cap has killed since it started (when any); either way, with the box's total, to raise GOLEM_MEM_LIMIT | `workers` |
 | General | **golem** → Version | Check now; the hint says what's running, on which channel (stable, edge, or a golem dev's main: the checkout's branch), and how far behind | `check-version` |
 | General | **golem** → Upgrade | Upgrade now (asks first; only when behind and allowed), or why not / what's happening | `upgrade` |
 | General | **golem** → Upgrade automatically | On/Off; "What's new" folds the new commits | `auto-upgrade` |

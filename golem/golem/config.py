@@ -156,6 +156,20 @@ def oom_kills(paths: tuple[Path, ...] = CGROUP_EVENTS) -> int | None:
     return None
 
 
+def host_memory(path: Path = Path("/proc/meminfo")) -> int | None:
+    """The box's memory in bytes (a container sees its host's), for how far GOLEM_MEM_LIMIT can go;
+    None where there's no /proc (a Mac)."""
+    try:
+        lines = path.read_text().splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        name, _, value = line.partition(":")
+        if name == "MemTotal" and value.split() and value.split()[0].isdigit():
+            return int(value.split()[0]) * 1024  # in kB
+    return None
+
+
 def size(n: int) -> str:
     """Bytes as the Architect reads them: 1.5 GB, 512 MB."""
     return f"{n / 2**30:.1f} GB".replace(".0 GB", " GB") if n >= 2**30 else f"{n // 2**20} MB"

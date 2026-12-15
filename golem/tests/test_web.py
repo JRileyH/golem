@@ -725,7 +725,8 @@ def test_changes_ready_to_ship_say_who_they_wait_for_and_who_ships_them(golem, p
 
 
 def test_how_many_workers_and_what_memory_each_has(golem, page, monkeypatch):
-    monkeypatch.setattr(web.config, "memory_cap", lambda: 1536 * 2**20)
+    monkeypatch.setattr(web.config, "memory_cap", lambda: 4 * 2**30)
+    monkeypatch.setattr(web.config, "host_memory", lambda: 8 * 2**30)
     assert "id=workers" not in page.get("/settings").text  # signed out: nothing to change
     sign_in(page)
     html = page.get("/settings").text
@@ -739,12 +740,15 @@ def test_how_many_workers_and_what_memory_each_has(golem, page, monkeypatch):
     assert "<option selected>2</option>" in html and "tight" not in html
     act(page, action="workers", value="3")
     html = page.get("/settings").text
-    assert "<small>About 512 MB of memory each: tight for a build and a browser." in html
+    assert ("<small>About 1.3 GB of memory each: tight for a build and a browser. This box has 8 GB in all. "
+            "Raise GOLEM_MEM_LIMIT in golem&#39;s .env (then docker compose up -d), or run fewer.</small>") in html  # fmt: skip
     for bad in ("0", "9", "x", ""):
         assert "Pick%201%20to%208%20workers." in act(page, action="workers", value=bad)
     assert golem.scheduler.workers == 3
     assert "One%20step%20at%20a%20time." in act(page, action="workers", value="1")
 
+    monkeypatch.setattr(web.config, "memory_cap", lambda: 1536 * 2**20)  # as on job 68's box: one worker alone was killed (F5)
+    assert "<small>About 1.5 GB of memory each: tight for a build and a browser. This box has 8 GB in all." in page.get("/settings").text
     monkeypatch.setattr(web.config, "memory_cap", lambda: None)
     assert "tight" not in page.get("/settings").text
     assert "has killed" not in page.get("/settings").text  # none counted (outside a container)
@@ -753,11 +757,12 @@ def test_how_many_workers_and_what_memory_each_has(golem, page, monkeypatch):
 def test_settings_say_how_many_processes_the_memory_cap_killed(golem, page, monkeypatch):
     """As on the box running jobs 55-73: runs dying at the cap, with nothing on the page to say so."""
     sign_in(page)
-    monkeypatch.setattr(web.config, "memory_cap", lambda: 1536 * 2**20)
+    monkeypatch.setattr(web.config, "memory_cap", lambda: 4 * 2**30)
+    monkeypatch.setattr(web.config, "host_memory", lambda: None)  # a Mac's: no /proc
     monkeypatch.setattr(web.config, "oom_kills", lambda: 0)
     assert "has killed" not in page.get("/settings").text
     monkeypatch.setattr(web.config, "oom_kills", lambda: 230)
-    assert ("<small>Agent steps at once, across projects. The memory cap (1.5 GB) has killed 230 processes since golem started. "
+    assert ("<small>Agent steps at once, across projects. The memory cap (4 GB) has killed 230 processes since golem started. "
             "Raise GOLEM_MEM_LIMIT in golem&#39;s .env (then docker compose up -d), or run fewer.</small>") in page.get("/settings").text  # fmt: skip
 
 

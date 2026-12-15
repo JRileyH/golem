@@ -16,7 +16,9 @@ from .store import MAX_WORKERS, Tag
 from .upgrade import SHOWN, Upgrades
 
 T = macros("home.html")
-TIGHT = 700 * 2**20  # less memory than this each and a worker's build and browser may not fit
+# Less memory than this each and a worker's checks may not fit: job 68's single run, alone, was
+# killed at 1.5 GB (Claude Code, a type check and a browser), and fit once they ran lighter (F5).
+TIGHT = 2 * 2**30
 # c1-c8, named for the mineral pigments they're the colors of: blue, orange, teal-green, yellow, pink, green, purple, red
 COLORS = ("lapis", "rust", "verdigris", "ochre", "madder", "moss", "amethyst", "cinnabar")
 HARNESS = {"claude": "Claude Code", "opencode": "OpenCode"}
@@ -91,21 +93,21 @@ def images_card(usage: dict) -> Markup:
     return settings_card("Images", rows, id="images")
 
 
-def work_card(paused: bool, workers: int, memory: int | None, kills: int | None = None) -> Markup:
+def work_card(paused: bool, workers: int, memory: int | None, kills: int | None = None, host: int | None = None) -> Markup:
     """All work, paused or not, and how many agent steps run at once across projects, with what
-    that leaves each of golem's memory, and how many processes its memory cap has killed."""
+    that leaves each of golem's memory, and how many processes its memory cap has killed. When
+    either's a worry, what the box has (`host` bytes) for a bigger cap."""
     state = "Paused: nothing new starts." if paused else "Running."
     rows = setting_row("All work", action_form("resume-all" if paused else "pause-all", "Resume all" if paused else "Pause all", back="/settings"), state)
     pick = T.pick(_hidden(action="workers", back="/settings#work"), "workers", "Parallel workers", range(1, MAX_WORKERS + 1), workers)
-    tight = ""
-    if memory is not None and memory // workers < TIGHT:
-        tight = (f"About {size(memory // workers)} of memory each: tight for a build and a browser. Raise GOLEM_MEM_LIMIT in "
-                 "golem's .env (then docker compose up -d), or run fewer.")  # fmt: skip
-    said = tight or "Agent steps at once, across projects."
+    tight = memory is not None and memory // workers < TIGHT
+    said = f"About {size(memory // workers)} of memory each: tight for a build and a browser." if tight else "Agent steps at once, across projects."
     if kills:  # each one a run (or what it ran) that died with the cap full (harness.OOM)
         cap = f" ({size(memory)})" if memory else ""
-        said += (f" The memory cap{cap} has killed {kills} process{'es' if kills != 1 else ''} since golem started. "
-                 "Raise GOLEM_MEM_LIMIT in golem's .env (then docker compose up -d), or run fewer.")  # fmt: skip
+        said += f" The memory cap{cap} has killed {kills} process{'es' if kills != 1 else ''} since golem started."
+    if tight or kills:
+        box = f" This box has {size(host)} in all." if host else ""
+        said += f"{box} Raise GOLEM_MEM_LIMIT in golem's .env (then docker compose up -d), or run fewer."
     rows += setting_row("Parallel workers", pick, said)
     return settings_card("Work", rows, id="work")
 

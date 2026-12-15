@@ -62,6 +62,13 @@ def test_out_of_memory_kills_are_counted_from_the_container(tmp_path):
     assert config.oom_kills((v2, v1)) is None  # a kernel too old to count them
 
 
+def test_the_boxs_memory_is_read_from_proc(tmp_path):
+    meminfo = tmp_path / "meminfo"
+    assert config.host_memory(meminfo) is None  # a Mac
+    meminfo.write_text("MemTotal:        8039612 kB\nMemFree:          412300 kB\n")
+    assert config.host_memory(meminfo) == 8039612 * 1024 and config.size(config.host_memory(meminfo)) == "7.7 GB"
+
+
 def test_sizes_read_as_the_architect_reads_them():
     assert (config.size(1536 * 2**20), config.size(2**30), config.size(512 * 2**20)) == ("1.5 GB", "1 GB", "512 MB")
 
