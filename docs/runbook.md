@@ -38,7 +38,7 @@ these differences:
 **The box:** Docker Engine with the compose plugin, on a 64-bit OS (on a Pi,
 64-bit Raspberry Pi OS). Nothing else listening on 80 or 443 (or see
 [behind-a-proxy.md](behind-a-proxy.md)). golem itself
-takes up to about 2 GB of memory (`GOLEM_MEM_LIMIT` plus ~400 MB), and each
+takes up to about 2.5 GB of memory (`GOLEM_MEM_LIMIT`, 2 GB to start, plus ~400 MB), and each
 project up to `DEPLOYER_PROJECT_MEM_CAP_MB` more. golem's own images need ~3 GB
 of disk, and each project's images come on top (see [Disk space](#disk-space)).
 

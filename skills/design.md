@@ -134,7 +134,7 @@ Two families per direction at most: one for display, one for reading.
 
 ### Rendering and checking
 
-Stop the dev server first: golem and every worker share 1.5 GB, and Chromium
+Stop the dev server first: golem and every worker share one memory cap (`$GOLEM_MEMORY_CAP` bytes), and Chromium
 needs some. Then:
 
 ```sh

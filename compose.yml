@@ -15,7 +15,7 @@ services:
   golem:
     image: ${GOLEM_IMAGES:?run bin/bootstrap.sh}/golem:${GOLEM_IMAGE_TAG:?run bin/bootstrap.sh}
     restart: unless-stopped
-    mem_limit: ${GOLEM_MEM_LIMIT:-1536m}  # one cap for the service and every worker it runs
+    mem_limit: ${GOLEM_MEM_LIMIT:-2g}  # one cap for the service and every worker it runs
     environment:
       BASE_DOMAIN: ${BASE_DOMAIN:?set BASE_DOMAIN in .env}
       EDGE_PORT: ${EDGE_PORT:-}
