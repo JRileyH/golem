@@ -17,7 +17,9 @@ these versions, and every API in it was checked by building with them.
 - **Types come from the route's own file:** `import type { Route } from "./+types/<file name>";`
   then `Route.LoaderArgs`, `Route.ActionArgs`, `Route.ComponentProps`. The page gets
   `loaderData` and `actionData` as props, typed: don't call `useLoaderData` in a route.
-  `npm run typecheck` generates the types first (`react-router typegen`).
+  `npm run typecheck` generates the types first (`react-router typegen`). On golem, run it
+  as `npm run typecheck -- --singleThreaded`, as `bin/test` does: tsc's parallel checkers
+  can overrun golem's memory cap.
 - **Loaders and actions return plain objects.** `data(value, { status })` only to set a
   status or headers; `redirect(url)` returns a `Response`. There is no `json()` and no
   `defer()`: return a promise inside the object to stream it.
