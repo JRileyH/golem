@@ -219,10 +219,11 @@ def test_step_prompts_are_fully_filled_in(golem):
         prompt = golem.harness.calls[-1].prompt
         assert '>> "$GOLEM_PROGRESS"' in prompt  # an environment variable, not a placeholder
         rest = prompt.replace("$(", "")
-        for name in ("$GOLEM_PROGRESS", "$GOLEM_PORT", "$TMPDIR", "$GOLEM_MEMORY_GOLEM"):  # environment variables too
+        for name in ("$GOLEM_PROGRESS", "$GOLEM_PORT", "$TMPDIR", "$GOLEM_MEMORY_GOLEM", "$GOLEM_MEMORY_CAP", "$GOLEM_WORKERS"):  # environment variables too
             rest = rest.replace(name, "")
         assert "$" not in rest
         assert "only on your ports, `$GOLEM_PORT` to `$GOLEM_PORT+9`" in prompt
+        assert "(`$GOLEM_MEMORY_CAP`\n  bytes; up to `$GOLEM_WORKERS` workers at once)" in prompt  # sharing it (F5)
         assert "as `skills/memory.md` says.\n- **Reports about golem:**" in prompt  # the standing order, in its place
         assert "# Your step: spec" in prompt
         assert "on the branch `golem/job-1`" in prompt

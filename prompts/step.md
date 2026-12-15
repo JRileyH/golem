@@ -64,6 +64,10 @@ $memory
   Serve anything local only on your ports, `$$GOLEM_PORT` to `$$GOLEM_PORT+9`,
   keep scratch files in `$$TMPDIR` (your job's own), and stop what you start
   (skills/browser.md).
+- **Memory is capped** for golem, every worker and all they start (`$$GOLEM_MEMORY_CAP`
+  bytes; up to `$$GOLEM_WORKERS` workers at once), and what goes over it is killed. Run
+  one heavy command at a time (a test suite, a build, a browser), and don't fan builds
+  or tests out to parallel subagents.
 - **Memory:** read a memory before you do what it's about: `golem memory for
   <path>...` before you change files (name them all in one call), and any
   `memory: <name>` comment you come across (`golem memory show <name>`). One that's wrong or misled you: fix it if
