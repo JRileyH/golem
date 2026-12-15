@@ -234,6 +234,18 @@ def test_step_prompts_are_fully_filled_in(golem):
     run(go())
 
 
+def test_a_worker_is_told_the_memory_cap_it_shares(golem, monkeypatch):
+    """Job 68's workers ran bin/test's checks by hand to fit 1.5 GB: what they run can read the cap and run lighter."""
+    golem.store.add_project("trees", "Trees", "Tree flashcards.")
+    job = golem.store.add_job("trees", "change", "x", "feature")
+    monkeypatch.setattr(scheduler.config, "memory_cap", lambda: 1536 * 2**20)
+    golem.store.put("workers", "2")
+    env = golem.scheduler.worker_env(golem.store.project("trees"), job)
+    assert (env["GOLEM_MEMORY_CAP"], env["GOLEM_WORKERS"], env["PYTEST_WORKERS"]) == (str(1536 * 2**20), "2", "2")
+    monkeypatch.setattr(scheduler.config, "memory_cap", lambda: None)
+    assert golem.scheduler.worker_env(golem.store.project("trees"), job)["GOLEM_MEMORY_CAP"] == ""  # no cap
+
+
 def test_every_worker_prompt_says_how_to_report_what_golem_got_wrong(golem):
     from golem import reports
     from golem.proposals import LENSES

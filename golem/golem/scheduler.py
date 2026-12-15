@@ -45,7 +45,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from . import about, adopt, digest, engine, glance, inbox, kits, lint, memory, modes, options, plan, proposals, reports, shipments, staged, stages, stepreport, teardown, trials, triage, turns, upkeep
+from . import about, adopt, config, digest, engine, glance, inbox, kits, lint, memory, modes, options, plan, proposals, reports, shipments, staged, stages, stepreport, teardown, trials, triage, turns, upkeep
 from .workflows import Library, parts_for
 from .cards import Cards
 from .config import Settings
@@ -2523,6 +2523,11 @@ class Scheduler:
             GOLEM_PORT=str(PORTS + PORTS_PER_SLOT * slot),
             GOLEM_TMP=tmp,
             TMPDIR=tmp,
+            # golem's memory cap is shared by golem, every worker beside this one and all they run
+            # (prompts/step.md), so test runners that read it run lighter: a kit's bin/test, pytest-xdist.
+            GOLEM_MEMORY_CAP=str(config.memory_cap() or ""),
+            GOLEM_WORKERS=str(self.workers),
+            PYTEST_WORKERS="2",
             # Nothing in the background: a command it moved there (Claude Code does, past its
             # timeout) had the worker polling it, and kept the run going after its verdict. A long
             # command (a whole test suite) gets five minutes to finish instead, ten if it asks.
@@ -2531,9 +2536,9 @@ class Scheduler:
             BASH_MAX_TIMEOUT_MS="600000",
         )
         if project.vacuum:  # a Claude Code of the job's own, as freshly installed: it signs in with the token in the environment
-            config = self.settings.job_claude(job.id)
-            config.mkdir(parents=True, exist_ok=True)
-            env["CLAUDE_CONFIG_DIR"] = str(config)
+            own = self.settings.job_claude(job.id)
+            own.mkdir(parents=True, exist_ok=True)
+            env["CLAUDE_CONFIG_DIR"] = str(own)
         if self.tokens is not None:  # where its gh finds its sign-in (give_github)
             env["GH_CONFIG_DIR"] = str(self.github_dir(job))
         return env
