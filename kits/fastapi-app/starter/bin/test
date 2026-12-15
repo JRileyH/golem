@@ -31,7 +31,8 @@ uv run alembic upgrade head
 uv run alembic check
 unset DATABASE_PATH
 
-uv run pytest -n auto --ignore=tests/e2e --ignore=tests/behavior
+# As many at once as there are CPUs; golem's workers set PYTEST_WORKERS to fit its memory cap.
+uv run pytest -n "${PYTEST_WORKERS:-auto}" --ignore=tests/e2e --ignore=tests/behavior
 
 # The browser journeys, against the app as it runs (tests/support/server.py starts it).
 if [ -n "$CI" ]; then

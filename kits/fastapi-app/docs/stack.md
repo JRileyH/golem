@@ -173,7 +173,8 @@ these versions, and every API in it was checked by building with them.
   on an empty database: `page.goto(f"{site_url}/scores")`, find things by role and label
   (`page.get_by_role("button", name="Save")`, `page.get_by_label("Name")`), and
   `expect(...)` what a person would see.
-- Unit tests run in parallel (`-n auto`); warnings are errors.
+- Unit tests run in parallel (`-n auto`; on golem, `-n "$PYTEST_WORKERS"`, as `bin/test`
+  does, to fit its memory cap); warnings are errors.
 
 ## Behaviour checks
 

@@ -1,6 +1,6 @@
 key: fastapi-app
 name: FastAPI app
-version: 0.1.0
+version: 0.1.1
 format: 1
 language: python
 about: A Python web app with a server and a database, pages rendered on the server with htmx.
