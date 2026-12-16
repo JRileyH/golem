@@ -175,6 +175,9 @@ these versions, and every API in it was checked by building with them.
   `expect(...)` what a person would see.
 - Unit tests run in parallel (`-n auto`; on golem, `-n "$PYTEST_WORKERS"`, as `bin/test`
   does, to fit its memory cap); warnings are errors.
+- **Running some:** `bin/test <file or folder>...` runs only those tests, the journeys among
+  them in the browser after the rest; `bin/test --fast` runs every check but the browser
+  journeys. CI runs `bin/test` whole.
 
 ## Behaviour checks
 

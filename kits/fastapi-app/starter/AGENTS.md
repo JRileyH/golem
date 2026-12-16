@@ -12,7 +12,8 @@
   ruff and ty.
 - **Run locally:** `uv sync`, then `uv run uvicorn app.main:app --reload --port ${PORT:-8000}`.
 - **Test:** `bin/test` runs everything CI does: ruff, ty, the migrations check, the tests,
-  the browser journeys. One file: `uv run pytest tests/routes/test_<name>.py`.
+  the browser journeys. `bin/test --fast` runs all but the journeys, and
+  `bin/test <file>...` just those tests (`bin/test tests/routes/test_<name>.py`).
 - **Database:** change a table in `app/db/tables/`, then `bin/db-migration <what>`, and
   read what it made. Never edit a migration that's on main; if `bin/test` says this
   branch's migrations clash with main's, `bin/db-remake`.

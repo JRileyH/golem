@@ -61,5 +61,7 @@ need: it writes the kit's shape, with its test, in files of their own. Then fill
   exact), and record why as a decision memory. The recipes' packages are fine. The kit's
   pinned versions move only when golem upgrades the kit. System packages the image needs go
   in `deploy/apt-packages`.
-- **Tests:** every route and model has its test file, named after it. `bin/test` runs
-  everything CI runs; `uv run pytest <file>` runs one.
+- **Tests:** every route and model has its test file, named after it. `bin/test <file>...`
+  runs just those (journeys in the browser), and `bin/test --fast` everything but the
+  browser: ruff, ty, the migrations and the unit tests. `bin/test` alone runs everything
+  CI runs, and is CI's to run.

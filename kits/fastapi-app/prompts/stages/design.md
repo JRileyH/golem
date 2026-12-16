@@ -19,6 +19,6 @@ kit's way, so the look lives in one file and every part follows it:
    `<head>` with `static()`.
 4. Check it in a real browser on a phone and wide, light and dark
    (`golem-screenshot --dark`), beside the picked direction's pages in
-   `docs/design/rounds/`. `bin/test` passes; the journeys find things by role and
-   label, so a restyle shouldn't break them. If building it showed the guide was wrong
+   `docs/design/rounds/`. `bin/test --fast` passes; CI runs the journeys, which find things
+   by role and label, so a restyle shouldn't break them. If building it showed the guide was wrong
    somewhere, fix the guide.

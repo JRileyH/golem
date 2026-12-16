@@ -1,7 +1,27 @@
 #!/bin/sh
 # Every check this project has, from a fresh checkout: CI and golem's Test steps run this.
+#   bin/test             everything, as CI runs it
+#   bin/test --fast      everything but the browser: ruff, ty, the migrations, the unit tests
+#   bin/test <path>...   only those tests (a file, a folder, file::test); journeys among them
+#                        run in the browser, after the rest
 set -e
 cd "$(dirname "$0")/.."
+
+fast=""
+unit=""
+browser=""
+for arg in "$@"; do
+  case "$arg" in
+    --fast) fast=1 ;;
+    -*) echo "bin/test takes --fast, or the tests to run; not $arg" >&2; exit 2 ;;
+    tests/e2e*|./tests/e2e*|tests/behavior*|./tests/behavior*) browser="$browser $arg" ;;
+    *) unit="$unit $arg" ;;
+  esac
+done
+if [ -n "$fast" ] && [ -n "$unit$browser" ]; then
+  echo "bin/test runs --fast or the tests you name, not both" >&2
+  exit 2
+fi
 
 # In CI, the system packages the app's image installs (deploy/apt-packages), so the tests run
 # with what the app will have.
@@ -13,6 +33,30 @@ if [ -n "$CI" ] && [ -n "$packages" ]; then
 fi
 
 uv sync --frozen --quiet
+
+with_browser() {
+  if [ -n "$CI" ]; then
+    uv run playwright install --with-deps chromium
+  elif ! uv run playwright install chromium 2>/dev/null; then
+    # A shared browser folder this user can't write to (golem's workers): this version's own, at home.
+    export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright"
+    uv run playwright install chromium
+  fi
+}
+
+# Only the tests named: as many unit tests at once as the CPUs (golem's workers set
+# PYTEST_WORKERS to fit its memory cap), then the journeys against the app as it runs.
+if [ -n "$unit$browser" ]; then
+  if [ -n "$unit" ]; then
+    uv run pytest -n "${PYTEST_WORKERS:-auto}" $unit
+  fi
+  if [ -n "$browser" ]; then
+    with_browser
+    uv run pytest $browser
+  fi
+  exit 0
+fi
+
 uv run ruff check .
 uv run ruff format --check .
 uv run ty check
@@ -34,14 +78,12 @@ unset DATABASE_PATH
 # As many at once as there are CPUs; golem's workers set PYTEST_WORKERS to fit its memory cap.
 uv run pytest -n "${PYTEST_WORKERS:-auto}" --ignore=tests/e2e --ignore=tests/behavior
 
-# The browser journeys, against the app as it runs (tests/support/server.py starts it).
-if [ -n "$CI" ]; then
-  uv run playwright install --with-deps chromium
-elif ! uv run playwright install chromium 2>/dev/null; then
-  # A shared browser folder this user can't write to (golem's workers): this version's own, at home.
-  export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright"
-  uv run playwright install chromium
+if [ -n "$fast" ]; then
+  exit 0
 fi
+
+# The browser journeys, against the app as it runs (tests/support/server.py starts it).
+with_browser
 browser=""
 for folder in tests/e2e tests/behavior; do
   if [ -d "$folder" ]; then browser="$browser $folder"; fi
