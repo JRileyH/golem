@@ -17,16 +17,21 @@ Architect's reply to it is under "The Architect's feedback".
    plan says, and leaves the old data where it was. Keep the old data volume's name in
    `deploy/compose.yml` so the live data is there. Test the move on data in the old
    shape.
-4. `bin/test` runs the behaviour checks with the rest, and passes.
+4. `bin/test` runs the behaviour checks with the rest, and CI runs it once golem pushes.
+   Here, run each feature's behaviour checks as you finish it, and the fast checks
+   whole at the end.
 
-Add or update tests for the paths you touch, and keep all the project's tests
-passing (if the project has none yet, add one as skills/new-repo.md says).
-While you work, run only the tests for what you touched (the project's
-`AGENTS.md` says how to run one). The whole suite can be slow: run it once, when
-you're done, not in the background as you go, with its output in a file:
-`bin/test > $TMPDIR/test.log 2>&1; tail -5 $TMPDIR/test.log`. Read what failed
-from that file rather than running it again to see, and rerun just those until
-they pass. Run the whole suite again only if you changed code after it.
+Add or update tests for the paths you touch, and keep the project's tests passing
+(if the project has none yet, add one as skills/new-repo.md says).
+Run the tests for what you touched, as you go and once more before you finish: the
+unit tests for the code you changed, and the browser journeys for the pages you
+changed (the project's `AGENTS.md` says how to run one). If you changed code that
+much else uses, run the project's fast checks whole too (unit tests, lint, types:
+the ones that finish in a minute or two). Never run the whole `bin/test` or every
+browser journey here: CI runs all of it once golem pushes, and golem sends back
+anything that fails there to be fixed. Put long output in a file
+(`<command> > $TMPDIR/test.log 2>&1; tail -5 $TMPDIR/test.log`), read what failed
+from it rather than running it again to see, and rerun just those until they pass.
 
 Check the result in a real browser as you go (skills/browser.md), at phone and
 desktop sizes, and look at the screenshots: fix what looks wrong or feels clumsy.

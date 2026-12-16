@@ -201,8 +201,9 @@ def rework(changes: list[JobTime]) -> list[Finding]:
         why = next((w for _, _, w in reversed(items) if w), "")
         lever, fix = {
             "lint": ("prompt", "golem's lint caught what building left: tell the build stage the house rules it keeps breaking, so it keeps them first time."),
-            "CI": ("environment", "CI caught what the worker's own tests didn't: make the project's bin/test run what CI runs, so building sees it first."),
-            "test": ("prompt", "The tests failed after building said it was done: tell the build stage to run them before it finishes."),
+            "CI": ("prompt", "CI caught what the worker's focused tests didn't. Workers leave the whole suite to CI, so some of this is the cost of that: "
+                   "see what CI caught on the examples, and if it's the same kind of test each time, tell the build stage to run that kind too."),
+            "test": ("prompt", "The tests failed after building said it was done: tell the build stage which tests to run for what it touches."),
             "deploy": ("environment", "Deploys failed after CI passed: see what the deployer said on the examples, and check it before shipping (a health check, the image's size)."),
         }[what]  # fmt: skip
         found.append(Finding(
@@ -280,9 +281,9 @@ def tests(changes: list[JobTime]) -> list[Finding]:
         examples = _worst([(c, s.glance.full_tests) for c, s in items])
         if each >= SLOW_SUITE:
             found.append(Finding(
-                f"tests:slow:{stage}", f"The whole suite takes {_s(each)} a run in {stage}", _per(full_took - 60 * full, changes), "environment",
+                f"tests:slow:{stage}", f"The whole suite takes {_s(each)} a run in {stage}", _per(full_took - 60 * full, changes), "prompt",
                 [f"{share}: {split}."],
-                "Make the projects' tests quicker: run browser tests in parallel, test less end to end, or skip the slow ones while working.",
+                f"Workers leave the whole suite to CI: tell {stage} to run only the tests for what it touched.",
                 examples,
             ))  # fmt: skip
         elif per_step >= RERUNS:
@@ -290,7 +291,7 @@ def tests(changes: list[JobTime]) -> list[Finding]:
             found.append(Finding(
                 f"tests:reruns:{stage}", f"{stage.capitalize()} runs the whole suite {_n(per_step)} times a step", _per(extra, changes),
                 "prompt", [f"{share}, at {_s(each)} a whole-suite run: {split}."],
-                f"Tell {stage} to run only the tests for what it touched while it works, and the whole suite once, at the end.", examples,
+                f"Tell {stage} to run only the tests for what it touched: CI runs the whole suite.", examples,
             ))  # fmt: skip
     return found
 

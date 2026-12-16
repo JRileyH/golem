@@ -4,12 +4,9 @@ don't trust earlier reasoning, read the diff and use the app.
 
 Fix what you find, one commit per fix, each message saying what was wrong.
 
-Don't run the whole test suite to start with: the step that built this ran it,
-and shipping runs it again. As you fix, run only the tests for what you touched.
-After your last fix, run the whole suite once, with its output in a file:
-`bin/test > $TMPDIR/test.log 2>&1; tail -5 $TMPDIR/test.log`. Read what failed
-from that file and rerun just those until they pass. If you changed no code
-(nothing, or only docs), don't run it at all.
+After each fix, run the tests for what it touched: the unit tests for that code and
+the browser journeys for those pages. Never the whole suite: CI runs it once golem
+pushes. If you changed no code (nothing, or only docs), run none.
 
 Message: the most important thing you fixed.
 

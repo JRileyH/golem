@@ -15,7 +15,9 @@ $problem
    If main moved `docs/lessons.md` or `docs/decisions.md` into memories (`docs/memory/`)
    and this job added to one, write what it added as memories instead
    (`skills/memory.md`).
-3. Run the tests and build the app the way CI does; fix what the merge broke.
+3. Run the tests for the files the merge touched, and the project's fast checks whole
+   (unit tests, lint, types); build the app if the merge touched how it's built. Fix
+   what the merge broke. Leave the whole `bin/test` and the browser journeys to CI.
 4. Commit each merge.
 
 Answer `blocked` only if two changes truly contradict each other (they want the

@@ -62,8 +62,9 @@ class Prompts:
             )
             if step.error.startswith(OOM):
                 earlier += (
-                    "\nThe memory cap is shared by you, your subagents and every command you run, so run builds, "
-                    "type checks, test suites and browsers one at a time and with fewer workers (`tsc --singleThreaded`, "
+                    "\nThe memory cap is shared by you, your subagents and every command you run. Don't run the whole "
+                    "test suite (CI runs it once golem pushes): run the tests for what you changed. Run builds, type "
+                    "checks, tests and browsers one at a time and with fewer workers (`tsc --singleThreaded`, "
                     "`pytest -n 2`, `playwright test --workers=1`), and don't have parallel subagents run them."
                 )
         return self.render(

@@ -273,7 +273,7 @@ def test_rework_after_a_failed_check_and_runs_that_died(golem):
         )
     f = found(store)
     ci = f["rework:CI"]
-    assert (ci.title, ci.lever, ci.kind, round(ci.minutes)) == ("CI failed on 2 of 2 changes, then a fix", "environment", "environment", 9)
+    assert (ci.title, ci.lever, ci.kind, round(ci.minutes)) == ("CI failed on 2 of 2 changes, then a fix", "prompt", "instructions", 9)
     assert ci.detail == ["Each round took 9m: the fix, then everything from lint on again.", "The latest: test_score failed"]
     dead = f["dead:max_turns"]
     assert (dead.title, dead.lever, round(dead.minutes)) == ("2 runs ran out of turns", "workflow", 4)  # each run, and the wait after it
