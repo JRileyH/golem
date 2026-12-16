@@ -41,7 +41,14 @@ from .store import ACTIVE, CHANGES_AT_ONCE, EFFORTS, EVERY, INTERNAL, MAX_WORKER
 
 SKIPPED = "Skipped."  # a step the Architect skipped: its summary
 OLD_SKIPPED = "Skipped from the status page."  # the same, before 2026-11-29
+RESUMED = "the Architect stopped the job part way through this step, then resumed it."  # a resumed step's earlier attempt (prompts.step)
 TAG_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ]{0,19}")
+
+
+def resumable(job: Job) -> bool:
+    """Whether a job can be resumed (Control.resume): stopped, and not a trial's arm or a staged
+    change, which have moved on without it."""
+    return job.state == "killed" and not job.trial and not job.staged
 
 
 class ControlError(Exception):
@@ -596,6 +603,38 @@ class Control:
             return await self.scheduler.decide(trial, pick, note)
         except ValueError as e:
             raise ControlError(str(e)) from None
+
+    async def retry_now(self, job_id: int) -> str:
+        """A step that failed and waits to be tried again (Scheduler.retry_or_ask): tried now, not
+        when its wait is up. It counts as the same try."""
+        job, _ = self._job(job_id)
+        if job.state != "parked" or not job.attempts:
+            raise ControlError("That isn't waiting to try again.")
+        self.store.update_job(job.id, state="queued", retry_at=None)
+        self.scheduler.wake()
+        return f"Trying job {job.id} again now."
+
+    async def resume(self, job_id: int) -> str:
+        """A stopped job back in the queue, the step it was on open again: it carries on from what
+        that step committed, as an automatic retry does (its tree comes back from the job's branch,
+        workspace.ensure_tree). What it hadn't committed went with its tree once golem tidied it.
+        A trial's arm and a staged change have moved on without it; ask again instead."""
+        job = self.store.job(job_id)
+        if job is None or job.state != "killed":
+            raise ControlError("Only a stopped job can be resumed.")
+        project = self.store.project(job.slug)
+        if project is None:
+            raise ControlError("Its project is gone.")
+        if not resumable(job):
+            raise ControlError(f"A {'trial' if job.trial else 'staged change'} can't be resumed: ask for it again.")
+        if shipments.rides(self.store, job) is not None:
+            raise ControlError("Its work is shipping with another job's: it can't be resumed.")
+        steps = self.store.resume_steps(job.id, RESUMED)
+        self.store.update_job(job.id, state="queued", attempts=0, retry_at=None, resume_session=None)
+        self.scheduler.wake()
+        where = f" from {plan.label(steps[0])}" if steps else ""
+        await self.scheduler.say(project, f"Resumed{where}: it carries on from what it committed.", notice=True, job=job)
+        return f"Resumed job {job.id}{where}."
 
     async def start_held(self, job_id: int) -> str:
         """The Architect's OK for a job an agent asked for with a held key (agents.py): it starts like any other."""

@@ -44,7 +44,7 @@ Place names are from the [vocabulary](README.md#vocabulary).
 
 | # | Feature | Where it shows up |
 | --- | --- | --- |
-| F17 | **Move to the front or back of the queue, stop** | Job pane head, only |
+| F17 | **Move to the front or back of the queue, stop, retry now, resume** | Job pane head, only (Retry now while a failed step waits to be tried again; Resume on a stopped job, U47) |
 | F18 | **Approve, skip / undo skip** | Approve (or Go with your pick, Let it pick) on the Ask card; Skip on optional steps still to come in the Steps list and the Sheet |
 | F19 | **A step's model and effort** | Sheet → This step only |
 | F20 | **Pause** | one project: Project settings → How golem works on it; all work: golem Settings → All work; the Banner says so on every page |

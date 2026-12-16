@@ -371,7 +371,11 @@ docker compose top golem                                         # what's runnin
 docker compose logs --since 1h golem | grep -E 'WARNING|ERROR'    # failed attempts and why
 ```
 
-Stop job, on the job's pane (or on its project's Settings tab), stops the job.
+A step that failed (killed for memory, say) is tried again by itself, up to 4 tries; its job's
+headline says when, and Retry now, on the job's pane, tries it at once. Stop job, on the job's
+pane, stops the job. Resume, on a stopped job's pane, puts it back in the queue on the step it was
+stopped at: it carries on from what that step committed. What it hadn't committed is gone once
+golem tidies the job's tree, moments after the stop.
 
 ## Adopting a repo golem didn't make
 

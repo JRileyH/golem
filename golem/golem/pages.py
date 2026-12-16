@@ -22,8 +22,10 @@ from pathlib import Path
 from . import agents, brand, glance, memory, options, plan, pointing, progress, pwa, staged, trials
 from .control import SKIPPED
 from .glance import Glance
+from .harness import OOM
 from .insights import Eta, Tally, estimate
 from .live import Line, view
+from .scheduler import MAX_ATTEMPTS
 from .store import ACTIVE, EFFORTS, MODELS, OPEN, Job, Project, Step
 from .render import Markup, escape, macros, render, static
 from .watch import day, span
@@ -207,7 +209,8 @@ def badge(lane: LaneData) -> Markup:
     if tone == "finished":
         word, tone = plan.ended(lane.job, plan.picked(lane.job, lane.steps)) if lane.job else ("Idle", tone)
     else:
-        word = {"running": "Working", "waiting": "Needs you", "trouble": "Retrying", "queued": "Queued", "paused": "Paused"}[tone]
+        word = {"running": "Working", "waiting": "Needs you", "retrying": "Retrying", "queued": "Queued", "paused": "Paused"}[tone]
+        tone = "running" if tone == "retrying" else tone  # under way: it tries again by itself, nothing's wrong for good
     return T.badge(word, tone)
 
 
@@ -229,6 +232,8 @@ def headline(lane: LaneData, now: datetime) -> Markup:
         asks = {"checkin": "Waiting for you to try it.", "choose": "Waiting for your pick.", "pick": "Done: waiting for your pick in its trial.",
                 "promote": staged.WAITING}  # fmt: skip
         return escape(asks.get(step.kind if step else "", "Has a question for you." if job.resume_session else "Needs a hint from you."))
+    if retry := retrying(lane, now):
+        return retry
     piece = progress.current(progress.pieces(lane.steps))
     if piece is None:
         return Markup("{}.").format(lane.state.capitalize())
@@ -246,6 +251,18 @@ def headline(lane: LaneData, now: datetime) -> Markup:
     eta = lane.etas.get(live.position) if live else None
     then = Markup(" Live {}.").format(when(eta.end, now)) if eta else ""
     return Markup("{}: {}.{}").format(piece.name, piece_meta(lane, piece, now), then)
+
+
+def retrying(lane: LaneData, now: datetime) -> Markup | str:
+    """A step that failed and is tried again by itself (Scheduler.retry_or_ask), in words: why,
+    when, and which try, so a job between tries doesn't look stuck or dead."""
+    job, step = lane.job, plan.current(lane.steps)
+    if job is None or job.state != "parked" or not job.attempts or not job.retry_at or step is None or not step.error:
+        return ""
+    why = "Killed for memory" if step.error.startswith(OOM) else "Failed"
+    return Markup("{}. Trying {} again {} (try {} of {}).").format(
+        why, plan.label(step), when(_dt(job.retry_at), now), job.attempts + 1, MAX_ATTEMPTS
+    )
 
 
 def piece_meta(lane: LaneData, x: progress.Piece, now: datetime) -> Markup | str:
@@ -702,7 +719,7 @@ def _tone(lane: LaneData) -> str:
     if job.state == "waiting":
         return "waiting"
     if step and step.error:
-        return "trouble"
+        return "retrying"
     return "running" if job.state == "running" else "queued"
 
 

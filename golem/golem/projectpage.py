@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from . import jobhistory, memory, modes, plan, route, trials
+from .control import resumable
 from .conversation import thread
 from .jobhistory import Search
 from .ledger import Row
@@ -147,8 +148,12 @@ def head_part(lane: LaneData, flows: dict[str, str], signed_in: bool, now: datet
         controls = Markup().join([
             first,
             action_form("move", "Move to back of queue", job=job.id, value="last", back=back),
-            action_form("kill", "Stop job", job=job.id, back=back, confirm=f"Stop job {job.id} for good?", danger=True),
+            action_form("kill", "Stop job", job=job.id, back=back, confirm=f"Stop job {job.id}?", danger=True),
         ])  # fmt: skip
+        if job.state == "parked" and job.attempts:  # between tries at a step that failed: the next, now
+            controls = action_form("retry-now", "Retry now", job=job.id, back=back) + controls
+    elif signed_in and resumable(job):  # stopped: back in the queue, on the step it was on (Control.resume)
+        controls = action_form("job-resume", "Resume", job=job.id, back=back)
     return T.head_part(
         lane.color, plan.title(job), badge(lane), what(lane, flows), job.id, headline(lane, now), costs(cost, active) if cost else "",
         answer, working(lane, signed_in, now) if active else "", ask_card(lane, signed_in, back=back), note, controls,

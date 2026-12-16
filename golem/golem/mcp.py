@@ -233,8 +233,11 @@ class Server:
             Tool("move_job", "Move a job to the front or the back of the queue across every project. It takes the next free "
                  "worker at a step's end: a running step isn't interrupted.", "steer", self.move_job,
                  {"job_id": job, "where": Param("string", "first or last.", required=True, enum=lambda: ["first", "last"])}, read_only=False),  # fmt: skip
-            Tool("stop_job", "Stop a job for good: its running step is cut short. A job can't be started again once stopped; ask "
-                 "again instead.", "steer", self.stop_job, {"job_id": job}, read_only=False, destructive=True),  # fmt: skip
+            Tool("stop_job", "Stop a job: its running step is cut short, and what that step hadn't committed is lost. "
+                 "resume_job starts it again.", "steer", self.stop_job, {"job_id": job}, read_only=False, destructive=True),  # fmt: skip
+            Tool("resume_job", "Start a stopped job again: back in the queue, on the step it was stopped at, carrying on from what "
+                 "that step committed. A trial's arm or a staged change can't be resumed; ask again instead. Also, for a job "
+                 "waiting to retry a step that failed, retry it now.", "steer", self.resume_job, {"job_id": job}, read_only=False),  # fmt: skip
             Tool("pause_project", "Pause a project (nothing of it starts until it's resumed; a running step finishes) or resume it.",
                  "steer", self.pause_project, {"project": project, "paused": Param("boolean", "true to pause, false to resume.", required=True)},
                  read_only=False),  # fmt: skip
@@ -360,6 +363,14 @@ class Server:
         if job.state not in ACTIVE:
             raise ToolError(f"Job {job.id} has finished.")
         return await self.control.kill(job.id)
+
+    async def resume_job(self, key: AgentKey, args: dict) -> str:
+        job = self.job(args["job_id"])
+        if job.state == "parked" and job.attempts:  # between tries at a failed step
+            return await self.control.retry_now(job.id)
+        if job.state != "killed":
+            raise ToolError(f"Job {job.id} isn't stopped: it's {self.state_of(job)}.")
+        return await self.control.resume(job.id)
 
     async def pause_project(self, key: AgentKey, args: dict) -> str:
         return await self.control.pause(self.project(args["project"]).slug, args["paused"])

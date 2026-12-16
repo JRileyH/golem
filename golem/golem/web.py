@@ -49,10 +49,11 @@ from .events import Events
 from .render import macros
 from .github import GitHub, create_url, make_state, manifest_json, problems, state_ok
 from .glance import Glance, merged
+from .harness import OOM
 from .live import LiveRuns
 from .pages import LaneData, NavProject, SheetData
 from .push import Push
-from .scheduler import Scheduler
+from .scheduler import MAX_ATTEMPTS, Scheduler
 from .store import ACTIVE, INTERNAL, LOOKS, TRIAGE, Job, Project, Proposal, Step, Store
 from .talk import STATUS
 
@@ -1166,6 +1167,10 @@ def create_app(
                     message = await control.images_keep(value)
                 case "kill":
                     message = await control.kill(job)
+                case "retry-now":
+                    message = await control.retry_now(job)
+                case "job-resume":
+                    message = await control.resume(job)
                 case "report-step":
                     message = control.report_step(job, step, value)
                 case "report-insight":
@@ -1428,6 +1433,9 @@ def _state(store: Store, job: Job, steps) -> str:
             return "starting shortly"
         case "parked" if step and step.state == "running" and not step.error:
             return "waiting for CI"
+        case "parked" if job.attempts and step and step.error:
+            why = "killed for memory" if step.error.startswith(OOM) else "it failed"
+            return f"retrying {plan.label(step)} (try {job.attempts + 1} of {MAX_ATTEMPTS}): {why}"
         case "parked":
             return "retrying soon"
     return turns.waiting_for(store, job) or "queued"

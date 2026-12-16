@@ -1725,3 +1725,58 @@ def test_the_kits_tab_lists_golems_and_installed_kits_and_installs_one(golem, pa
     assert "Removed%20the%20Tiny%20kit" in act(page, action="kit-remove", value="tiny")
     assert "golem%27s%20own%20kits%20stay" in act(page, action="kit-remove", value="rr-app")
     assert page.get("/settings/kits/tiny").status_code == 404
+
+
+def test_a_step_killed_for_memory_says_it_retries_when_and_can_go_now(golem, page):
+    from golem.harness import OOM
+    from golem.store import later
+    from datetime import timedelta
+
+    sign_in(page)
+    job = page.job
+    start(golem, job, "mvp")
+    mvp = by_name(golem, job, "mvp")
+    golem.store.update_step(mvp.id, state="pending", error=f"{OOM}: golem's 2 GB memory cap was full; 3 processes killed.")
+    golem.store.update_job(job.id, state="parked", attempts=1, retry_at=later(timedelta(minutes=1)))
+    html = page.get(f"/p/trees/jobs/{job.id}").text
+    assert "<span class='badge running'>Retrying</span>" in html  # under way, not red: nothing's wrong for good
+    assert "Killed for memory. Trying mvp again" in html and "(try 2 of 4)." in html
+    assert ">Retry now</button>" in html
+    assert "Killed for memory. Trying mvp again" in page.get("/").text  # on Now too
+    steps = golem.store.steps(job.id)
+    assert web._state(golem.store, golem.store.job(job.id), steps) == "retrying mvp (try 2 of 4): killed for memory"  # what agents read (mcp.py)
+
+    assert "Trying%20job" in act(page, action="retry-now", job=job.id)
+    assert (golem.store.job(job.id).state, golem.store.job(job.id).attempts, golem.store.job(job.id).retry_at) == ("queued", 1, None)
+    assert "isn%27t%20waiting%20to%20try%20again" in act(page, action="retry-now", job=job.id)
+    assert ">Retry now</button>" not in page.get(f"/p/trees/jobs/{job.id}").text
+
+
+def test_a_stopped_job_resumes_on_the_step_it_was_on(golem, page):
+    from golem.control import RESUMED
+
+    sign_in(page)
+    job = page.job
+    start(golem, job, "mvp")
+    golem.scheduler.prepare(golem.store.job(job.id))  # mvp under way
+    act(page, action="kill", job=job.id)
+    html = page.get(f"/p/trees/jobs/{job.id}").text
+    assert ">Resume</button>" in html and ">Stop job</button>" not in html
+
+    assert "Resumed%20job" in act(page, action="job-resume", job=job.id)
+    resumed, mvp = golem.store.job(job.id), by_name(golem, job, "mvp")
+    assert (resumed.state, resumed.attempts) == ("queued", 0)
+    assert (mvp.state, mvp.started_at, mvp.ended_at, mvp.error) == ("pending", None, None, RESUMED)
+    assert plan.current(golem.store.steps(job.id)).id == mvp.id  # where it carries on
+    assert "Only%20a%20stopped%20job" in act(page, action="job-resume", job=job.id)
+    html = page.get(f"/p/trees/jobs/{job.id}").text
+    assert ">Resume</button>" not in html and ">Stop job</button>" in html
+
+
+def test_a_trial_arm_or_staged_change_once_stopped_stays_stopped(golem, page):
+    sign_in(page)
+    job = page.job
+    golem.store.update_job(job.id, state="killed", staged=1)
+    assert ">Resume</button>" not in page.get(f"/p/trees/jobs/{job.id}").text
+    assert "staged%20change%20can%27t%20be%20resumed" in act(page, action="job-resume", job=job.id)
+    assert golem.store.job(job.id).state == "killed"

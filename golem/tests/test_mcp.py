@@ -152,7 +152,8 @@ def test_what_each_level_lists_and_may_do(golem, app):
     read, held, full = key(golem, "read", "A"), key(golem, "held", "B"), key(golem, "full", "C")
     assert "ask" not in tools(app, read) and "reply" not in tools(app, read)
     assert "ask" in tools(app, held) and "reply" not in tools(app, held) and "stop_job" not in tools(app, held)
-    assert {"ask", "reply", "approve", "move_job", "stop_job", "pause_project"} <= tools(app, full)
+    assert {"ask", "reply", "approve", "move_job", "stop_job", "resume_job", "pause_project"} <= tools(app, full)
+    assert "resume_job" not in tools(app, held)
     said, error = call(app, read, "ask", project="trees", text="add a quiz")
     assert error and "can't ask" in said and "Settings → Agents" in said
     said, error = call(app, held, "pause_project", project="trees", paused=True)
@@ -237,6 +238,13 @@ def test_steering_a_job(golem, app):
     assert not error and golem.store.job(birds.id).state == "killed"
     said, error = call(app, token, "stop_job", job_id=birds.id)
     assert error and "finished" in said
+    said, error = call(app, token, "resume_job", job_id=birds.id)  # a stopped job starts again
+    assert not error and said.startswith(f"Resumed job {birds.id}") and golem.store.job(birds.id).state == "queued"
+    said, error = call(app, token, "resume_job", job_id=birds.id)
+    assert error and "isn't stopped" in said
+    golem.store.update_job(birds.id, state="parked", attempts=2, retry_at="9999")  # between tries at a failed step
+    said, error = call(app, token, "resume_job", job_id=birds.id)
+    assert not error and said == f"Trying job {birds.id} again now." and golem.store.job(birds.id).state == "queued"
 
 
 def test_approving_a_checkin(golem):

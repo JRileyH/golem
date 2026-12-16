@@ -1308,6 +1308,14 @@ class Store:
             (now(), job_id),
         )
 
+    def resume_steps(self, job_id: int, error: str) -> list[Step]:
+        """A stopped job's steps that stopped with it (stop_steps), open again: still to do, with
+        `error` saying why they're starting over (prompts.step reads it as an earlier attempt)."""
+        ids = [r["id"] for r in self.db.execute("SELECT id FROM steps WHERE job_id = ? AND state = 'stopped' ORDER BY position", (job_id,))]
+        for step_id in ids:
+            self.update_step(step_id, state="pending", error=error, started_at=None, ended_at=None)
+        return [s for s in self.steps(job_id) if s.id in ids]
+
     def advance(self, job_id: int, close: int | None, closed: dict, rows: list[Step], vars: dict, **job: object) -> list[Step]:
         """A step's end and what comes after it, in one go: the step `close` updated with `closed`
         (its state, the output it left by…), `rows` added after the job's last step (blocks

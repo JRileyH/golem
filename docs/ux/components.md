@@ -215,7 +215,7 @@ often. Code: `proposalspage.report_line`, from `reports.headline`.
 
 | Words | Meaning |
 | --- | --- |
-| Working, Retrying | under way |
+| Working, Retrying | under way (Retrying: a step that failed, tried again by itself; the running colour, not red, U47) |
 | Needs you | waiting on the Architect |
 | Queued, Paused | not running yet |
 | Live, Done | finished well (Live = shipped) |
@@ -253,6 +253,8 @@ Every `/act` post. Each control names its `action`, and each action is handled i
 | `note` | Ask card reply and Pick X; Job pane: Add a note; Sheet: Context for this step only |
 | `move` | Job pane: Move to front of queue / Move to back of queue |
 | `kill` | Job pane: Stop job |
+| `retry-now` | Job pane: Retry now (a step that failed, waiting to be tried again, U47) |
+| `job-resume` | Job pane: Resume (a stopped job, U47) |
 | `pause`, `resume` | Project settings: Pause project / Resume project |
 | `pause-all`, `resume-all` | golem Settings: All work |
 | `workers` | golem Settings: Parallel workers |
@@ -350,4 +352,5 @@ One function, so the Jobs pane's search results word a job the same as everywher
 **Built** (2026-11-29).
 
 Only on the Job pane's head card: **Move to front of queue** (hidden when it's already next),
-**Move to back of queue**, **Stop job**.
+**Move to back of queue**, **Stop job**; **Retry now** while a failed step waits to be tried
+again, and **Resume** once it's stopped (U47).

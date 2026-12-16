@@ -289,7 +289,7 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
   - **Run last** puts it at the back.
   - Both take effect at the next step boundary: a running step isn't interrupted. With more than one worker, other jobs still run alongside.
   - Now → Up next shows the queue in order, and the job's head already says "#3 in the queue".
-  - **Stop job** ends the job for good.
+  - **Stop job** ends the job for good (until U47: Resume starts it again).
 
   So they're about one job, and its place among every project's jobs.
 - **Proposal:** keep them on the Job pane head only (as U12), with words that say what they do: **Move to front of queue** and **Move to back of queue**. Stop job stays as it is.
@@ -375,6 +375,14 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 - **Proposal:** Jinja templates with autoescape, one per page module (`golem/golem/templates/`, rules in its README.md), CSS and scripts in `golem/golem/static/`. Python keeps what to show; a template, how it looks. `tests/test_templates.py` keeps HTML out of Python strings and hand escaping out of the code.
 - **Call:** The agents' (the Architect: "one-shot the full jinja conversion").
 - **Built:** 2026-12-06.
+
+### U47. A retry says so, and a stopped job can resume (2026-12-16)
+- **Now:** a step killed for memory, or failed, parks its job to be tried again in 1, 5 then 15 minutes, but the Job pane shows a red Retrying badge and its timing as if still running: it looks dead. Waiting out the backoff is the only way. Stopping a job (U38) is for good: a job stopped by mistake, or one the Architect means to pick up later, is asked for again from scratch.
+- **Asked (the Architect):** the parked state made clear ("Killed for memory · retrying in 1 min (try 2 of 4)") with a Retry now button; Resume on stopped jobs, putting them back in the queue on the step they were on.
+- **Proposal:** a retry's headline says why, which step, when and which try ("Killed for memory. Trying build again in 1 min (try 2 of 4)."), on Now and the Job pane; its Badge stays Retrying, in the running colour, not red; **Retry now** on the Job pane head while it waits (`retry-now`). A stopped job's head has **Resume** (`job-resume`): the step it was stopped at opens again and the job queues, carrying on from what that step committed, as an automatic retry does. What it hadn't committed is gone once golem tidies the job's tree. A trial's arm and a staged change have moved on without it and can't be resumed. Stop job's confirm no longer says "for good".
+- **Why:** something that will recover by itself must not look like something that needs the Architect (rule 1); and a stop is often a pause.
+- **Call:** Yes (the Architect, 2026-12-16).
+- **Built:** 2026-12-16.
 
 ## M. Reports and triage (2026-11-29)
 
