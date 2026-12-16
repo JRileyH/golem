@@ -87,7 +87,7 @@ Desktop (64rem and wider): the Tab bar and the Top bar's + New project go, and t
 | **Project gear** | ⚙ beside a project in the Project list; goes to its Project settings | `pages.sidebar` |
 | **Count** | A number on a section: on Now, how many projects need the Architect; on Reports, how many of golem's fixes to itself wait on them | `pages._count_mark` |
 | **Dot** | The dot on Settings: a newer golem is on GitHub | `pages.page` |
-| **Settings tabs** | The row of tabs on golem Settings' pages: General · Modes · Kits · Tags | `pages.SETTINGS_TABS` |
+| **Settings tabs** | The row of tabs on golem Settings' pages: General · Modes · Kits · Tags · Agents | `pages.SETTINGS_TABS` |
 | **Page tabs** | What the Project tabs and the Settings tabs are: a row of tabs under the Top bar, one lit, with counts | `pages.page_tabs` |
 | **Project tabs** | The row of tabs under the Top bar on a project's pages: Jobs · Staged · Trials · Proposals · Memory · Settings, each with a count when something in it waits on the Architect | `pages.project_tabs` |
 | **Banner** | A strip across the top of Main that stays put. Today the only one is "Work is paused… in Settings", which links to golem Settings → All work | `pages.page` |

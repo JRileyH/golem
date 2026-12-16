@@ -2,17 +2,21 @@
 itself, in three tabs (docs/ux decision U40). General: this device (signing in, notifications),
 work (pausing all of it, how many workers run at once) and golem itself (its version, upgrading).
 Modes: the one requests run in by default, and every mode, each with a page of its own: what it's
-made of. Tags: the sorts of project there are. (Now and Projects are now.py's.)
+made of. Tags: the sorts of project there are. Agents: the keys the Architect's own agent sessions use
+golem with (agents.py). (Now and Projects are now.py's.)
 """
 
 from __future__ import annotations
 
-from . import github, modes, pwa
+from datetime import UTC, datetime
+
+from . import agents, github, modes, pwa
 from .config import size
 from .pages import _hidden, action_form, region, select_form, setting_row, settings_card, signin_card
 from .deployer_client import KEEP_MAX, KEEP_MIN
 from .render import Markup, macros
-from .store import MAX_WORKERS, Tag
+from .store import MAX_WORKERS, AgentKey, Tag
+from .watch import span
 from .upgrade import SHOWN, Upgrades
 
 T = macros("home.html")
@@ -212,3 +216,32 @@ def tags_card(tags: list[Tag], counts: dict[str, int], signed_in: bool) -> Marku
         for t in tags
     ]  # fmt: skip
     return T.tags_card(rows, COLORS, signed_in, _hidden(action="tag-add", back=back))
+
+
+# --- Agents ----------------------------------------------------------------------------
+
+
+def agents_tab(keys: Markup | str, endpoint: str, signed_in: bool, made: tuple[AgentKey, str] | None = None) -> Markup:
+    """The Agents tab: `keys` (agent_keys, its part that refreshes on its own), and above them a key just
+    `made`, shown this once with the command that adds golem to Claude Code. That card is no part, so a
+    refresh never takes it away while the Architect is copying it."""
+    if not signed_in:
+        return signin_card("/settings/agents")
+    new = T.agent_key_made(made[0].name, made[1], f'claude mcp add --transport http golem {endpoint} --header "Authorization: Bearer {made[1]}"') if made else ""
+    return new + region("keys", keys)
+
+
+def agent_keys(keys: list[AgentKey], endpoint: str, said: str = "", now: datetime | None = None) -> Markup:
+    """A key for each of the Architect's agent sessions that uses golem through its MCP server at `endpoint`
+    (agents.py, mcp.py), what each may do, and a form to make another; `said`: what was wrong with the
+    one they tried to make."""
+    now = now or datetime.now(UTC)
+    back = "/settings/agents"
+    rows = [
+        {"name": k.name, "hint": k.hint, "level": T.agent_level(_hidden(action="agent-key-level", value_id=k.id, back=back), k.name, agents.LEVELS, k.level),
+         "used": f"Used {span(now - datetime.fromisoformat(k.used_at))} ago" if k.used_at else "Not used yet",
+         "delete": action_form("agent-key-delete", "Delete", value=str(k.id), back=back, danger=True,
+                               confirm=f"Delete the {k.name} key? Agents using it can't any more.")}
+        for k in keys
+    ]  # fmt: skip
+    return T.agent_keys(rows, endpoint, agents.LEVELS, said)

@@ -38,7 +38,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Host, Route, Router
 
-from . import brand, config, gallery, home, insights, intake, kitrules, ledger, lint, mcp, memory, options, pages, plan, pwa, turns, upkeep
+from . import agents, brand, config, gallery, home, insights, intake, kitrules, ledger, lint, mcp, memory, options, pages, plan, pwa, turns, upkeep
 from . import now as now_page
 from . import insightspage, jobhistory, kits, kitspage, memorypage, modes, newproject, pointing, projectpage, projectsettings, proposalspage, reports, reportspage, staged, stagedpage, stepreport, trials, trialspage, triage, widget
 from .cards import fallback
@@ -476,6 +476,30 @@ def create_app(
         signed = signed_in(request)
         body = home.tags_card(store.tags(), store.tag_counts(), signed)
         return respond(request, "Tags", body, signed, here="settings", subnav=settings_tabs("tags"))
+
+    async def agents_page(request: Request) -> Response:
+        """golem Settings' Agents tab (home.agents_tab)."""
+        signed = signed_in(request)
+        keys = home.agent_keys(store.agent_keys(), settings.url("golem") + "/mcp") if signed else ""
+        body = home.agents_tab(keys, settings.url("golem") + "/mcp", signed)
+        return respond(request, "Agents", body, signed, here="settings", subnav=settings_tabs("agents"), parts={"keys": keys} if signed else None)
+
+    async def make_agent_key(request: Request) -> Response:
+        """A new key, shown on the page this once: answered here, not redirected, so it's never in an address."""
+        form = await _form(request)
+        form["back"] = "/settings/agents"
+        if not signed_in(request) or not _same_site(request):
+            return _back(form, "Sign in first.")
+        made, said = None, ""
+        try:
+            made = agents.make(store, form.get("name", ""), form.get("level", ""))
+        except agents.AgentKeyError as e:
+            said = str(e)
+        endpoint = settings.url("golem") + "/mcp"
+        body = home.agents_tab(home.agent_keys(store.agent_keys(), endpoint, said), endpoint, True, made)
+        response = respond(request, "Agents", body, True, here="settings", subnav=settings_tabs("agents"))
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     async def step_page(request: Request) -> Response:
         step = store.step(request.path_params["step_id"])
@@ -1120,6 +1144,10 @@ def create_app(
                     message = await control.skip(job, step, position)
                 case "approve":
                     message = await control.approve(job, step)
+                case "agent-key-level":
+                    message = agents.set_level(store, _int(form.get("value_id")), value)
+                case "agent-key-delete":
+                    message = agents.revoke(store, _int(value))
                 case "held-start":
                     message = await control.start_held(job)
                 case "held-turn-down":
@@ -1223,7 +1251,7 @@ def create_app(
                     message = "Disconnected." + (f" The App is still on GitHub: delete it at {was['url']}/advanced" if was.get("url") else "")
                 case _:
                     message = "Unknown action."
-        except (ControlError, DeployerError) as e:
+        except (ControlError, DeployerError, agents.AgentKeyError) as e:
             message = str(e)
         return _back(form, message)
 
@@ -1274,6 +1302,8 @@ def create_app(
             Route("/settings/kits", kits_page),
             Route("/settings/kits/{key}", kit_page),
             Route("/settings/tags", tags_page),
+            Route("/settings/agents", agents_page),
+            Route("/settings/agents", make_agent_key, methods=["POST"]),
             Route("/github/created", github_created),
             Route("/github/installed", github_installed),
             Route("/jobs/{job_id:int}", job_page),

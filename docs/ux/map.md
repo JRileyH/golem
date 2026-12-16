@@ -37,12 +37,13 @@ golem.<domain>
 ├── Insights  /insights                           [Insights]  pages/insights.md  (with every trial)
 │
 └── Settings  /settings                           [Settings]  pages/golem-settings.md
-      │   Settings tabs: General · Modes · Kits · Tags
+      │   Settings tabs: General · Modes · Kits · Tags · Agents
       ├── Modes  /settings/modes                  [Settings]  pages/golem-settings.md
       │     └── Mode page  /settings/modes/<key>  [Settings]  pages/mode.md
       ├── Kits  /settings/kits                    [Settings]  pages/kits.md
       │     └── Kit page  /settings/kits/<key>    [Settings]  pages/kits.md
-      └── Tags  /settings/tags                    [Settings]  pages/golem-settings.md
+      ├── Tags  /settings/tags                    [Settings]  pages/golem-settings.md
+      └── Agents  /settings/agents                [Settings]  pages/golem-settings.md
 
 On each project's live site (<slug>.<domain>):
 └── Widget  /widget/<site>, framed by /widget.js                           pages/widget.md
@@ -77,6 +78,7 @@ where the Back link goes when there's nowhere to go back to.
 | `/settings/kits` | **golem Settings** → Kits | Settings | none | no (Install a kit needs it) | the Settings tabs |
 | `/settings/kits/{key}` | **Kit page** | Settings | ‹ Kits | no (Remove needs it) | the Kits tab |
 | `/settings/tags` | **golem Settings** → Tags | Settings | none | no (read-only) | the Settings tabs; "The tags ›" in Project settings |
+| `/settings/agents` | **golem Settings** → Agents | Settings | none | yes (sign-in card) | the Settings tabs |
 | `/insights` | **Insights** | Insights | none | no | Main nav |
 | `/reports` | **Reports** | Reports | none | yes (sign-in card) | Main nav (with a Count while golem's fixes to itself wait); Now (while they wait); a Sheet's "report #N"; golem's own jobs |
 | `/reports/proposals/{proposal_id:int}` | **Fix page** | Reports | ‹ Reports | yes | after 👍 Take it; "What you decided" on Reports |
@@ -107,6 +109,7 @@ where the Back link goes when there's nowhere to go back to.
 | `/new`, `/new/adopt` | The New project page's two forms |
 | `/login`, `/logout` | The sign-in card; golem Settings → Signed in → Sign out |
 | `/password` | golem Settings → Password → Change password |
+| `/settings/agents` (POST) | golem Settings → Agents → Make a key: answered with the page and the new key on it, not redirected |
 | `/widget/{site}/ask` | The Widget's Ask tab |
 | `/push/{what}` | golem Settings → Notifications buttons (from the page's script) |
 

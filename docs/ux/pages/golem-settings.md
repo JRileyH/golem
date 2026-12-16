@@ -1,6 +1,6 @@
-# golem Settings (General, Modes, Kits, Tags)
+# golem Settings (General, Modes, Kits, Tags, Agents)
 
-golem as a whole, in four **Settings tabs** (U40), each lighting the Main nav's **Settings**:
+golem as a whole, in five **Settings tabs** (U40), each lighting the Main nav's **Settings**:
 
 | Tab | Route | Code |
 | --- | --- | --- |
@@ -8,8 +8,9 @@ golem as a whole, in four **Settings tabs** (U40), each lighting the Main nav's 
 | **Modes** | `/settings/modes` · no Back link | `web.modes_page` → `home.modes_tab` |
 | **Kits** | `/settings/kits` · no Back link | `web.kits_page` → `kitspage.tab` ([kits.md](kits.md)) |
 | **Tags** | `/settings/tags` · no Back link | `web.tags_page` → `home.tags_card` |
+| **Agents** | `/settings/agents` · no Back link · region: keys | `web.agents_page`, `web.make_agent_key` → `home.agents_tab`, `home.agent_keys` |
 
-A mode's own page is [mode.md](mode.md). Built 2026-11-29 (U20, U21, U40, U42); the GitHub and Images cards 2026-12-05; the Password card 2026-12-06.
+A mode's own page is [mode.md](mode.md). Built 2026-11-29 (U20, U21, U40, U42); the GitHub and Images cards 2026-12-05; the Password card 2026-12-06; Agents 2026-12-16.
 
 ## Today: General
 
@@ -110,6 +111,37 @@ opened. When the deployer can't be asked, or there is none, its one row says so.
 │ └──────────────────────────────────────────────────────┘ │
 ```
 
+## Today: Agents
+
+```
+├─ Settings tabs:   General   Modes   Kits   Tags  [Agents] ┤
+│ ┌ The Laptop key ──────────────────────────────────────┐ │  only on the page that made it: not a region,
+│ │ Copy it now: it isn't shown again.                   │ │  so a refresh never takes it away
+│ │ [Copy the key] [Copy the command]                    │ │
+│ │ golem_…                                              │ │
+│ │ To use golem from Claude Code, run this where you…   │ │
+│ │ claude mcp add --transport http golem …/mcp --header…│ │
+│ └──────────────────────────────────────────────────────┘ │
+│ ┌ Agent keys ──────────────────────────────────────────┐ │  region: keys
+│ │ Your own agent sessions … golem's MCP server is at … │ │
+│ │ Laptop  …x1Yz · Used 3 minutes ago [Read, and ask with my OK ▾] [Delete] │
+│ │ [Where it's used, like Laptop] [Read, and ask… ▾] [Make a key] │
+│ │ Read only: … With your OK: … Steer: …                │ │
+│ └──────────────────────────────────────────────────────┘ │
+```
+
+Keys for the Architect's own agent sessions to use golem through its MCP server at `/mcp` (`agents.py`,
+`mcp.py`). Each is shown once, on the page that made it (the POST is answered with the page, not
+redirected, so the key is never in an address), and golem keeps only its hash. What it may do is its
+level, changed from its select at any time:
+
+- **Read only**: everything, as the web app shows it signed in.
+- **Read, and ask with my OK** (the default): its asks are jobs held under Needs you on Now, as an Ask
+  card (Start it, Turn it down, or Send something to add, which starts it too), pushed to the
+  Architect's devices. No agent can OK one.
+- **Read, ask and steer**: its asks start at once, and it can reply to a job, approve a check-in or a
+  pick, move or stop a job, and pause or resume a project.
+
 ## Elements
 
 | Tab | Group / row | Controls | Action |
@@ -130,6 +162,7 @@ opened. When the deployer can't be asked, or there is none, its one row says so.
 | Modes | **Modes** → Requests run in | golem's default mode (signed in) | `default-mode` |
 | Modes | **Modes** → the list | one row per mode: its name (→ its Mode page), Default, its harness and what it's for | links |
 | Tags | **Tags** | per tag: colour, rename, Delete; Add tag (signed in) | `tag-add`/`-rename`/`-color`/`-delete` |
+| Agents | **Agent keys** | per key: what it may do (saves on change), Delete (asks first); Make a key with a name and what it may do | `agent-key-level`, `agent-key-delete`; `POST /settings/agents` |
 
 ## How you get here
 

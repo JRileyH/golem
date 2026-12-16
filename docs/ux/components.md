@@ -266,6 +266,7 @@ Every `/act` post. Each control names its `action`, and each action is handled i
 | `report-step` | Sheet: Create a report |
 | `default-mode` | golem Settings → Modes: Requests run in; a Mode page: Make default |
 | `tag-add`, `tag-rename`, `tag-color`, `tag-delete` | golem Settings → Tags |
+| `agent-key-level`, `agent-key-delete` | golem Settings → Agents |
 | `trial-pick` | Trial page: Pick one; Widget: Trials tab |
 | `staged-promote`, `staged-drop` | Staged Ask card; Staged tab; Widget: Staged tab |
 | `staged-change` | Staged Ask card; Staged tab (a ready one's reply box). The Widget's Ask tab does it by its own form: Change this one |
@@ -308,7 +309,7 @@ tabs under the Top bar, one lit, each with a Count when something in it waits.
 
 ```
   Jobs   Staged ①   Trials   Proposals ②   Memory   Settings        (Project tabs)
-  General   Modes   Tags                                   (Settings tabs)
+  General   Modes   Kits   Tags   Agents                   (Settings tabs)
 ```
 
 ### Ask card (U43)

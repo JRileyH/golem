@@ -14,6 +14,7 @@ Place names are from the [vocabulary](README.md#vocabulary).
 | F2 | **Start a project** | New project page; + New project (Top bar / Sidebar); empty states on Now and Projects |
 | F3 | **Adopt a repo** | New project page → fold "Adopt a repo golem didn't make" |
 | F4 | **Pick a workflow** | Request box → Workflow; New project → Workflow; the Jobs pane's search → Filters → Workflow |
+| F46 | **Agent access** (the Architect's own agent sessions read golem and ask for work through its MCP server, as each key allows) | golem Settings → Agents (keys); an agent's held ask: Ask card under Needs you on Now and in its job's pane (Start it, Turn it down) |
 
 ## Following work
 

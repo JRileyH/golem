@@ -92,3 +92,39 @@
   {% else %}<p class=hint>Sign in to change them.</p>{% endif %}
 </section>
 {% endmacro %}
+
+{# --- Agents --- #}
+
+{% macro agent_level(hidden, name, levels, current) %}
+<form method=post action=/act class=inline>{{ hidden }}<select name=value aria-label='What {{ name }} may do' onchange='this.form.submit()'>
+  {% for v, label in levels.items() %}<option value={{ v }}{% if v == current %} selected{% endif %}>{{ label }}</option>{% endfor %}
+</select></form>
+{% endmacro %}
+
+{% macro agent_key_made(name, key, command) %}
+<section class='card settings' id=made><h2>The {{ name }} key</h2><p class=sub>Copy it now: it isn't shown again.</p>
+  <div class=row-form><button type=button class=primary onclick="navigator.clipboard.writeText(document.getElementById('key').value).then(() => this.textContent = 'Copied')">Copy the key</button>
+    <button type=button onclick="navigator.clipboard.writeText(document.getElementById('command').value).then(() => this.textContent = 'Copied')">Copy the command</button></div>
+  <textarea id=key readonly rows=1 aria-label='The key'>{{ key }}</textarea>
+  <p class=hint>To use golem from Claude Code, run this where you use it:</p>
+  <textarea id=command readonly rows=3 aria-label='The command that adds golem to Claude Code'>{{ command }}</textarea>
+</section>
+{% endmacro %}
+
+{% macro agent_keys(rows, endpoint, levels, said) %}
+<section class='card settings group' id=keys><h2>Agent keys</h2>
+  <p class=sub>Your own agent sessions (Claude Code in another repo, say) can use golem with a key: read everything, and ask for work and steer it as the key allows. golem's MCP server: <code>{{ endpoint }}</code></p>
+  <div class=rows>
+    {% for k in rows %}
+      <div class=setting><span class=label>{{ k.name }}<small>…{{ k.hint }} · {{ k.used }}</small></span><span class=control>{{ k.level }}{{ k.delete }}</span></div>
+    {% else %}<p class=empty>No keys yet.</p>{% endfor %}
+  </div>
+  <form method=post action=/settings/agents class=row-form><input type=hidden name=back value=/settings/agents>
+    <input name=name placeholder='Where it&#39;s used, like Laptop' required maxlength=40 aria-label='Name of the new key'>
+    <select name=level aria-label='What it may do'>{% for v, label in levels.items() %}<option value={{ v }}{% if v == "held" %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    <button class=primary>Make a key</button>
+  </form>
+  {% if said %}<p class=hint>{{ said }}</p>{% endif %}
+  <p class=hint>Read only: projects, jobs, steps and their logs, the conversation, proposals and reports. Read, and ask with my OK: its asks wait under Needs you on Now for you to start or turn down. Read, ask and steer: its asks start at once, and it can reply to a job, approve a check-in or a pick, move or stop a job, and pause a project.</p>
+</section>
+{% endmacro %}

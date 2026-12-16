@@ -208,7 +208,7 @@ def pages(client: TestClient) -> list[tuple[str, str]]:
     """(route, path) for each page to read: every page once, and those with a slug or id once for
     each of the demo's."""
     store = client.store
-    out = [(p, p) for p in ("/", "/p", "/new", "/settings", "/settings/modes", "/settings/tags", "/insights", "/reports", "/trials", "/projects")]
+    out = [(p, p) for p in ("/", "/p", "/new", "/settings", "/settings/modes", "/settings/tags", "/settings/agents", "/insights", "/reports", "/trials", "/projects")]
     for project in store.projects():
         for tail in ("", "/settings", "/staged", "/trials", "/proposals", "/memory", "/jobs"):
             out.append((f"/p/{{slug}}{tail}", f"/p/{project.slug}{tail}"))
