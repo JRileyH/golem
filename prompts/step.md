@@ -68,8 +68,9 @@ $memory
   bytes; up to `$$GOLEM_WORKERS` workers at once), and what goes over it is killed. Run
   one heavy command at a time (tests, a build, a browser), and don't fan builds
   or tests out to parallel subagents.
-- **Tests:** run the tests for what you changed, never a project's whole `bin/test` or
-  all its browser tests: CI runs everything once golem pushes. A command can run five
+- **Tests:** run the tests for what you changed (`golem tests <path>...` lists them: name
+  every file you changed), never a project's whole `bin/test` or all its browser tests:
+  CI runs everything once golem pushes. A command can run five
   minutes before it's stopped; one that may take longer than three needs the Bash
   tool's `timeout: 600000` (ten minutes, the most).
 - **Memory:** read a memory before you do what it's about: `golem memory for

@@ -3,6 +3,7 @@
     golem report KIND IMPACT "what happened, in the past tense" [--detail TEXT | --detail -]
     golem deploy status | logs [service] [tail]
     golem memory show NAME | for PATH | search WORDS… | flag NAME "why"
+    golem tests PATH…   (the tests to run for the files you changed)
     golem kit [list | choose KEY --why "…" | docs [TOPIC] | add GENERATOR ARGS… | changes --since V | selftest KEY]
     golem inbox   (Claude Code's hook runs it after each tool call: the Architect's notes sent mid-step)
 
@@ -22,7 +23,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import deploy_cli, generators, inbox, kits, kitselftest, memory, reports
+from . import deploy_cli, generators, inbox, kits, kitselftest, memory, reports, testsfor
 from .config import _platform
 
 
@@ -136,10 +137,15 @@ def configure_memory(parser: argparse.ArgumentParser) -> None:
     flag.add_argument("why", help="what's wrong with it, in a sentence or two")
 
 
-def run_memory(args: argparse.Namespace, env: Mapping[str, str]) -> int:
+def _memories(env: Mapping[str, str]) -> tuple[dict[str, str], list[memory.Entry]]:
+    """Each tier's memory folder, and every memory in them, this project's first."""
     folders = {"project": env.get("GOLEM_MEMORY_PROJECT", ""), "golem": env.get("GOLEM_MEMORY_GOLEM", "")}
     tiers = {tier: memory.load(Path(f), tier) if f else [] for tier, f in folders.items()}
-    every = [e for tier in memory.TIERS for e in tiers[tier]]
+    return folders, [e for tier in memory.TIERS for e in tiers[tier]]
+
+
+def run_memory(args: argparse.Namespace, env: Mapping[str, str]) -> int:
+    folders, every = _memories(env)
     retired = _retired(env.get("GOLEM_MEMORY_RETIRED", ""))
     if args.do == "show":
         found = memory.find(every, args.name)
@@ -191,6 +197,29 @@ def run_memory(args: argparse.Namespace, env: Mapping[str, str]) -> int:
         return 1
     _log(env, [{"do": "flag", "tier": found.tier, "name": found.name, "why": why[:2000]}])
     print("Flagged: golem's upkeep weighs it. If you're sure it's wrong and how, fix the memory too.")
+    return 0
+
+
+# --- golem tests ---------------------------------------------------------------
+
+TESTS_ABOUT = """\
+The tests to run for the files you changed: the ones a memory says check them, the ones named
+after them, the ones importing them, and the browser journeys that mention them (a guess). Name
+every file you changed in one call. It runs nothing: run what it lists, and leave the whole
+suite to CI, which runs it once golem pushes."""
+
+
+def configure_tests(parser: argparse.ArgumentParser) -> None:
+    parser.description = TESTS_ABOUT
+    parser.add_argument("paths", nargs="+", metavar="path", help="the files you changed")
+
+
+def run_tests(args: argparse.Namespace, env: Mapping[str, str]) -> int:
+    folders, every = _memories(env)
+    root = Path(folders["project"]).parent.parent if folders["project"] else testsfor.repo_root(Path.cwd())
+    paths = list(dict.fromkeys(_in_repo(p, str(root / "docs" / "memory")) for p in args.paths))
+    found = testsfor.find(root, paths, every)
+    print(testsfor.render(paths, found, on_kit=(root / ".golem" / "kit.json").is_file()), end="")
     return 0
 
 
@@ -417,6 +446,7 @@ COMMANDS = (
     Command("report", "report something golem did that got in your way", configure_report, run_report),
     Command("deploy", "your project's deployment: what's live, and its logs", configure_deploy, run_deploy),
     Command("memory", "what golem remembers about working here: show, for a file, search, flag", configure_memory, run_memory),
+    Command("tests", "the tests to run for the files you changed: name them all in one call", configure_tests, run_tests),
     Command("kit", "the kit this project is built on: its map, its docs; on a new project, choose it", configure_kit, run_kit),
     Command("inbox", "(run for you after each tool call) the Architect's notes sent while you work", configure_inbox, run_inbox),
 )

@@ -20,7 +20,8 @@ Add or update tests for the paths you touch, and keep the project's tests passin
 (if the project has none yet, add one as skills/new-repo.md says).
 Run the tests for what you touched, as you go and once more before you finish: the
 unit tests for the code you changed, and the browser journeys for the pages you
-changed (the project's `AGENTS.md` says how to run one). If you changed code that
+changed: `golem tests <the files you changed>` lists them, and the project's
+`AGENTS.md` says how to run one. If you changed code that
 much else uses, run the project's fast checks whole too (unit tests, lint, types:
 the ones that finish in a minute or two). Never run the whole `bin/test` or every
 browser journey here: CI runs all of it once golem pushes, and golem sends back
