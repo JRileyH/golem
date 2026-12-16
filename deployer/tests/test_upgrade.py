@@ -41,12 +41,15 @@ class FakeDocker:
         self.dirs: list[Path | None] = []  # each call's working directory
         self.builds = [(0, "built")]  # `compose up` results, in order; then it works
         self.healths: list[str] = ["healthy"]  # golem's and the deployer's health, each look; the last repeats
+        self.lost = False  # Docker has lost the running deployer's image (its id runs nothing)
 
     def __call__(self, *args: str, timeout: int = 0, cwd: Path | None = None, **_) -> tuple[int, str]:
         self.calls.append(args)
         self.dirs.append(cwd)
         if args[1:3] == ("inspect", "--format"):
-            return 0, "sha256:deployer-image\n"
+            return 0, "sha256:deployer-image golem-deployer\n"
+        if args[1:3] == ("image", "inspect"):
+            return (1, "Error: No such image") if self.lost else (0, "sha256:deployer-image")
         if args[1] == "ps":
             return 0, ""
         if args[1] == "run":
@@ -198,6 +201,16 @@ def test_upgrading_fast_forwards_bootstraps_and_hands_the_rebuild_to_a_helper(bo
     assert run[-4:] == (str(up.checkout), "server", old, new) and "--rm" in run and upgrade.HELPER in run
     with pytest.raises(Rejected, match="already under way"):
         up.upgrade()
+
+
+def test_a_deployer_whose_image_docker_lost_upgrades_from_its_images_name(box):
+    """voidpi, 2026-12-16: "No such image: sha256:22247bf…" for the running deployer's own image."""
+    up, dev, docker = box
+    docker.lost = True
+    old, new = up.running, push(dev, "quiz.txt")
+    assert up.upgrade() == {"from": old, "to": new}
+    run = next(c for c in docker.calls if c[1] == "run")
+    assert "golem-deployer" in run and "sha256:deployer-image" not in run
 
 
 @pytest.mark.parametrize(

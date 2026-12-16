@@ -265,9 +265,15 @@ class Upgrader:
         """The rest, from a container outside the stack, which the rebuild leaves alone. It gets the
         deployer's own mounts (the Docker socket, the checkout, upgrade.json's volume) and image."""
         me = socket.gethostname()  # a container's hostname is its id
-        code, image = self.docker("docker", "inspect", "--format", "{{.Image}}", me)
+        code, out = self.docker("docker", "inspect", "--format", "{{.Image}} {{.Config.Image}}", me)
         if code != 0:
-            return code, image
+            return code, out
+        image, _, name = out.strip().partition(" ")
+        # By id: the very code running now. But a box's Docker can lose the image under a running
+        # container (seen after a hand-run `just up` built a new one under its name): then by its name,
+        # the deployer this checkout last built or pulled, rather than no upgrade at all.
+        if name and self.docker("docker", "image", "inspect", "--format", "{{.Id}}", image)[0] != 0:
+            image = name
         return self.docker(
             "docker", "run", "--detach", "--rm", "--name", HELPER, "--volumes-from", me, "--env", f"DEPLOYER_DATA_DIR={self.data_dir}",
             image.strip(), "python", "-m", "deployer.upgrade", str(self.checkout), self.mode, old, new,
