@@ -22,7 +22,9 @@ from statistics import median
 
 from . import fixnext, plan, timeline
 from .fixnext import Finding
-from .store import OPEN, Job, Step, Store
+from .glance import VERSION
+from .harness import OOM
+from .store import ERRORS_SINCE, OPEN, Job, Step, Store
 from .timeline import QUEUE, RETRIES, JobTime
 from .watch import span
 
@@ -85,6 +87,7 @@ class Report:
     besides: dict[str, float] = field(default_factory=dict)  # other jobs' usage in the window, by where they started
     since: str = ""  # what it counts from: the window's start, or when Insights last started over if that's later
     reset: str = ""  # when Insights last started over, if it has
+    errors_since: str = ""  # when runs started keeping their error: memory kills are counted from then
 
 
 def report(store: Store, since: str = "", days: int | None = None) -> Report:
@@ -112,7 +115,52 @@ def report(store: Store, since: str = "", days: int | None = None) -> Report:
         else:
             unshipped.append(t)
     now.sort(key=lambda t: t.stop)
-    return Report(now, unshipped, before, fixnext.checks(now), store.usage_besides(since, timeline.SHIPS), since, reset)
+    return Report(now, unshipped, before, fixnext.checks(now), store.usage_besides(since, timeline.SHIPS), since, reset,
+                  store.get(ERRORS_SINCE) or "")  # fmt: skip
+
+
+# --- tests in agent steps ------------------------------------------------------------------------
+
+
+@dataclass
+class TestRow:
+    """A stage's agent steps' testing, to see whether workers leave the whole suite to CI
+    (workflows/stages/build.md). A number is None when no step's glance counts it (glance.VERSION)."""
+
+    stage: str
+    steps: int = 0
+    share: float | None = None  # of its steps' time, the part running tests
+    everything: float | None = None  # runs of everything CI runs, or every browser test, a step
+    targeted: float | None = None  # runs of the tests it picked, a step
+    oom: int = 0  # its runs killed for memory (harness.OOM), since runs kept their error
+    timeouts: int = 0  # its commands that hit their time limit
+
+
+def tests(changes: list[JobTime]) -> list[TestRow]:
+    """Each stage's testing in its agent steps, the stage with the most steps first."""
+    by: dict[str, list[timeline.StepTime]] = defaultdict(list)
+    for _, s in fixnext._agent_steps(changes):
+        by[fixnext._stage(s)].append(s)
+    rows = []
+    for stage, steps in by.items():
+        row = TestRow(stage, len(steps))
+        seen = [s for s in steps if s.glance]
+        if took := sum(s.seconds for s in seen):
+            row.share = sum(s.glance.tests for s in seen) / took
+        if told := [s.glance for s in seen if s.glance.version >= 1]:
+            row.targeted = sum(g.test_runs - g.full_test_runs for g in told) / len(told)
+        if counted := [s.glance for s in seen if s.glance.version >= VERSION]:
+            row.everything = sum(g.everything_runs for g in counted) / len(counted)
+        row.oom = sum(1 for s in steps for r in s.runs if (r.get("error") or "").startswith(OOM))
+        row.timeouts = sum(s.glance.timeouts for s in seen)
+        rows.append(row)
+    return sorted(rows, key=lambda r: -r.steps)
+
+
+def ci_failed(changes: list[JobTime]) -> int:
+    """How many changes CI failed on at least once, and a fix followed: the cost of leaving the
+    whole suite to it."""
+    return sum(1 for c in changes if any(fixnext.CHECKED.get(s.step.kind) == "CI" and s.step.port == "fail" for s in c.steps))
 
 
 def typical(changes: list[JobTime]) -> float:

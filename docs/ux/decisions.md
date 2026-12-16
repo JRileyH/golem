@@ -384,6 +384,14 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 - **Call:** Yes (the Architect, 2026-12-16).
 - **Built:** 2026-12-16.
 
+### U48. CI runs the whole suite; Insights shows workers leave it to CI (2026-12-16)
+- **Now:** build runs a project's whole `bin/test` at its end, review again after its fixes, and CI a third time. In a worker it was killed for memory as the suite started (mimic #88, #89) and ran past the five-minute command limit (#90). Insights' Fix next counts whole-suite reruns, but nothing shows memory kills, and a run kept no error to count them by.
+- **Asked (the Architect):** CI as the only full-suite gate, its fix loop catching what focused tests miss; workers run the tests for what they touched, helped to find them; long commands given a long enough time limit; and Insights showing whether it worked: each agent step's time on tests, memory kills and timeouts.
+- **Proposal:** the stages' text and the step prompt say so (and `golem tests <files>` lists the tests for what changed; the kits' `bin/test` takes `--fast` and paths). Background commands stay off (they had workers polling them); a long command gets the Bash tool's ten-minute timeout. Insights gets **Tests in agent steps**, a row a stage beside the window before's: time on tests, runs of everything CI runs (to be none), targeted runs, memory kills, timeouts, then how often CI failed and needed a fix: the trade-off's cost. Runs keep their error (`runs.error`) from now; glances count runs of everything CI runs (glance VERSION 2, `just reglance` for those before). Fix next's advice no longer asks for the whole suite at the end, and flags a stage running everything CI runs.
+- **Why:** a worker's memory and time are capped and CI's aren't; a failure only the whole suite finds comes back from CI about ten minutes later, through the fix loop that already exists.
+- **Call:** Yes (the Architect, 2026-12-16).
+- **Built:** 2026-12-16.
+
 ## M. Reports and triage (2026-11-29)
 
 The Architect asked whether golem's fixes to itself read like project proposals, and for the same

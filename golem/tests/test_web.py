@@ -538,6 +538,7 @@ def test_insights_and_modes_in_settings(golem, page):
         usual(golem.store, t=100 * i, review=(6, 0))
     html = page.get("/insights?days=all").text
     assert "Time to live" in html and "<b>3 of 3 reviews changed nothing</b>" in html and "<b>$4.80</b> on these changes" in html
+    assert "<h2>Tests in agent steps</h2>" in html and "CI failed, then a fix: 0 of 3 changes" in html
     assert "report-insight" not in html  # signed out: the numbers, but no reporting
     assert "golem hasn't finished a change in this window yet." in page.get("/insights?days=7").text  # those were a while ago
 

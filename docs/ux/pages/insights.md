@@ -38,11 +38,17 @@ always the biggest and saying so changes nothing.
 │ │ review    ··:|:· ·· ◉      7m                        │   │
 │ │ ● small ● medium ● large                             │   │
 │ └──────────────────────────────────────────────────────┘   │
-│ ┌ Usage ───────────────────────────────────────────────┐   │ 6
+│ ┌ Tests in agent steps ────────────────────────────────┐   │ 6
+│ │ step · steps · on tests · all of CI's · targeted ·   │   │
+│ │   memory kills · timeouts   (each "was" the window   │   │
+│ │   before's, where it differs)                        │   │
+│ │ CI failed, then a fix: 2 of 34 changes (…before: 0)  │   │
+│ └──────────────────────────────────────────────────────┘   │
+│ ┌ Usage ───────────────────────────────────────────────┐   │ 7
 │ │ $124 on these changes · $2.32 a typical change       │   │
 │ │ By step… By model… Besides changes: questions $3…    │   │
 │ └──────────────────────────────────────────────────────┘   │
-│ ┌ Trials: which mode won ──────────────────────────────┐   │ 7
+│ ┌ Trials: which mode won ──────────────────────────────┐   │ 8
 └────────────────────────────────────────────────────────────┘
 ```
 
@@ -80,8 +86,9 @@ always the biggest and saying so changes nothing.
      - small changes taking longer to review and document than to make
      - lint, CI, tests or a deploy failing and then needing a fix
      - runs that died: out of turns, an error, or a usage limit
-     - stages running the whole suite (it's CI's to run; rerunning the tests they pick is fine), or a
-       whole suite slow to run at all; only steps whose runs were told apart count (glance.py, since 2026-12-02)
+     - stages running everything CI runs (U48: it's CI's to run), else re-running the whole suite
+       (rerunning the tests they pick is fine), or a whole suite slow to run at all; only steps whose
+       runs were told apart count (glance.py, since 2026-12-02)
      - runs sleeping or polling, or going on after their verdict
      - commands hitting their time limit, missing tools, compacted contexts
      - CI or deploys slow even when they pass
@@ -112,10 +119,23 @@ always the biggest and saying so changes nothing.
    - **Outliers:** a dot far out of line for a change that size (three times the usual and five
      minutes over it) is ringed and links to its Job pane. Bands with fewer than four changes aren't
      judged.
-6. **Usage**: what the changes' runs would have cost at API prices (the fair weight for the
+6. **Tests in agent steps** (`insightspage.tests`, `insights.tests`; U48): whether workers leave the
+   whole suite to CI, as they're told, and what that costs.
+   - **A row a stage** (build, review, fix…), the one with most steps first: its agent steps; the
+     part of their time running tests; **all of CI's**, runs a step of everything CI runs (the
+     whole `bin/test`) or of every browser test, which should be 0; **targeted** runs a step;
+     **memory kills** (runs killed for memory); **timeouts** (commands that hit their time limit).
+   - **Was:** with a window of 7 or 30 days, a number different in the window as long before shows
+     it under it ("was 3").
+   - **CI failed, then a fix:** how many changes CI failed on at least once, and the window before's:
+     the cost of leaving the whole suite to CI.
+   - **—:** a step whose glance is from before golem counted all of CI's (`just reglance` on the box
+     reads their logs again). Memory kills count from when runs began keeping why they failed
+     (`runs.error`, kv `run_errors_since`), and a window reaching back past that says so.
+7. **Usage**: what the changes' runs would have cost at API prices (the fair weight for the
    allowance), and a typical change's. Then by step and by model, and what other jobs used in the
    window: questions, proposals, triage, step reports, digests.
-7. **Trials: which mode won** (`id=trials`, `trialspage.across`): every trial started in the window, across
+8. **Trials: which mode won** (`id=trials`, `trialspage.across`): every trial started in the window, across
    projects, each → its Trial page under its project, and a line counting which mode was picked
    ("Picked: Claude power: 3 · neither: 1"). Once trials have started over (`just reset-trials`), only
    trials started since then are listed and counted. `/trials` redirects here.

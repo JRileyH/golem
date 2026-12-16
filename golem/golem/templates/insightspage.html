@@ -1,5 +1,5 @@
 {# The Insights page (insightspage.py): time to live, Fix next, where a change's time goes, how much
-   each part varies, the usage. Each macro is called from the Python function of the same name. #}
+   each part varies, the agent steps' tests, the usage. Each macro is called from the Python function of the same name. #}
 
 {% macro page(head, parts) %}
 <section class=insights>{{ head }}
@@ -117,6 +117,20 @@
 {% endmacro %}
 
 {# --- usage --- #}
+
+{% macro tests(rows, ci, kills_from, unread) %}
+<section class='card tests'><h2>Tests in agent steps</h2>
+  <p class=sub>Workers run the tests for what they changed and leave the whole suite to CI. <b>All of CI's</b> is runs of everything CI runs, or of every browser test, a step: it should be 0.</p>
+  <table class=parts><thead><tr><th></th><th>steps</th><th>on tests</th><th>all of CI's</th><th>targeted</th><th>memory kills</th><th>timeouts</th></tr></thead><tbody>
+    {% for stage, steps, cells in rows %}<tr><th scope=row>{{ stage }}</th><td>{{ steps }}</td>
+      {%- for now, was in cells %}<td>{{ now }}{% if was is not none and was != now %}<small class=was>was {{ was }}</small>{% endif %}</td>{% endfor %}</tr>
+    {% endfor %}
+  </tbody></table>
+  <p class=sub>{{ ci }}</p>
+  {% if kills_from %}<p class=hint>Memory kills are counted from {{ kills_from }}, when golem began keeping why a run failed.</p>{% endif %}
+  {% if unread %}<p class=hint>A — is steps from before golem counted runs of all of CI's: <code>just reglance</code> on the box reads their logs again.</p>{% endif %}
+</section>
+{% endmacro %}
 
 {% macro usage(total, per_change, stages, models, besides, kits=none) %}
 <section class='card usage'><h2>Usage</h2>

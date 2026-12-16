@@ -1,7 +1,8 @@
 """Read finished runs' logs again for their glances (glance.py), once golem reads logs differently
 and the glances it kept are out of date. Since 2026-12-02 (F54) a glance counts a command as a test
 run only when it starts a test runner, and tells whole-suite runs from targeted ones: glances kept
-before counted screenshot scripts and heredocs too, and Insights' Fix next leaves them out.
+before counted screenshot scripts and heredocs too, and Insights' Fix next leaves them out. Since
+2026-12-16 (U48) it counts runs of everything CI runs too, which Insights' Tests in agent steps shows.
 
     python -m golem.reglance             read them again and keep the new glances
     python -m golem.reglance --dry-run   only say what would change
@@ -34,6 +35,7 @@ class Stage:
     before: int = 0  # as counted before
     after: int = 0
     full: int = 0  # of `after`, the whole suite
+    everything: int = 0  # of `full`, everything CI runs or every browser test (glance.everything)
 
 
 @dataclass
@@ -70,6 +72,7 @@ def regather(store: Store, keep: bool = True) -> Done:
             s = done.stages[(run["slug"], run.get("step_name") or run["phase"])]
             s.steps.add(run.get("step_id") or -run["id"])
             s.before, s.after, s.full = s.before + old.test_runs, s.after + new.test_runs, s.full + new.full_test_runs
+            s.everything += new.everything_runs
     return done
 
 
@@ -83,10 +86,10 @@ def said(done: Done, kept: bool) -> str:
         lines.append(f"Couldn't read the logs of {_n(len(done.unread), 'run')}, which keep their glances:")
         lines += [f"  run {run_id}: {why}" for run_id, why in sorted(done.unread.items())[:10]]
     if done.stages:
-        lines += ["", "Test runs a step, before → after (of them, the whole suite), over the steps that ran any:"]
+        lines += ["", "Test runs a step, before → after (of them, the whole suite; of those, everything CI runs), over the steps that ran any:"]
         for (slug, stage), s in sorted(done.stages.items(), key=lambda kv: (kv[0][0], -len(kv[1].steps))):
             n = len(s.steps)
-            lines.append(f"  {slug} · {stage}: {_n(n, 'step')} · {s.before / n:.1f} → {s.after / n:.1f} ({s.full / n:.1f})")
+            lines.append(f"  {slug} · {stage}: {_n(n, 'step')} · {s.before / n:.1f} → {s.after / n:.1f} ({s.full / n:.1f}; {s.everything / n:.1f})")
     return "\n".join(lines) + "\n"
 
 

@@ -459,6 +459,7 @@ dialog#sheet .close { position:sticky; float:right; top:.4rem; right:.4rem; z-in
 .parts { width:100%; border-collapse:collapse; margin-top:.7rem; font-size:.86rem; font-variant-numeric:tabular-nums; }
 .parts th, .parts td { padding:.22rem 0; border-top:1px solid var(--line); text-align:right; font-weight:400; }
 .parts thead th { border-top:0; color:var(--muted); font-size:.75rem; } .parts th[scope=row] { text-align:left; }
+.parts .was { display:block; color:var(--muted); font-size:.72rem; } .tests .parts th, .tests .parts td { padding-left:.5rem; }
 .parts th[scope=row] .seg { display:inline-block; width:.7rem; height:.7rem; border-radius:1px; margin-right:.45rem; vertical-align:-1px; }
 .axis { position:relative; height:1rem; margin:.6rem 3.5rem 0 6.5rem; color:var(--muted); font-size:.7rem; }
 .axis span { position:absolute; transform:translateX(-50%); }

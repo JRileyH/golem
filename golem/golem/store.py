@@ -364,6 +364,7 @@ CREATE TABLE IF NOT EXISTS agent_keys (
 """
 
 # Columns added after the first release, added to older databases on open.
+ERRORS_SINCE = "run_errors_since"  # kv: when runs started keeping their error (runs.error), so memory kills are counted from then
 MIGRATIONS = {
     "projects": {
         "model": "TEXT NOT NULL DEFAULT 'opus'",
@@ -416,6 +417,7 @@ MIGRATIONS = {
         "step_id": "INTEGER",
         "glance": "TEXT NOT NULL DEFAULT ''",  # where its time went (glance.py), once it ended
         "cost_estimated": "INTEGER NOT NULL DEFAULT 0",  # cost_usd worked out from its log at API prices (pricing.py), not said by the harness
+        "error": "TEXT NOT NULL DEFAULT ''",  # why it failed, as the harness said (harness.OOM for a memory kill); kept since 2026-12-16
     },
     "steps": {
         "optional": "INTEGER NOT NULL DEFAULT 0",
@@ -766,6 +768,8 @@ class Store:
             for column, decl in columns.items():
                 if column not in have:
                     self.db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
+                    if (table, column) == ("runs", "error"):  # Insights counts memory kills from here (insights.tests)
+                        self.put(ERRORS_SINCE, now())
         self.db.execute("CREATE INDEX IF NOT EXISTS messages_by_job ON messages (job_id, id)")
         if self.get("tags") is None:
             # Cards used to carry a few tags each, written by the card's model. Only "Game" said

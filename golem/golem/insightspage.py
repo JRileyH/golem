@@ -8,6 +8,8 @@ golem dev's box, else to send to golem's maintainers from the Reports page. Belo
 that, the evidence: an average change's time as one bar, split into its steps, with the slowest
 10%'s under it; then each step's time in every change, as dots on a log scale, so a step taking
 seconds reads as clearly as one taking an hour, and the dots far out of line link to their jobs.
+Then how the agent steps test: whether workers leave the whole suite to CI, as they're told, and
+what that costs in CI failures.
 """
 
 from __future__ import annotations
@@ -44,6 +46,7 @@ def page(r: Report, days: int | None, signed_in: bool, filed: dict[str, Filed], 
         fix_next(r.findings, len(r.changes), days, signed_in, filed, dev),
         anatomy(r.changes),
         spread(r.changes),
+        tests(r, days),
         usage(r),
     ]
     return T.page(head, parts)
@@ -175,6 +178,42 @@ def spread(changes: list[JobTime]) -> Markup | str:
             dots.append({"href": projectpage.href(c.job) if out else None, "band": c.band, "left": at(v), "tip": tip})
         strips.append({"name": insights.name(k), "median": at(usual), "dots": dots, "usual": _s(usual)})
     return T.spread(ticks, strips, bands)
+
+
+# --- tests in agent steps ----------------------------------------------------------------------
+
+
+def tests(r: Report, days: int | None) -> Markup | str:
+    """Each stage's testing in its agent steps, beside the window before's: its time on tests, runs of
+    everything CI runs (to be none), targeted runs, memory kills and timeouts; then how often CI failed."""
+    rows = insights.tests(r.changes)
+    if not rows:
+        return ""
+    before = {b.stage: b for b in insights.tests(r.before)}
+    cells = []
+    for row in rows:
+        was = before.get(row.stage)
+        pair = lambda f: (f(row), f(was) if was else None)  # noqa: E731
+        cells.append((row.stage, row.steps, [
+            pair(lambda x: _pct(x.share)),
+            pair(lambda x: _per(x.everything)),
+            pair(lambda x: _per(x.targeted)),
+            pair(lambda x: str(x.oom)),
+            pair(lambda x: str(x.timeouts)),
+        ]))  # fmt: skip
+    ci = f"CI failed, then a fix: {insights.ci_failed(r.changes)} of {len(r.changes)} changes"
+    if r.before:
+        ci += f" (the {days} days before: {insights.ci_failed(r.before)} of {len(r.before)})"
+    kills_from = day(r.errors_since) if r.errors_since and r.errors_since > (r.since or "") else ""
+    return T.tests(cells, ci, kills_from, any(row.everything is None for row in rows))
+
+
+def _pct(share: float | None) -> str:
+    return "—" if share is None else f"{round(100 * share)}%"
+
+
+def _per(n: float | None) -> str:
+    return "—" if n is None else f"{n:.1f}".removesuffix(".0")
 
 
 # --- usage -----------------------------------------------------------------------------------

@@ -176,3 +176,37 @@ def test_a_glance_tells_whole_suite_runs_from_targeted_ones():
     old = Glance.from_json('{"tests": 300, "test_runs": 8}')
     assert old.version == 0 and glance.times(old) == "tests 5m (8 runs)"
     assert glance.merged([g, old]).version == 0 and glance.merged([g, g]).full_test_runs == 2
+
+
+@pytest.mark.parametrize(
+    "command, whole",
+    [
+        ("bin/test > $TMPDIR/test.log 2>&1; tail -5 $TMPDIR/test.log", True),  # everything CI runs
+        ("timeout 590 ./bin/test", True),
+        ("bin/test --fast", False),  # the whole fast tier is a worker's to run
+        ("bin/test tests/routes/test_notes.py tests/e2e/test_notes.py", False),
+        ("bin/test tests/e2e", True),  # every journey
+        ("uv run pytest tests/e2e tests/behavior/", True),
+        ("npx playwright test", True),
+        ("npm run e2e", True),
+        ("npm run e2e -- tests/e2e/notes.spec.ts", False),
+        ("npx playwright test -g notes", False),
+        ("uv run pytest -n 2", False),  # the unit tests whole: a whole-suite run, but not everything
+        ("bash -c 'cd app && bin/test'", True),
+    ],
+)
+def test_everything_ci_runs_is_told_from_the_rest(command, whole):
+    assert glance.everything(command) is whole
+    assert glance.test_run(command) in (SUITE, SOME)
+
+
+def test_a_glance_counts_runs_of_everything():
+    events = [
+        {"type": "system", "subtype": "init", "timestamp": at(0)},
+        call(0, "a", "Bash", command="bin/test --fast"), answer(30, "a"),
+        call(30, "b", "Bash", command="bin/test > $TMPDIR/test.log 2>&1"), answer(90, "b"),
+        call(90, "c", "Bash", command="npm run e2e -- tests/e2e/a.spec.ts"), answer(100, "c"),
+    ]
+    g = glance.of(events)
+    assert (g.version, g.test_runs, g.full_test_runs, g.everything_runs) == (glance.VERSION, 3, 2, 1)
+    assert glance.merged([g, g]).everything_runs == 2

@@ -258,10 +258,11 @@ def dead(changes: list[JobTime]) -> list[Finding]:
 
 
 def tests(changes: list[JobTime]) -> list[Finding]:
-    """A stage running the whole suite over and over, or a whole suite slow to run at all.
-    Rerunning the tests it picks while it works is what a stage should do, so only whole-suite
-    runs count against it. Steps whose glance is from before runs were told apart (glance.VERSION)
-    are left out: those counted screenshot scripts and heredocs as test runs."""
+    """A stage running everything CI runs, which workers leave to CI (workflows/stages/build.md);
+    else one running the whole suite over and over, or a whole suite slow to run at all. Rerunning
+    the tests it picks while it works is what a stage should do, so only whole-suite runs count
+    against it. Steps whose glance is from before runs were told apart (glance.VERSION) are left
+    out: those counted screenshot scripts and heredocs as test runs."""
     by: dict[str, list[tuple[JobTime, StepTime]]] = defaultdict(list)
     for c, s in _agent_steps(changes):
         if s.glance and s.glance.test_runs and s.glance.version >= glance.VERSION:
@@ -279,7 +280,16 @@ def tests(changes: list[JobTime]) -> list[Finding]:
         share = f"Tests are {round(100 * took / whole)}% of {stage}'s time"
         split = f"{full} whole-suite runs and {runs - full} targeted, over {len(items)} steps"
         examples = _worst([(c, s.glance.full_tests) for c, s in items])
-        if each >= SLOW_SUITE:
+        if every := [(c, s) for c, s in items if s.glance.everything_runs]:
+            n = sum(s.glance.everything_runs for _, s in every)
+            spent = sum(s.glance.full_tests * s.glance.everything_runs / s.glance.full_test_runs for _, s in every)  # their share of the whole-suite time
+            found.append(Finding(
+                f"tests:everything:{stage}", f"{stage.capitalize()} ran everything CI runs in {_of(len(every), len(items), 'steps')}",
+                _per(spent, changes), "prompt", [f"{share}: {n} run{'s' if n != 1 else ''} of the whole bin/test or every browser test, {_s(spent / n)} each."],
+                f"Tell {stage} again that CI runs the whole suite: it runs the tests for what it touched (`golem tests <files>`).",
+                _worst([(c, s.glance.full_tests) for c, s in every]),
+            ))  # fmt: skip
+        elif each >= SLOW_SUITE:
             found.append(Finding(
                 f"tests:slow:{stage}", f"The whole suite takes {_s(each)} a run in {stage}", _per(full_took - 60 * full, changes), "prompt",
                 [f"{share}: {split}."],

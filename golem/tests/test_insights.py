@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime, timedelta
 
-from golem import fixnext, insights, insightspage, timeline
+from golem import fixnext, glance, insights, insightspage, timeline
 from golem.store import Step
 
 T0 = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
@@ -287,7 +287,7 @@ def test_tests_run_over_and_over_and_time_lost_in_runs(golem):
         change(
             store,
             step("agent", "change", t, t + 10, run(t, t + 10, waiting=90, compacted=1), lines=20),
-            step("agent", "review", t + 10, t + 20, run(t + 10, t + 20, tests=300, test_runs=6, full_test_runs=3, full_tests=240, version=1,
+            step("agent", "review", t + 10, t + 20, run(t + 10, t + 20, tests=300, test_runs=6, full_test_runs=3, full_tests=240, version=glance.VERSION,
                                                        timeouts=1, missing=["rg"])),  # fmt: skip
             created=t,
         )
@@ -310,7 +310,7 @@ def test_rerunning_the_tests_it_picks_and_glances_from_before_arent_reruns(golem
         t = 100 * i
         change(
             store,
-            step("agent", "build", t, t + 10, run(t, t + 10, tests=300, test_runs=8, full_test_runs=1, full_tests=60, version=1)),
+            step("agent", "build", t, t + 10, run(t, t + 10, tests=300, test_runs=8, full_test_runs=1, full_tests=60, version=glance.VERSION)),
             step("agent", "review", t + 10, t + 20, run(t + 10, t + 20, tests=300, test_runs=9)),  # from before
             created=t,
         )
@@ -403,3 +403,35 @@ def test_insights_starts_over_from_the_box_and_the_jobs_keep_what_ran(golem):
     assert "<p class=hint>Counting from 1 Oct 2026, when Insights was reset.</p>" in html
     assert "Counting from" not in insightspage.page(insights.report(store, since=at(28)), 7, False, {})  # a window that starts later
     assert resetinsights.main(["--force"]) == 2  # only --yes, or nothing to say what it'd do
+
+
+def test_tests_in_agent_steps_say_whether_workers_leave_the_whole_suite_to_ci(golem):
+    """U48: the agent steps' testing, stage by stage, beside the window before's; and how often CI failed."""
+    store = golem.store
+    for i in range(2):
+        t = 100 * i
+        change(
+            store,
+            step("agent", "change", t, t + 10, run(t, t + 10, tests=120, test_runs=3, full_test_runs=2, full_tests=100, everything_runs=1,
+                                                   timeouts=i, version=glance.VERSION)),  # fmt: skip
+            step("agent", "review", t + 10, t + 15, run(t + 10, t + 15, tests=60, test_runs=4, full_test_runs=1, version=1)),  # read before
+            step("checks", "checks", t + 15, t + 18, port="fail" if i == 0 else "pass"),
+            created=t,
+        )
+    last = store.runs(2)[0]["id"]  # the second change's change step: killed for memory
+    store.db.execute("UPDATE runs SET error = ? WHERE id = ?", ("killed out of memory: 1.5 GB was full", last))
+    r = insights.report(store)
+    rows = {row.stage: row for row in insights.tests(r.changes)}
+    assert (rows["change"].steps, rows["change"].share, rows["change"].everything, rows["change"].targeted) == (2, 0.2, 1.0, 1.0)
+    assert (rows["change"].oom, rows["change"].timeouts) == (1, 1)
+    assert (rows["review"].share, rows["review"].everything, rows["review"].targeted) == (0.2, None, 3.0)  # all of CI's isn't counted yet
+    assert insights.ci_failed(r.changes) == 1
+    every = found(store)["tests:everything:change"]
+    assert (every.title, every.lever) == ("Change ran everything CI runs in 2 of 2 steps", "prompt") and "`golem tests <files>`" in every.fix
+
+    r.before = r.changes[:1]
+    html = str(insightspage.tests(r, 30))
+    assert "<th scope=row>change</th><td>2</td><td>20%</td><td>1</td><td>1</td><td>1<small class=was>was 0</small></td>" in html
+    assert "<th scope=row>review</th><td>2</td><td>20%</td><td>—</td><td>3</td>" in html
+    assert "CI failed, then a fix: 1 of 2 changes (the 30 days before: 1 of 1)" in html
+    assert "Memory kills are counted from" in html and "<code>just reglance</code> on the box" in html

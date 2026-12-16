@@ -1296,6 +1296,8 @@ def test_out_of_memory_kills_are_one_incident_whatever_command_they_hit(golem):
         retry = golem.harness.calls[-1].prompt
         assert "didn't finish: killed out of memory: golem's 1.5 GB memory cap (GOLEM_MEM_LIMIT) was full; 1 process killed. The last command was `bin/test`" in retry
         assert "The memory cap is shared by you, your subagents and every command you run" in retry and "`pytest -n 2`" in retry
+        assert "Don't run the whole test suite (CI runs it once golem pushes)" in retry
+        assert [r["error"][:20] for r in golem.store.runs(job.id)] == ["killed out of memory"] * 2  # each run keeps why (Insights counts them)
 
     run(go())
 

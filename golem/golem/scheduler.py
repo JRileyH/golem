@@ -95,6 +95,7 @@ HEARTBEAT_SECONDS = 20 * 60  # no news from an agent step this long: say what it
 # Nothing logged this long and the run is stopped and retried. Claude Code logs while it
 # thinks, and its commands time out after ten minutes, so a live run is never this quiet.
 STUCK_SECONDS = 30 * 60
+RUN_ERROR = 500  # characters of a run's error kept with it (runs.error): enough to tell a memory kill (harness.OOM)
 # Never handed to workers: only the Architect deleting a project deletes its data, and only the
 # Architect changes jobs in the web app.
 # GH_TOKEN: a run reads GitHub with a token of its own, for its one project and read-only (give_github).
@@ -1190,7 +1191,8 @@ class Scheduler:
             result = RunResult("error", error=f"golem error: {e!r}", detail="".join(traceback.format_exception(e)))
         else:
             result = run.result()
-        self.store.finish_run(run_id, result.outcome, session_id=result.session_id, glance=_glance(log_path), **pricing.fill(result.usage, log_path))
+        self.store.finish_run(run_id, result.outcome, session_id=result.session_id, glance=_glance(log_path), error=result.error[:RUN_ERROR],
+                              **pricing.fill(result.usage, log_path))  # fmt: skip
         self.take_reports(job, project, current, run_id, str(chosen), filed_before)
         self.take_memory(job, project, current, run_id, asked_before, log_path, files)
         return replace(result, heard=heard)

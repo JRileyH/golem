@@ -46,7 +46,7 @@ def test_glances_are_read_again_and_a_run_whose_log_is_gone_keeps_its_own(tmp_pa
     assert store.run(gone)["glance"] == old
     assert reglance.said(done, True) == (  # over the runs read again: the one whose log is gone isn't compared
         "Read the logs of 1 run again: 1 glance changed. The logs of 1 run are gone: they keep their glances.\n\n"
-        "Test runs a step, before → after (of them, the whole suite), over the steps that ran any:\n"
-        "  mimic · review: 1 step · 3.0 → 2.0 (1.0)\n"
+        "Test runs a step, before → after (of them, the whole suite; of those, everything CI runs), over the steps that ran any:\n"
+        "  mimic · review: 1 step · 3.0 → 2.0 (1.0; 1.0)\n"
     )
     assert reglance.regather(store).changed == 0  # once is enough

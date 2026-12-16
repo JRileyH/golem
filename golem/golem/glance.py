@@ -9,7 +9,9 @@ ends and kept with it (store: runs.glance); a running step's, as its log grows (
 A test run is a Bash command that starts a test runner (`test_run`), not one that merely names
 one: a screenshot script importing Playwright, a heredoc writing a test file or `tail` of a test
 log aren't. Each is the whole suite or only the tests it picks (a file, `-k`, `::`…), so Insights
-can tell a worker running everything over and over from one rerunning what it's working on.
+can tell a worker running everything over and over from one rerunning what it's working on. Some
+whole-suite runs run everything CI does, or every browser test (`everything`): a worker leaves
+those to CI (workflows/stages/build.md), and Insights counts them.
 
 Pure: events in (Claude Code's stream-json, as watch.py reads them), a Glance out.
 """
@@ -25,7 +27,9 @@ from datetime import datetime, timedelta
 
 from .watch import _short, _time, blocks, span
 
-VERSION = 1  # how a glance tells test runs (test_run); 0 for one kept from before, which counted any command naming a test tool
+# How a glance tells test runs (test_run): 0 for one kept from before, which counted any command
+# naming a test tool; 1 told whole-suite runs from targeted ones; 2 counts `everything` runs too.
+VERSION = 2
 VERDICT_TOOL = "StructuredOutput"
 WAITING_TOOLS = {"Monitor", "TaskOutput", "BashOutput", "TaskStop", "KillShell", "KillBash"}
 SUITE, SOME = "suite", "some"  # a test run of the whole suite, or of the tests it picks: a call's bucket, like "work"
@@ -47,6 +51,7 @@ class Glance:
     test_runs: int = 0
     full_test_runs: int = 0  # of them, runs of the whole suite; the rest picked some tests
     full_tests: float = 0.0  # seconds of `tests` running the whole suite
+    everything_runs: int = 0  # of the whole-suite runs, those of everything CI runs or every browser test (VERSION 2)
     version: int = 0  # VERSION once read, so one kept from before (0) is known by its counts
     slowest: str = ""  # its longest call, in full (signed in)
     slowest_public: str = ""
@@ -82,7 +87,8 @@ def merged(glances: list[Glance]) -> Glance | None:
         return None
     out = Glance(version=min(g.version for g in glances))
     for g in glances:
-        for name in ("tests", "waiting", "after", "work", "test_runs", "full_test_runs", "full_tests", "timeouts", "compacted", "limited", "out_of_turns"):
+        for name in ("tests", "waiting", "after", "work", "test_runs", "full_test_runs", "full_tests", "everything_runs", "timeouts",
+                     "compacted", "limited", "out_of_turns"):
             setattr(out, name, getattr(out, name) + getattr(g, name))
         out.missing = sorted(set(out.missing) | set(g.missing))
         if g.slowest_seconds > out.slowest_seconds:
@@ -126,6 +132,7 @@ class Reading:
                         bucket = _bucket(name, data)
                         self.g.test_runs += bucket in (SUITE, SOME)
                         self.g.full_test_runs += bucket == SUITE
+                        self.g.everything_runs += bucket == SUITE and everything(str(data.get("command") or ""))
                         full, public = self.mask(_call(name, data, FULL_KEYS)), self.mask(_call(name, data, PUBLIC_KEYS))
                         self.open[str(b.get("id"))] = (bucket, full, public, at)
             case "user":
@@ -289,7 +296,7 @@ PREFIX = re.compile(
 )
 # A test runner, at the start of what's left. Playwright counts only as `playwright test`.
 RUNNER = re.compile(
-    r"(?:(?:\S*/)?(?:bin/test|pytest|py\.test|vitest|jest)|(?:\S*/)?playwright\s+test|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test(?::\S*)?"
+    r"(?:(?:\S*/)?(?:bin/test|pytest|py\.test|vitest|jest)|(?:\S*/)?playwright\s+test|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:test(?::\S*)?|e2e)"
     r"|npm\s+t|(?:go|cargo|deno)\s+test|node(?:\s+--?[\w-]+(?:=\S+)?)*?\s+--test)(?![\w./-])"
 )
 SHELL = re.compile(r"(?:\S*/)?(?:ba|z)?sh(?:\s+-\w+)*?\s+-\w*c\w*\s+([\"'])(.*)\1", re.S)  # bash -c "…", read inside
@@ -302,6 +309,8 @@ TAKES = {"-c", "--config", "-n", "--numprocesses", "-p", "--rootdir", "--basetem
          "--junitxml", "--maxWorkers", "--max-workers", "--outputFile", "--reporter", "--browser", "-m", "--trace", "--repeat-each",
          "-count", "-timeout", "-parallel", "--import-mode", "--log-level", "--environment", "--pool"}  # fmt: skip # options taking a value
 WHOLE = {"", ".", "...", "./...", "test", "tests", "./test", "./tests", "run"}  # arguments that still mean everything (`vitest run`)
+BROWSER_DIRS = {"tests/e2e", "tests/behavior", "e2e", "tests/journeys"}  # where a project's browser tests live: all of one is the browser tier
+BROWSER_RUNNER = re.compile(r"playwright\s+test|(?<![\w:])e2e$")  # runners that run only browser tests (`npm run e2e`)
 
 
 def test_run(command: str) -> str:
@@ -316,48 +325,73 @@ def test_run(command: str) -> str:
     return found
 
 
-def _runs(part: str, depth: int = 0) -> str:
-    """What a simple command runs: its prefixes taken off until a runner starts it, or nothing does."""
-    while part:
-        if m := RUNNER.match(part):
-            return SOME if _picks(part[m.end() :]) else SUITE
-        if depth < 2 and (m := SHELL.match(part)):
-            return _inner(m.group(2), depth)
-        m = PREFIX.match(part)
-        if not m or not m.end():
-            return ""
-        part = part[m.end() :]
-    return ""
+def everything(command: str) -> bool:
+    """Whether a Bash command runs everything CI does (`bin/test` with nothing picked and no
+    `--fast`) or every browser test (`playwright test`, `npm run e2e`, or a runner given only the
+    browser tests' folders): what a worker leaves to CI."""
+    for part in _parts(command):
+        for runner, args in _runner(part):
+            words, options = _targets(args)
+            if options & PICKS:
+                continue
+            if words and all(w.removeprefix("./").rstrip("/") in BROWSER_DIRS for w in words):
+                return True
+            if _picks(args):
+                continue
+            if (runner.endswith("bin/test") and "--fast" not in options) or BROWSER_RUNNER.search(runner):
+                return True
+    return False
 
 
-def _inner(command: str, depth: int) -> str:
-    """What `bash -c "…"` runs."""
-    kinds = {_runs(p, depth + 1) for p in _parts(command)}
+def _runs(part: str) -> str:
+    """What a simple command runs: SUITE if any runner it starts runs the whole suite, SOME if
+    they only run tests they pick, "" if it starts none."""
+    kinds = {SOME if _picks(args) else SUITE for _, args in _runner(part)}
     return SUITE if SUITE in kinds else SOME if SOME in kinds else ""
 
 
-def _picks(args: str) -> bool:
-    """Whether a runner's arguments pick tests (a file or folder, -k, ::, --lf…) rather than
-    running the whole suite. Redirections and options' values aren't picks."""
+def _runner(part: str, depth: int = 0) -> list[tuple[str, str]]:
+    """The test runners a simple command starts, and their arguments: its prefixes taken off
+    until a runner starts it (or `bash -c "…"` does, read inside), or nothing does."""
+    while part:
+        if m := RUNNER.match(part):
+            return [(m.group(0), part[m.end() :])]
+        if depth < 2 and (m := SHELL.match(part)):
+            return [r for p in _parts(m.group(2)) for r in _runner(p, depth + 1)]
+        m = PREFIX.match(part)
+        if not m or not m.end():
+            return []
+        part = part[m.end() :]
+    return []
+
+
+def _targets(args: str) -> tuple[list[str], set[str]]:
+    """A runner's arguments: the words that aren't options, and the options' names. Redirections
+    and options' values are neither."""
     text = REDIRECT.sub(" ", args)
     try:
         words = shlex.split(text)
     except ValueError:
         words = text.split()
-    value = False  # the word before takes this one
+    targets, options, value = [], set(), False  # value: the word before takes this one
     for w in words:
         if value:
             value = False
             continue
         if w.startswith("-") and w != "-":
             name = w.split("=", 1)[0]
-            if name in PICKS:
-                return True
+            options.add(name)
             value = "=" not in w and name in TAKES
             continue
-        if "::" in w or w.rstrip("/") not in WHOLE:
-            return True
-    return False
+        targets.append(w)
+    return targets, options
+
+
+def _picks(args: str) -> bool:
+    """Whether a runner's arguments pick tests (a file or folder, -k, ::, --lf…) rather than
+    running the whole suite."""
+    words, options = _targets(args)
+    return bool(options & PICKS) or any("::" in w or w.rstrip("/") not in WHOLE for w in words)
 
 
 def _parts(command: str) -> list[str]:

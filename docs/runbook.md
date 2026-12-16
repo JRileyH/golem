@@ -377,6 +377,16 @@ pane, stops the job. Resume, on a stopped job's pane, puts it back in the queue 
 stopped at: it carries on from what that step committed. What it hadn't committed is gone once
 golem tidies the job's tree, moments after the stop.
 
+Workers run the tests for what they changed, and leave the whole suite to CI: a failure only it
+finds comes back as a fix step (U48). Insights → Tests in agent steps shows whether they do, and
+the memory kills and timeouts. After upgrading to the golem that counts them, read the old runs'
+logs again once, so the steps from before count too:
+
+```sh
+cd ~/golem
+just reglance
+```
+
 ## Adopting a repo golem didn't make
 
 Golem can take on a repo you made yourself: "Adopt a repo golem didn't make" on
