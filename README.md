@@ -47,6 +47,24 @@ phone.
     from there: iOS only lets sites notify that way. It's still the same site,
     not an app from the App Store. Golem makes its own push keys; there's
     nothing to configure.
+- **From your own agent sessions:** golem has an MCP server at
+  `https://golem.<your domain>/mcp`, so a Claude Code session about something
+  else can read golem and ask it for work as you would, with no prompt for you
+  to copy across. Make a key under Settings → Agents and run the command it
+  shows where you use Claude Code:
+
+  ```sh
+  claude mcp add --transport http golem https://golem.<your domain>/mcp \
+    --header "Authorization: Bearer golem_…"
+  ```
+
+  Each key reads everything (projects, jobs, steps and their logs, the
+  conversation, proposals, reports). What else it may do is up to you, and
+  changes any time: nothing; ask, with each job held under Needs you until you
+  start it or turn it down (the default); or ask and steer, where its jobs start
+  at once and it can reply to a job, approve a check-in or a pick, move or stop
+  a job, and pause a project. Deleting, upgrading and settings stay in the web
+  app. A job an agent asked for says which key asked.
 - **A new project:** + New project. Name it (its address, and its repo
   `<GITHUB_ORG>/<slug>`, follow the name until you change them), say what it's
   for ("a flashcard game for northeastern US trees"), and pick its workflow (the

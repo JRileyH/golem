@@ -311,6 +311,26 @@ can pull without logging in.
 A job carries on from its current step when golem comes back: an agent step
 that was running starts again; golem's own steps pick up where they were.
 
+## Using golem from an agent session
+
+golem's MCP server lets a Claude Code session (in any repo, on any machine) read golem and ask it for
+work. Make a key on golem Settings → Agents: name it for where it's used, and pick what it may do. The
+page shows the key once, with the command to run where you use Claude Code:
+
+```sh
+claude mcp add --transport http golem https://golem.<domain>/mcp --header "Authorization: Bearer golem_…"
+```
+
+Add `--scope user` to have it in every project on that machine. In a session, `/mcp` should list golem as
+connected; ask it "what's golem doing?" to check. A key that can only read shows only the tools that read.
+
+- **401**: the key is wrong or was deleted. Make another.
+- **A tool says the key can't ask or steer**: change its level on Settings → Agents. Claude Code reads the
+  list of tools when it connects, so restart the session (or `/mcp` → reconnect) to see the new ones.
+- **An ask is held**: it's under Needs you on Now, and pushed to your devices. Start it, or turn it down.
+
+Delete a key on Settings → Agents and nothing can use it from then on.
+
 ## Checking on a job
 
 The web app has three tabs. Home says what needs you, what's being worked on and
