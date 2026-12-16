@@ -122,6 +122,7 @@ where the Back link goes when there's nowhere to go back to.
 | `/manifest.webmanifest`, `/icon-{size:int}.png`, `/icon-{size:int}-light.png`, `/sw.js`, `/push/key` | The installable app and notifications |
 | `/fonts/{name}`, `/favicon.svg` | Fonts and the favicon |
 | `/healthz` | Health check |
+| `/mcp` | golem's MCP server, for the Architect's agent sessions with a key from golem Settings → Agents (`mcp.py`): no page |
 
 ## What the map shows
 

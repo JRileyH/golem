@@ -38,7 +38,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Host, Route, Router
 
-from . import brand, config, gallery, home, insights, intake, kitrules, ledger, lint, memory, options, pages, plan, pwa, turns, upkeep
+from . import brand, config, gallery, home, insights, intake, kitrules, ledger, lint, mcp, memory, options, pages, plan, pwa, turns, upkeep
 from . import now as now_page
 from . import insightspage, jobhistory, kits, kitspage, memorypage, modes, newproject, pointing, projectpage, projectsettings, proposalspage, reports, reportspage, staged, stagedpage, stepreport, trials, trialspage, triage, widget
 from .cards import fallback
@@ -150,6 +150,7 @@ def create_app(
     control = Control(store, scheduler)
     live = LiveRuns()
     events = Events(store)
+    agent_server = mcp.Server(settings, store, control, bot, live, lambda job: _state(store, job, plan.planned(settings, store, job)))
     secure = settings.base_domain != "localhost"
     # Cookies for every site golem serves (the widget's, a trial's): set on the domain they share. Locally, the browser's own rules.
     shared = settings.base_domain if "." in settings.base_domain else None
@@ -1236,6 +1237,7 @@ def create_app(
             # projects.<domain> shows only the projects page; everything else is golem.<domain>.
             Host(f"projects.{settings.base_domain}", projects_host),
             Route("/healthz", healthz),
+            Route("/mcp", agent_server.endpoint, methods=["GET", "POST", "DELETE"]),
             Route("/events", event_stream),
             Route("/projects", projects_page),
             Route("/cards/{name}", card_image),
