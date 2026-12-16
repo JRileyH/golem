@@ -202,7 +202,10 @@ def details(job: Job, runs: list[dict]) -> Markup:
 
 
 def _cost(run: dict) -> str:
-    return f"${run['cost_usd']:.2f}" if run["cost_usd"] else ""
+    """A run's cost: `~` before one worked out from its log (pricing.py), as a run cut short has."""
+    if not run["cost_usd"]:
+        return ""
+    return f"{'~' if run.get('cost_estimated') else ''}${run['cost_usd']:.2f}"
 
 
 def _tokens(run: dict) -> str:

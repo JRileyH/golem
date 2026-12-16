@@ -412,7 +412,11 @@ MIGRATIONS = {
         "fix_commit": "TEXT NOT NULL DEFAULT ''",
         "fixed_at": "TEXT",
     },
-    "runs": {"step_id": "INTEGER", "glance": "TEXT NOT NULL DEFAULT ''"},  # glance: where its time went (glance.py), once it ended
+    "runs": {
+        "step_id": "INTEGER",
+        "glance": "TEXT NOT NULL DEFAULT ''",  # where its time went (glance.py), once it ended
+        "cost_estimated": "INTEGER NOT NULL DEFAULT 0",  # cost_usd worked out from its log at API prices (pricing.py), not said by the harness
+    },
     "steps": {
         "optional": "INTEGER NOT NULL DEFAULT 0",
         "model": "TEXT",
@@ -1886,6 +1890,19 @@ class Store:
         fields = {"outcome": outcome, "ended_at": now(), **usage}
         columns = ", ".join(f"{name} = ?" for name in fields)
         self.db.execute(f"UPDATE runs SET {columns} WHERE id = ?", (*fields.values(), run_id))
+
+    def runs_without_cost(self) -> list[dict]:
+        """Ended runs that kept no cost and have a log to work one out from (pricing.py)."""
+        rows = self.db.execute(
+            "SELECT * FROM runs WHERE ended_at IS NOT NULL AND cost_usd IS NULL AND log_path IS NOT NULL ORDER BY id"
+        )
+        return [dict(r) for r in rows]
+
+    def set_usage(self, run_id: int, **usage) -> None:
+        """An ended run's usage, worked out again from its log (pricing.py)."""
+        if usage:
+            columns = ", ".join(f"{name} = ?" for name in usage)
+            self.db.execute(f"UPDATE runs SET {columns} WHERE id = ?", (*usage.values(), run_id))
 
     def set_glance(self, run_id: int, glance: str) -> None:
         """A finished run's glance, read again from its log (reglance.py)."""

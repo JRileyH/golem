@@ -45,7 +45,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from . import about, adopt, config, digest, engine, glance, inbox, kits, lint, memory, modes, options, plan, proposals, reports, shipments, staged, stages, stepreport, teardown, trials, triage, turns, upkeep
+from . import about, adopt, config, digest, engine, glance, inbox, kits, lint, memory, modes, options, plan, pricing, proposals, reports, shipments, staged, stages, stepreport, teardown, trials, triage, turns, upkeep
 from .workflows import Library, parts_for
 from .cards import Cards
 from .config import Settings
@@ -248,6 +248,7 @@ class Scheduler:
                     log.exception("job %s from before workflows couldn't carry on as one", job.id)
                     self.store.update_job(job.id, state="waiting")
         self.backfill = asyncio.create_task(self.missing_cards())
+        self.costs = asyncio.create_task(self.missing_costs())
         self.versions = asyncio.create_task(self.upgrades.watch_forever())
         try:
             while True:
@@ -1174,7 +1175,7 @@ class Scheduler:
         except asyncio.CancelledError:
             run.cancel()
             await asyncio.wait({run})
-            self.store.finish_run(run_id, "killed", glance=_glance(log_path))
+            self.store.finish_run(run_id, "killed", glance=_glance(log_path), **pricing.fill({}, log_path))
             self.take_reports(job, project, current, run_id, str(chosen), filed_before)
             self.take_memory(job, project, current, run_id, asked_before, log_path, files)
             raise
@@ -1189,7 +1190,7 @@ class Scheduler:
             result = RunResult("error", error=f"golem error: {e!r}", detail="".join(traceback.format_exception(e)))
         else:
             result = run.result()
-        self.store.finish_run(run_id, result.outcome, session_id=result.session_id, glance=_glance(log_path), **result.usage)
+        self.store.finish_run(run_id, result.outcome, session_id=result.session_id, glance=_glance(log_path), **pricing.fill(result.usage, log_path))
         self.take_reports(job, project, current, run_id, str(chosen), filed_before)
         self.take_memory(job, project, current, run_id, asked_before, log_path, files)
         return replace(result, heard=heard)
@@ -2313,6 +2314,22 @@ class Scheduler:
                     break
         if carrier is not None:
             log.info("job %s shipped jobs %s with it", carrier.id, ", ".join(map(str, s.riders)))
+
+    async def missing_costs(self) -> None:
+        """Once: runs that ended before golem worked out a cut-short run's cost from its log
+        (pricing.py, 2026-12-16) get one now, where their log is still there."""
+        if self.store.get(pricing.FILLED):
+            return
+        filled = 0
+        for run in self.store.runs_without_cost():
+            usage = pricing.fill({k: run[k] for k in ("num_turns", "input_tokens", "output_tokens")}, run["log_path"])
+            if usage.get("cost_estimated"):
+                self.store.set_usage(run["id"], **usage)
+                filled += 1
+            await asyncio.sleep(0)  # a log at a time: the loop carries on between them
+        self.store.put(pricing.FILLED, "1")
+        if filled:
+            log.info("worked out the cost of %s earlier runs that ended without one", filled)
 
     async def missing_cards(self) -> None:
         """Cards for live projects that don't have one yet: those live before cards existed."""
