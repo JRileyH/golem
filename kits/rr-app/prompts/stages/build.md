@@ -20,7 +20,8 @@ kit's example. Make it this project's:
    and the line live in `app/lib/site.ts`. Change the nav in `app/root.tsx` to match.
 5. A journey (`golem kit add e2e <name>`) through what's there: open the home page and,
    if there's a list, add one and see it.
-6. `bin/test` passes. Build it as the Dockerfile does (`npm run build`, then
+6. `bin/test --fast` passes, and so does your journey (`bin/test tests/e2e/<name>.spec.ts`).
+   Build it as the Dockerfile does (`npm run build`, then
    `npm run start` on your port) and check the page in the browser (skills/browser.md).
 
 Leave the kit's own files as they are (`AGENTS.md` lists them).

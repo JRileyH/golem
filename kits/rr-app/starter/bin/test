@@ -1,9 +1,53 @@
 #!/bin/sh
 # Every check this project has, from a fresh checkout: CI and golem's Test steps run this.
+#   bin/test             everything, as CI runs it
+#   bin/test --fast      everything but the build and the browser: types, lint, migrations, unit tests
+#   bin/test <path>...   only those tests (a file or a folder); journeys among them run in the
+#                        browser against the built app, after the rest
 set -e
 cd "$(dirname "$0")/.."
 
+fast=""
+unit=""
+browser=""
+for arg in "$@"; do
+  case "$arg" in
+    --fast) fast=1 ;;
+    -*) echo "bin/test takes --fast, or the tests to run; not $arg" >&2; exit 2 ;;
+    tests/e2e*|./tests/e2e*|tests/behavior*|./tests/behavior*) browser="$browser $arg" ;;
+    *) unit="$unit $arg" ;;
+  esac
+done
+if [ -n "$fast" ] && [ -n "$unit$browser" ]; then
+  echo "bin/test runs --fast or the tests you name, not both" >&2
+  exit 2
+fi
+
 npm ci --no-fund --no-audit
+
+with_browser() {
+  if [ -n "$CI" ]; then
+    npx playwright install --with-deps chromium
+  elif ! npx playwright install chromium 2>/dev/null; then
+    # A shared browser folder this user can't write to (golem's workers): this version's own, at home.
+    export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright"
+    npx playwright install chromium
+  fi
+}
+
+# Only the tests named: the unit tests, then the journeys against the built app.
+if [ -n "$unit$browser" ]; then
+  if [ -n "$unit" ]; then
+    npm test -- $unit
+  fi
+  if [ -n "$browser" ]; then
+    npm run build
+    with_browser
+    npm run e2e -- $browser
+  fi
+  exit 0
+fi
+
 if [ -n "$GOLEM_SLOT" ]; then
   # A golem worker's: golem and every worker share one memory cap, which tsc's parallel
   # checkers overrun on a big project; one checker fits.
@@ -14,14 +58,13 @@ fi
 npm run lint
 npm run db:check
 npm test
+
+if [ -n "$fast" ]; then
+  exit 0
+fi
+
 npm run build
 
 # The browser journeys run against the built app.
-if [ -n "$CI" ]; then
-  npx playwright install --with-deps chromium
-elif ! npx playwright install chromium 2>/dev/null; then
-  # A shared browser folder this user can't write to (golem's workers): this version's own, at home.
-  export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright"
-  npx playwright install chromium
-fi
+with_browser
 npm run e2e

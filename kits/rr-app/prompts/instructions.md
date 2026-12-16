@@ -44,5 +44,7 @@ need: it writes the kit's shape, with its test, in files of their own. Then fill
   with a decision memory saying why. golem's lint stops a push with a file elsewhere.
 - **Packages:** add one only when nothing in the stack does the job, and record why as a
   decision memory. The kit's pinned versions move only when golem upgrades the kit.
-- **Tests:** every route and model has its test file, named after it. `bin/test` runs
-  everything CI runs; `npx vitest run <file>` runs one.
+- **Tests:** every route and model has its test file, named after it. `bin/test <file>...`
+  runs just those (journeys in the browser, against a build), and `bin/test --fast`
+  everything but the build and the browser: types, lint, migrations and the unit tests.
+  `bin/test` alone runs everything CI runs, and is CI's to run.

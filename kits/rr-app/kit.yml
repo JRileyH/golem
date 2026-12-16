@@ -1,6 +1,6 @@
 key: rr-app
 name: React Router app
-version: 0.1.1
+version: 0.1.2
 format: 1
 about: A web app with a server and a database, server-rendered React.
 for: >-

@@ -103,6 +103,9 @@ these versions, and every API in it was checked by building with them.
 - **Playwright 1.66** for journeys in `tests/e2e/`, against the built app. Find things
   by role and label (`getByRole("button", { name: "Save" })`), as a person would.
 - Every route and model has its test file, named after it.
+- **Running some:** `bin/test <file or folder>...` runs only those tests, the journeys among
+  them in the browser against a build, after the rest; `bin/test --fast` runs every check
+  but the build and the journeys. CI runs `bin/test` whole.
 
 ## Behaviour checks
 

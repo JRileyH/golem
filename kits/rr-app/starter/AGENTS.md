@@ -12,7 +12,8 @@
   Tailwind 4, Vitest and Playwright, Oxlint.
 - **Run locally:** `npm ci`, then `npm run dev` (port from `PORT`, else 5173).
 - **Test:** `bin/test` runs everything CI does: types, lint, migrations check, unit
-  tests, the build, the browser journeys. One file: `npx vitest run tests/routes/<route>.test.ts`.
+  tests, the build, the browser journeys. `bin/test --fast` runs all but the build and the
+  journeys, and `bin/test <file>...` just those tests (`bin/test tests/routes/<route>.test.ts`).
 - **Database:** change a table in `app/db/schema/`, then `npm run db:generate -- --name <what>`.
   Never edit a migration that's on main; if `db:check` says this branch's migrations
   clash with main's, `npm run db:remake -- <what>`.
