@@ -61,6 +61,17 @@ Trial arm (step "pick")                Question / hint (anything else)
 │ [Compare them]  → Trial page   │     │ [Your answer or a hint…]      [Send] │
 │ (no reply box)                 │     └──────────────────────────────────────┘
 └────────────────────────────────┘
+
+An agent's ask (held: its key waits for your OK, agents.py)
+┌──────────────────────────────────────┐
+│ An agent session asked for this with │
+│ the Laptop key. It starts once you   │
+│ say so.                              │
+│ │ what it asked for                  │
+│ [Start it] [Turn it down]            │
+│ Or start it with something to add.   │
+│ [Also…]                       [Send] │
+└──────────────────────────────────────┘
 ```
 
 | Button | Action | Notes |
@@ -71,6 +82,7 @@ Trial arm (step "pick")                Question / hint (anything else)
 | Promote to live / Drop it | `staged-promote` / `staged-drop` | the Widget's Staged tab has the same two |
 | Send (a staged change's reply box) | `staged-change` | back to its build with what you said; its preview comes back to look at (`Scheduler.change`). A plain `note` to a job waiting there does the same |
 | Compare them | link to `/trials/<id>` | the pick happens on the Trial page or in the Widget |
+| Start it / Turn it down | `held-start` / `held-turn-down` | an agent's ask with a held key: queued like any request, or stopped before it ran (`Control.start_held`, `Control.turn_down`). Send (`note`) starts it with what you add |
 
 ## Job card (Now)
 
@@ -237,6 +249,7 @@ Every `/act` post. Each control names its `action`, and each action is handled i
 | --- | --- |
 | `skip`, `restore` | Steps list and Sheet: Skip, Undo skip (optional steps still to come) |
 | `approve` | Ask card: Approve (a check-in), Go with your pick / Let it pick (a pick) |
+| `held-start`, `held-turn-down` | Ask card: Start it, Turn it down (an agent's ask, held for your OK) |
 | `note` | Ask card reply and Pick X; Job pane: Add a note; Sheet: Context for this step only |
 | `move` | Job pane: Move to front of queue / Move to back of queue |
 | `kill` | Job pane: Stop job |

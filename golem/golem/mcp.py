@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING, Any
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
-from . import agents, plan, projectpage
+from . import agents, modes, plan, projectpage
 from .config import Settings
 from .control import Control, ControlError
 from .live import LiveRuns, view
@@ -86,8 +86,8 @@ class Tool:
         properties = {}
         for name, p in self.params.items():
             properties[name] = {"type": p.type, "description": p.description}
-            if p.enum:
-                properties[name]["enum"] = p.enum()
+            if p.enum and (values := p.enum()):
+                properties[name]["enum"] = values
         return {
             "name": self.name,
             "description": self.description,
@@ -212,6 +212,32 @@ class Server:
                  self.list_proposals, {"project": project, "which": Param("string", "open (the default) or all.", enum=lambda: ["open", "all"])}),  # fmt: skip
             Tool("list_reports", "Reports about golem itself (what got in its workers' way), the latest first.", "read", self.list_reports,
                  {"limit": Param("integer", "How many, at most (30 unless you say; up to 200).")}),  # fmt: skip
+            Tool("ask", "Ask for something on a project, as the Architect would in its Ask box: a change (a feature, a fix, a "
+                 "redesign) or a question about it (a question only looks, and its answer comes in the job's conversation). golem "
+                 "titles it, picks its workflow and queues it behind changes under way. Write what's wanted and why in plain "
+                 "words, with what this session knows that a worker on the project wouldn't (an error, a URL, what was seen), "
+                 "not how to build it: the project's workers plan that. Depending on this key, the job starts at once or waits "
+                 "for the Architect's OK; follow it with get_job.", "ask", self.ask, {
+                     "project": project,
+                     "text": Param("string", "The request, as the Architect would write it.", required=True),
+                     "mode": Param("string", "The mode to run it in; leave out for the project's default.", enum=lambda: list(modes.load())),
+                     "release": Param("string", "A change: staged (a preview for the Architect to promote) or live (straight to the "
+                                      "live site). Leave out for the project's way.", enum=lambda: ["staged", "live"]),
+                 }, read_only=False),  # fmt: skip
+            Tool("reply", "Say something to a job, as the Architect would on its page: the answer to what it's waiting on (a "
+                 "question, a pick, or at a check-in what to change), or a note for a job under way, which the agent working on "
+                 "it gets after its next action.", "steer", self.reply,
+                 {"job_id": job, "text": Param("string", "What to say.", required=True)}, read_only=False),  # fmt: skip
+            Tool("approve", "Approve what a job waits on as it is: at a check-in, it looks good; at a pick, go with golem's "
+                 "(or leave it to golem). The job carries on.", "steer", self.approve, {"job_id": job}, read_only=False),  # fmt: skip
+            Tool("move_job", "Move a job to the front or the back of the queue across every project. It takes the next free "
+                 "worker at a step's end: a running step isn't interrupted.", "steer", self.move_job,
+                 {"job_id": job, "where": Param("string", "first or last.", required=True, enum=lambda: ["first", "last"])}, read_only=False),  # fmt: skip
+            Tool("stop_job", "Stop a job for good: its running step is cut short. A job can't be started again once stopped; ask "
+                 "again instead.", "steer", self.stop_job, {"job_id": job}, read_only=False, destructive=True),  # fmt: skip
+            Tool("pause_project", "Pause a project (nothing of it starts until it's resumed; a running step finishes) or resume it.",
+                 "steer", self.pause_project, {"project": project, "paused": Param("boolean", "true to pause, false to resume.", required=True)},
+                 read_only=False),  # fmt: skip
         ]
 
     async def status(self, key: AgentKey, args: dict) -> dict:
@@ -297,6 +323,53 @@ class Server:
         return [{"id": r.id, "summary": r.summary, "kind": r.kind, "impact": r.impact, "times": r.count, "last_seen": r.last_seen,
                  "state": r.state, "project": r.slug, "job_id": r.job_id, "step_id": r.step_id, "detail": r.detail[:TEXT_CHARS]}
                 for r in self.store.reports(limit=_limit(args.get("limit"), 30, 200))]  # fmt: skip
+
+    async def ask(self, key: AgentKey, args: dict) -> dict:
+        p = self.project(args["project"])
+        if self.bot is None:
+            raise ToolError("This golem can't take requests.")
+        text = args["text"].strip()[:8000]
+        if not text:
+            raise ToolError("Say what's wanted.")
+        held = not agents.can_steer(key)
+        job = await self.bot.ask(p, text, mode=args.get("mode"), release=args.get("release", ""), asked_by=key.name, held=held)
+        job = self.store.job(job.id)
+        said = (f"Job {job.id} waits on golem's Now page for the Architect's OK before it starts." if held else
+                f"Started job {job.id}: {plan.title(job)}, {self.state_of(job)}.")  # fmt: skip
+        return {"said": said, "job": self.brief(job)}
+
+    async def reply(self, key: AgentKey, args: dict) -> str:
+        job = self.unheld(args["job_id"])
+        return await self.control.note(job.id, args["text"])
+
+    async def approve(self, key: AgentKey, args: dict) -> str:
+        job = self.unheld(args["job_id"])
+        step = plan.current(self.store.steps(job.id))
+        if job.state != "waiting" or step is None or not self.control.approvable(job, step):
+            raise ToolError(f"Job {job.id} isn't waiting on a check-in or a pick: it's {self.state_of(job)}.")
+        return await self.control.approve(job.id, step.id)
+
+    async def move_job(self, key: AgentKey, args: dict) -> str:
+        job = self.job(args["job_id"])
+        if job.state not in ACTIVE:
+            raise ToolError(f"Job {job.id} has finished.")
+        return await self.control.move(job.id, args["where"])
+
+    async def stop_job(self, key: AgentKey, args: dict) -> str:
+        job = self.job(args["job_id"])
+        if job.state not in ACTIVE:
+            raise ToolError(f"Job {job.id} has finished.")
+        return await self.control.kill(job.id)
+
+    async def pause_project(self, key: AgentKey, args: dict) -> str:
+        return await self.control.pause(self.project(args["project"]).slug, args["paused"])
+
+    def unheld(self, job_id: int) -> Job:
+        """A job an agent may answer: not one held for the Architect's OK, which is theirs alone to give."""
+        job = self.job(job_id)
+        if agents.held(job):
+            raise ToolError(f"Job {job.id} waits for the Architect's OK, which only they give, in golem's web app.")
+        return job
 
     # --- what the tools say about things ------------------------------------------------------
 

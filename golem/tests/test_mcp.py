@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 
 import pytest
@@ -127,3 +128,130 @@ def test_a_tool_says_what_was_wrong(golem, app):
     assert error and "takes no extra" in said
     said, error = call(app, token, "get_project", project="golem")  # golem's own, which has no pages
     assert error
+
+
+# --- asking and steering -------------------------------------------------------------------------
+
+from test_flow import by_label  # noqa: E402
+
+from golem import plan  # noqa: E402
+from golem.web import COOKIE  # noqa: E402
+
+
+def asks(golem, title: str = "Quiz Mode", workflow: str = "change") -> None:
+    golem.harness.script = by_label({"request": [{"workflow": workflow, "title": title}]})
+
+
+def signed_in(app):
+    r = app.post("/login", data={"password": "pw", "back": "/"}, follow_redirects=False)
+    assert r.status_code == 303 and COOKIE in r.cookies
+    return app
+
+
+def test_what_each_level_lists_and_may_do(golem, app):
+    read, held, full = key(golem, "read", "A"), key(golem, "held", "B"), key(golem, "full", "C")
+    assert "ask" not in tools(app, read) and "reply" not in tools(app, read)
+    assert "ask" in tools(app, held) and "reply" not in tools(app, held) and "stop_job" not in tools(app, held)
+    assert {"ask", "reply", "approve", "move_job", "stop_job", "pause_project"} <= tools(app, full)
+    said, error = call(app, read, "ask", project="trees", text="add a quiz")
+    assert error and "can't ask" in said and "Settings → Agents" in said
+    said, error = call(app, held, "pause_project", project="trees", paused=True)
+    assert error and "can't steer" in said and not golem.store.project("trees").paused
+    stop = next(t for t in rpc(app, full, "tools/list").json()["result"]["tools"] if t["name"] == "stop_job")
+    assert stop["annotations"] == {"readOnlyHint": False, "destructiveHint": True, "openWorldHint": False}
+    release = next(t for t in rpc(app, full, "tools/list").json()["result"]["tools"] if t["name"] == "ask")["inputSchema"]["properties"]["release"]
+    assert release["enum"] == ["staged", "live"]
+
+
+def test_a_full_keys_ask_starts_at_once(golem, app):
+    asks(golem)
+    token = key(golem, "full", "Laptop")
+    got, error = call(app, token, "ask", project="trees", text="Add a quiz mode: ten cards, a score at the end.")
+    assert not error and got["said"].startswith("Started job")
+    job = golem.store.job(got["job"]["id"])
+    assert job.state == "queued" and not job.held and job.asked_by == "Laptop" and job.title == "Quiz Mode"
+    assert got["job"]["asked_by_agent"] == "Laptop"
+    assert golem.store.job_messages(job.id)[0].text.startswith("Add a quiz mode")  # its activity starts with what was asked
+    assert golem.scheduler.pick(at="9999").id == job.id
+
+
+def test_a_held_keys_ask_waits_for_the_architects_ok(golem, app):
+    asks(golem)
+    token = key(golem, "held", "Laptop")
+    got, error = call(app, token, "ask", project="trees", text="Add a quiz mode")
+    assert not error and "Architect's OK" in got["said"] and got["job"]["held"]
+    job = golem.store.job(got["job"]["id"])
+    assert job.state == "waiting" and job.held and golem.scheduler.pick(at="9999") is None  # nothing starts it
+    pushed = golem.store.job_messages(job.id)[-1]
+    assert pushed.who == "golem" and pushed.notify and "Laptop key" in pushed.text
+    status, _ = call(app, token, "golem_status")
+    assert status["needs_the_architect"][0]["waiting_for"].startswith("The Architect's OK")
+    # no agent can OK it, even with a full key
+    said, error = call(app, key(golem, "full", "Desk"), "reply", job_id=job.id, text="go")
+    assert error and "only they give" in said and golem.store.job(job.id).held
+    # Now shows it under Needs you, with its answers
+    signed_in(app)
+    html = app.get("/").text
+    assert "asked for this with the Laptop key" in html and "Start it</button>" in html and "Turn it down</button>" in html
+    assert "Needs you" in html
+    pane = app.get(f"/p/trees/jobs/{job.id}").text
+    assert "Start it</button>" in pane and "Waiting for your OK to start" in pane
+    r = app.post("/act", data={"action": "held-start", "job": job.id, "back": "/"}, follow_redirects=False)
+    assert "Started%20job" in r.headers["location"]
+    job = golem.store.job(job.id)
+    assert job.state == "queued" and not job.held and golem.scheduler.pick(at="9999").id == job.id
+    r = app.post("/act", data={"action": "held-start", "job": job.id, "back": "/"}, follow_redirects=False)
+    assert "any%20more" in r.headers["location"]
+
+
+def test_turning_down_an_agents_ask_or_starting_it_with_a_note(golem, app):
+    asks(golem)
+    token = key(golem, "held", "Laptop")
+    first, _ = call(app, token, "ask", project="trees", text="Make it purple")
+    asks(golem, "Dark Mode")
+    second, _ = call(app, token, "ask", project="birds", text="Add dark mode")
+    signed_in(app)
+    app.post("/act", data={"action": "held-turn-down", "job": first["job"]["id"], "back": "/"})
+    assert golem.store.job(first["job"]["id"]).state == "killed"
+    r = app.post("/act", data={"action": "note", "job": second["job"]["id"], "value": "and keep the logo", "back": "/"}, follow_redirects=False)
+    assert "started%20it" in r.headers["location"]
+    job = golem.store.job(second["job"]["id"])
+    assert job.state == "queued" and not job.held and golem.store.pending_notes(job.id)[-1][1] == "and keep the logo"
+
+
+def test_steering_a_job(golem, app):
+    token = key(golem, "full")
+    trees = golem.store.add_job("trees", "change", "quiz", "change")
+    birds = golem.store.add_job("birds", "change", "songs", "change")
+    said, error = call(app, token, "move_job", job_id=birds.id, where="first")
+    assert not error and golem.store.next_job(at="9999").id == birds.id
+    said, error = call(app, token, "pause_project", project="birds", paused=True)
+    assert not error and golem.store.project("birds").paused
+    call(app, token, "pause_project", project="birds", paused=False)
+    golem.store.update_job(trees.id, state="waiting")
+    said, error = call(app, token, "reply", job_id=trees.id, text="use oak first")
+    assert not error and "Picking the job back up" in said and golem.store.pending_notes(trees.id)[-1][1] == "use oak first"
+    said, error = call(app, token, "approve", job_id=trees.id)
+    assert error and "isn't waiting on a check-in" in said
+    said, error = call(app, token, "stop_job", job_id=birds.id)
+    assert not error and golem.store.job(birds.id).state == "killed"
+    said, error = call(app, token, "stop_job", job_id=birds.id)
+    assert error and "finished" in said
+
+
+def test_approving_a_checkin(golem):
+    """A new project's first job stops at its check-in for the Architect to try it: a full key approves it."""
+    from test_flow import new_project, verdict
+
+    asyncio.run(new_project(golem, [verdict("done")] * 3))
+    asyncio.run(golem.finish())
+    job = golem.store.jobs()[0]
+    checkin = plan.current(golem.store.steps(job.id))
+    assert job.state == "waiting" and checkin.kind == "checkin"
+    app = TestClient(create_app(golem.settings, golem.store, golem.scheduler, golem.bot), base_url=BASE)
+    token = key(golem, "full")
+    got, _ = call(app, token, "get_job", job_id=job.id)
+    assert got["waiting_for"].startswith("The Architect to try it")
+    said, error = call(app, token, "approve", job_id=job.id)
+    assert not error and said == "Approved." and golem.store.step(checkin.id).state == "done"
+    assert golem.store.job(job.id).state == "queued"

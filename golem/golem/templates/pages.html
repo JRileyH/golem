@@ -91,6 +91,10 @@
 <p>{{ summary }}</p>{{ options }}{{ design }}{% if approve %}<div class=row-form>{{ approve }}</div>{% endif %}
 {% endmacro %}
 
+{% macro ask_held(key, request, buttons) %}
+<p>An agent session asked for this with the {{ key }} key. It starts once you say so.</p><blockquote>{{ request }}</blockquote>{% if buttons %}<div class=row-form>{{ buttons }}</div>{% endif %}
+{% endmacro %}
+
 {% macro ask_other(summary, error) %}<p>{{ summary }}</p>{% if error %}<p class=muted>{{ error }}</p>{% endif %}{% endmacro %}
 
 {% macro hint(text) %}<p class=hint>{{ text }}</p>{% endmacro %}

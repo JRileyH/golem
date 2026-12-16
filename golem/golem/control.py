@@ -33,7 +33,7 @@ import asyncio
 import re
 from dataclasses import replace
 
-from . import inbox, insights, kits, modes, options, plan, pointing, shipments, staged, stepreport, triage, upkeep
+from . import agents, inbox, insights, kits, modes, options, plan, pointing, shipments, staged, stepreport, triage, upkeep
 from .proposals import LENSES, WAITING, kinds
 from .scheduler import Outcome, Scheduler
 from .deployer_client import KEEP_MAX, KEEP_MIN
@@ -597,11 +597,37 @@ class Control:
         except ValueError as e:
             raise ControlError(str(e)) from None
 
+    async def start_held(self, job_id: int) -> str:
+        """The Architect's OK for a job an agent asked for with a held key (agents.py): it starts like any other."""
+        job, project = self._job(job_id)
+        if not agents.held(job):
+            raise ControlError("That isn't waiting on you any more.")
+        self.store.update_job(job.id, state="queued", held=0)
+        self.scheduler.wake()
+        await self.scheduler.say(project, "Started.", notice=True, job=job)
+        return f"Started job {job.id}."
+
+    async def turn_down(self, job_id: int) -> str:
+        """The Architect won't have a job an agent asked for: it's stopped before it ever started."""
+        job, project = self._job(job_id)
+        if not agents.held(job):
+            raise ControlError("That isn't waiting on you any more.")
+        self.store.update_job(job.id, held=0)
+        self.scheduler.kill(job.id)
+        await self.scheduler.say(project, "Turned down: it won't start.", notice=True, job=job)
+        return f"Turned down job {job.id}."
+
     async def note(self, job_id: int, text: str, step_id: int = 0, position: int = 0) -> str:
         job, project = self._job(job_id)
         text = text.strip()
         if not text:
             raise ControlError("Write something first.")
+        if agents.held(job):  # what the Architect adds to an agent's ask: their OK too
+            self.store.add_note(job.id, text[:4000])
+            await self.scheduler.chat.heard(project.slug, text[:4000], job=job.id)
+            self.store.update_job(job.id, state="queued", held=0)
+            self.scheduler.wake()
+            return "Sent, and started it."
         if step_id or position:  # context for one upcoming step
             step = self.step(job, step_id, position)
             if not self.configurable(job, step):

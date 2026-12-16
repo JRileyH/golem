@@ -1120,6 +1120,10 @@ def create_app(
                     message = await control.skip(job, step, position)
                 case "approve":
                     message = await control.approve(job, step)
+                case "held-start":
+                    message = await control.start_held(job)
+                case "held-turn-down":
+                    message = await control.turn_down(job)
                 case "restore":
                     message = await control.restore(job, step, position)
                 case "move":
@@ -1380,6 +1384,8 @@ def _state(store: Store, job: Job, steps) -> str:
     if project and project.paused:
         return "paused"
     match job.state:
+        case "waiting" if job.held:
+            return "waiting for your OK to start"
         case "waiting" if step and step.kind == "checkin":
             return "waiting for you to try it"
         case "waiting" if step and step.kind == "choose":

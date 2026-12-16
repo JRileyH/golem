@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from . import brand, glance, memory, options, plan, pointing, progress, pwa, staged, trials
+from . import agents, brand, glance, memory, options, plan, pointing, progress, pwa, staged, trials
 from .control import SKIPPED
 from .glance import Glance
 from .insights import Eta, Tally, estimate
@@ -222,6 +222,8 @@ def headline(lane: LaneData, now: datetime) -> Markup:
         return Markup("{} {} ago.").format(word, span(now - _dt(job.updated_at))) if job.updated_at else Markup("{}.").format(word)
     if lane.project.paused:
         return Markup("Paused: nothing starts until it's resumed.")
+    if agents.held(job):
+        return Markup("Waiting for your OK to start: an agent asked for it.")
     if job.state == "waiting":
         step = plan.current(lane.steps)
         asks = {"checkin": "Waiting for you to try it.", "choose": "Waiting for your pick.", "pick": "Done: waiting for your pick in its trial.",
@@ -294,6 +296,13 @@ def ask_card(lane: LaneData, signed_in: bool, back: str) -> Markup | str:
     """What golem is waiting on the Architect for, with what answers it: try the site and say how it
     is, pick an option, or answer a question, with a box to answer in."""
     job, step = lane.job, plan.current(lane.steps)
+    if job is not None and agents.held(job):  # an agent's ask, before anything has run
+        buttons = (action_form("held-start", "Start it", job=job.id, back=back) +
+                   action_form("held-turn-down", "Turn it down", job=job.id, back=back)) if signed_in else ""  # fmt: skip
+        body = T.ask_held(job.asked_by, job.request, buttons)
+        if signed_in:
+            body += T.hint("Or start it with something to add.") + reply_form(job, "Also…", back)
+        return T.ask(lane.color, body)
     if job is None or job.state != "waiting" or step is None:
         return ""
     if step.kind == "checkin":
