@@ -350,6 +350,17 @@ CREATE TABLE IF NOT EXISTS reports (
 );
 CREATE INDEX IF NOT EXISTS reports_by_state ON reports (state, id);
 CREATE INDEX IF NOT EXISTS reports_by_fingerprint ON reports (fingerprint);
+-- Keys the Architect's own agent sessions use golem with, through its MCP server (agents.py, mcp.py).
+-- Only each key's hash is kept: workers run as golem's user and can read this database.
+CREATE TABLE IF NOT EXISTS agent_keys (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,                -- what the Architect called it ("Laptop")
+    level TEXT NOT NULL,               -- read | held | full (agents.LEVELS)
+    hash TEXT NOT NULL UNIQUE,         -- the key's SHA-256
+    hint TEXT NOT NULL,                -- its last four characters, to tell it apart
+    created_at TEXT NOT NULL,
+    used_at TEXT                       -- when an agent last used it
+);
 """
 
 # Columns added after the first release, added to older databases on open.
@@ -390,6 +401,8 @@ MIGRATIONS = {
         "pointed": "TEXT NOT NULL DEFAULT ''",
         "kit": "TEXT NOT NULL DEFAULT ''",
         "kit_version": "TEXT NOT NULL DEFAULT ''",
+        "asked_by": "TEXT NOT NULL DEFAULT ''",
+        "held": "INTEGER NOT NULL DEFAULT 0",
     },
     "proposals": {
         "issue": "INTEGER",
@@ -621,6 +634,19 @@ class Tag:
 
 
 @dataclass
+class AgentKey:
+    """A key an agent session uses golem with (agents.py): its name, what it may do, never the key."""
+
+    id: int
+    name: str
+    level: str  # agents.LEVELS
+    hash: str
+    hint: str
+    created_at: str
+    used_at: str | None = None
+
+
+@dataclass
 class Card:
     slug: str
     tagline: str
@@ -679,6 +705,8 @@ class Job:
     pointed: str = ""  # JSON: asked from golem's widget, the page and what they pointed at on it (pointing.py)
     kit: str = ""  # the kit its project's code was on when it ran (kits.py); "" until it set up
     kit_version: str = ""  # that kit's version
+    asked_by: str = ""  # the agent key that asked for it, by name (agents.py); "" for the Architect or golem
+    held: int = 0  # 1: an agent asked for it and it waits on the Architect's OK before it starts (agents.held)
 
 
 # A job's columns but those only its own page needs (its graph and vars, which can be large): for listing many.
@@ -927,6 +955,33 @@ class Store:
             live_at = data.pop("live_at")
             found.append((_project(data), live_at))
         return found
+
+    # --- agent keys -----------------------------------------------------------
+
+    def add_agent_key(self, name: str, level: str, hash: str, hint: str) -> AgentKey:
+        cur = self.db.execute(
+            "INSERT INTO agent_keys (name, level, hash, hint, created_at) VALUES (?, ?, ?, ?, ?)", (name, level, hash, hint, now())
+        )
+        return self.agent_key(cur.lastrowid)
+
+    def agent_key(self, key_id: int) -> AgentKey | None:
+        row = self.db.execute("SELECT * FROM agent_keys WHERE id = ?", (key_id,)).fetchone()
+        return AgentKey(**row) if row else None
+
+    def agent_key_by_hash(self, hash: str) -> AgentKey | None:
+        row = self.db.execute("SELECT * FROM agent_keys WHERE hash = ?", (hash,)).fetchone()
+        return AgentKey(**row) if row else None
+
+    def agent_keys(self) -> list[AgentKey]:
+        """Every key, the oldest first."""
+        return [AgentKey(**r) for r in self.db.execute("SELECT * FROM agent_keys ORDER BY id")]
+
+    def update_agent_key(self, key_id: int, **fields) -> None:
+        columns = ", ".join(f"{name} = ?" for name in fields)
+        self.db.execute(f"UPDATE agent_keys SET {columns} WHERE id = ?", (*fields.values(), key_id))
+
+    def delete_agent_key(self, key_id: int) -> None:
+        self.db.execute("DELETE FROM agent_keys WHERE id = ?", (key_id,))
 
     # --- tags -----------------------------------------------------------------
 
