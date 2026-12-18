@@ -788,6 +788,9 @@ class LocalWorkspace:
         self.changed_files: list[str] = []  # what `changed` says a job's branch changed
         self.main: dict[str, str] = {}
         self.pushed: dict[tuple[str, str], str] = {}
+        self.pushed_before: dict[tuple[str, str], str] = {}  # (slug, branch): the commit pushed before its last
+        self.heads: dict[int | None, str] = {}  # by job (None: the project's own checkout): the commit it last pushed
+        self.stale_prs: dict[tuple[str, str], int] = {}  # (slug, branch): how many more reads of its PR show pushed_before, as GitHub lags
         self.prs: dict[tuple[str, str], PullRequest] = {}
         self.caught_up: dict[int | None, str] = {}  # by job: the main it last caught up with (behind)
         self.memory_pushes: dict[str, str] = {}  # main's commits golem's upkeep pushed: the main each was on top of
@@ -897,6 +900,8 @@ class LocalWorkspace:
         return self.branch or "main"
 
     async def head(self, slug: str, *, job: int | None = None) -> str:
+        if job in self.heads:  # the commit its tree last pushed
+            return self.heads[job]
         return f"{self.commits:040x}"  # a commit for each commit made: what changed since is told by it
 
     async def lines(self, slug: str, since: str, *, job: int | None = None) -> int | None:
@@ -921,7 +926,9 @@ class LocalWorkspace:
         if not self.has_work:
             return None
         self.actions.append(f"push {branch}")
-        self.pushed[(slug, branch)] = self._sha()
+        if (slug, branch) in self.pushed:
+            self.pushed_before[(slug, branch)] = self.pushed[(slug, branch)]
+        self.pushed[(slug, branch)] = self.heads[job] = self._sha()
         return self.pushed[(slug, branch)]
 
 
@@ -987,11 +994,15 @@ class LocalWorkspace:
 
     async def back_to_main(self, slug: str, branch: str, *, job: int | None = None) -> None:
         self.actions.append(f"back to main: job {job}")
+        self.heads.pop(job, None)
         self.branches.pop(job, None)
 
     async def pull_request(self, slug: str, branch: str) -> PullRequest | None:
-        pr = self.prs.get((slug, branch))
-        return pr and PullRequest(pr.number, pr.url, self.pushed[(slug, branch)])
+        pr, key = self.prs.get((slug, branch)), (slug, branch)
+        if pr and self.stale_prs.get(key) and key in self.pushed_before:
+            self.stale_prs[key] -= 1
+            return PullRequest(pr.number, pr.url, self.pushed_before[key])
+        return pr and PullRequest(pr.number, pr.url, self.pushed[key])
 
     async def open_pr(self, slug: str, branch: str, title: str, body: str, labels: tuple[str, ...] = ()) -> PullRequest | None:
         if (slug, branch) not in self.prs and (slug, branch) in self.pushed:
@@ -1019,6 +1030,7 @@ class LocalWorkspace:
             why = self.merge_errors.pop(0)
             raise why if isinstance(why, WorkspaceError) else WorkspaceError(why)
         self.branches.pop(job, None)
+        self.heads.pop(job, None)
         return self.main[slug]
 
     async def merged(self, slug: str, number: int) -> str | None:
