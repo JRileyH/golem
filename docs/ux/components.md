@@ -172,13 +172,14 @@ Code: `pages.sheet`, `pages.sheet_controls`.
 ```
 ┌─ Ask for… ─────────────────────────────────────┐
 │ [A change, or a question about it…           ] │
+│ [Attach files] logo.png, sketch.jpg            │  → attachments.field
 │ Workflow [Auto ▾]   Mode [Auto ▾]              │
 │ Compare with [Nothing ▾]                       │  → a trial when set
 │ Ship [Staged ▾]                        [Ask]   │  → Staged / YOLO: straight to live
 └────────────────────────────────────────────────┘
 ```
 
-Posts to `/p/<slug>/ask`. Signed in only. Code: `projectpage.ask_form`.
+Posts to `/p/<slug>/ask` (multipart, for its files). Signed in only. Code: `projectpage.ask_form`.
 
 ## Proposal card
 

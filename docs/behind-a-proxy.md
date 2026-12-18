@@ -47,6 +47,9 @@ networks:
   without being asked). golem's Traefik passes it on, so sites don't redirect in
   circles.
 - **Pass websockets through**, for projects that use them.
+- **Let requests of 61 MB through**: the files attached to a request come in its
+  body, up to 60 MB in all (golem/golem/attachments.py). nginx refuses anything over
+  1 MB unless told otherwise; Caddy and Traefik set no limit.
 
 DNS: the wildcard record `*.<domain>` points at the public IP that reaches your
 proxy, not necessarily this box.
@@ -82,6 +85,7 @@ server {
     server_name *.example.com;
     ssl_certificate     /etc/letsencrypt/live/example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
+    client_max_body_size 61m;
 
     location / {
         proxy_pass http://127.0.0.1:8800;

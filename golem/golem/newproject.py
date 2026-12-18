@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from . import attachments
 from .render import Markup, macros, static
 
 T = macros("newproject.html")
@@ -45,9 +46,9 @@ def page(choices: Choices, new: Filled | None = None, adopting: Filled | None = 
 
 
 def new_form(c: Choices, f: Filled) -> Markup:
-    """What it's called, what it's for, and what it starts with (its fields: the template's field,
-    modes and tag_field)."""
-    return T.new_form(c, f)
+    """What it's called, what it's for (with any files: attachments.py), and what it starts with (its
+    fields: the template's field, modes and tag_field)."""
+    return T.new_form(c, f, attachments.field())
 
 
 def adopt_form(c: Choices, f: Filled) -> Markup:

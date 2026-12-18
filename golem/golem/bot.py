@@ -20,7 +20,7 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from . import adopt, intake, kits, modes, options, plan, pointing, teardown, trials
+from . import adopt, attachments, intake, kits, modes, options, plan, pointing, teardown, trials
 from .config import Settings
 from .deployer_client import Deployer, DeployerError
 from .harness import Harness, model_env
@@ -62,12 +62,13 @@ class Bot:
     # --- new projects ---------------------------------------------------------
 
     async def new_project(self, name: str, idea: str, *, slug: str, workflow: str = "", mode: str | None = None, tag: str = "",
-                          vacuum: bool = False, kit: str = "") -> Job:  # fmt: skip
+                          vacuum: bool = False, kit: str = "", files: attachments.Staged | None = None) -> Job:  # fmt: skip
         """A project as the Architect named it on the New project form, and its first job, which starts
         straight away: the form already said all a minute's grace was for. `workflow`: one for new
         projects by key, else the fallback; `mode` one of golem's (modes.py), or "" for golem's default. The
         project's own default mode stays unset: only the Architect sets that, in its settings. `kit`: one
-        of golem's (kits.py), or "" for Auto, which the plan step chooses. Raises ValueError if the address
+        of golem's (kits.py), or "" for Auto, which the plan step chooses. `files`: what the Architect attached to
+        the idea (attachments.stage), for its first job. Raises ValueError if the address
         can't be had (web.py checks first, and says why)."""
         async with self.lock:
             if not intake.valid_slug(slug) or await self.slug_taken(slug):
@@ -86,7 +87,7 @@ class Bot:
                 own.write_text("")
                 self.settings.memory(slug).mkdir(parents=True, exist_ok=True)
             title = about.title or project.name  # without a model: what the Architect called it, not their first line cut short
-            job = self.start_job(project, wf, plan.mode_for(project, mode or ""), idea.strip(), title, kind="new")
+            job = self.start_job(project, wf, plan.mode_for(project, mode or ""), idea.strip(), title, kind="new", files=files)
             await self.chat.heard(slug, idea.strip(), job=job.id)
             return job
 
@@ -158,21 +159,24 @@ class Bot:
         return wf if wf and wf.start == start else self.library.fallback(start)
 
     def start_job(self, project: Project, wf: Builtin, mode: str, request: str, title: str = "", priority: int = 0, kind: str = "",
-                  release: str = "", pointed: str = "", asked_by: str = "", held: bool = False) -> Job:  # fmt: skip
+                  release: str = "", pointed: str = "", asked_by: str = "", held: bool = False,
+                  files: attachments.Staged | None = None) -> Job:  # fmt: skip
         """A job for a request, running a workflow in a mode; a change staged or straight to live as `release` says, or its
         project's way (staged.py). `pointed`: asked from golem's widget, the page and what was pointed at (pointing.py).
-        `asked_by`: the agent key that asked (agents.py); `held`, it waits for the Architect's OK before it starts."""
+        `asked_by`: the agent key that asked (agents.py); `held`, it waits for the Architect's OK before it starts.
+        `files`: what the Architect attached to the request (attachments.py), the job's own copy taken here."""
         kind = kind or {"new": "new", "adopt": "adopt"}.get(wf.start, "change")
         job = self.store.add_job(project.slug, kind, request, wf.key, priority=priority, title=title, start=wf.start, release=release)
         hold = {"state": "waiting", "held": 1} if held else {}  # before the scheduler's next look, so it never starts it
-        job = self.store.update_job(job.id, workflow=wf.key, mode=mode, pointed=pointed, asked_by=asked_by, **hold)
+        kept = attachments.claim(files, attachments.folder(self.settings.job_logs(job.id)))  # before it can start, too
+        job = self.store.update_job(job.id, workflow=wf.key, mode=mode, pointed=pointed, asked_by=asked_by, files=kept, **hold)
         self.scheduler.wake()
         return job
 
     # --- requests on a project's page -------------------------------------------
 
     async def ask(self, project: Project, text: str, *, workflow: str = "", mode: str | None = None, compare: str = "", release: str = "",
-                  pointed: str = "", asked_by: str = "", held: bool = False) -> Job:  # fmt: skip
+                  pointed: str = "", asked_by: str = "", held: bool = False, files: attachments.Staged | None = None) -> Job:  # fmt: skip
         """What the Architect asked for on a project's page, or from golem's widget on its site: always a
         job of its own, queued behind any change under way (turns.behind). The request call titles it
         and, unless they picked them, says which workflow it's for. `mode` None for the project's
@@ -181,35 +185,39 @@ class Bot:
         live; "" for the project's way. `pointed`: from the widget, the page it was asked on and what
         they pointed at there (pointing.py), for the request call and the job's agents. `asked_by`: an agent
         session's, the key it used (mcp.py); `held`, the job waits on Now for the Architect's OK (agents.held).
+        `files`: what they attached to it (attachments.stage), for the request call by name and each job's agents.
         Agents don't run trials."""
         fallback = self.library.fallback("change")
-        asked = await options.read_request(self.harness, self.settings, text, self.kinds(), fallback.key if fallback else "", pointing.aside(pointed))
+        asked = await options.read_request(self.harness, self.settings, text, self.kinds(), fallback.key if fallback else "",
+                                           pointing.aside(pointed) + attachments.aside(files.files if files else []))  # fmt: skip
         picked = self.library.get(workflow)
         if picked is None or picked.start not in ("change", "look"):
             picked = self.library.get(asked.workflow) or fallback
         mode = plan.mode_for(project) if mode is None else plan.mode_for(None, mode)
         async with self.lock:
             if compare in modes.load() and picked.start == "change" and not asked_by:
-                jobs = self.start_trial(project, picked, mode, compare, text, asked.title)
+                jobs = self.start_trial(project, picked, mode, compare, text, asked.title, files)
             else:
                 look = picked.start == "look"
                 jobs = [self.start_job(project, picked, mode, text, asked.title, priority=QUESTION_PRIORITY if look else 0,
-                                       release="" if look else release, pointed=pointed, asked_by=asked_by, held=held)]  # fmt: skip
+                                       release="" if look else release, pointed=pointed, asked_by=asked_by, held=held, files=files)]  # fmt: skip
         for job in jobs:  # each job's activity starts with what the Architect said
             await self.chat.heard(project.slug, text, job=job.id)
         if held:  # pushed to their devices: it's theirs to start
             await self.chat.send(project.slug, f"An agent session asked for this with the {asked_by} key. Start it, or turn it down.", job=jobs[0].id)
         return jobs[0]
 
-    def start_trial(self, project: Project, wf: Builtin, mode: str, other: str, request: str, title: str = "") -> list[Job]:
+    def start_trial(self, project: Project, wf: Builtin, mode: str, other: str, request: str, title: str = "",
+                    files: attachments.Staged | None = None) -> list[Job]:  # fmt: skip
         """A request run two ways (trials.py): a job for each arm, A in `mode` (settled now, so
-        each arm says what it runs in from the start) and B in `other`."""
+        each arm says what it runs in from the start) and B in `other`. Each has its own copy of the files."""
         first = modes.chosen(mode, project.mode, self.store.get("default_mode") or "").key
         trial = self.store.add_trial(project.slug, request, title)
         jobs = []
         for arm, key in zip(trials.ARMS, (first, other)):
             job = self.store.add_job(project.slug, "change", request, wf.key, title=title, start=wf.start)
-            jobs.append(self.store.update_job(job.id, workflow=wf.key, mode=key, trial=trial.id, arm=arm))
+            kept = attachments.claim(files, attachments.folder(self.settings.job_logs(job.id)))
+            jobs.append(self.store.update_job(job.id, workflow=wf.key, mode=key, trial=trial.id, arm=arm, files=kept))
         self.scheduler.wake()
         return jobs
 

@@ -1,0 +1,21 @@
+{# A job's attached files, on its page under the request (attachments.card). `items`: (name, href,
+   what it is, shown as a picture). Signed out, only how many. #}
+
+{% macro card(items, signed_in) %}
+{% if signed_in %}
+  <ul class=attached>{% for name, href, what, picture in items %}
+    <li>{% if picture %}<a href='{{ href }}' target=_blank rel=noopener><img src='{{ href }}' alt='{{ name }}' loading=lazy></a>{% endif %}
+      <a href='{{ href }}' target=_blank rel=noopener>{{ name }}</a> <span class=muted>{{ what }}</span></li>
+  {% endfor %}</ul>
+{% else %}
+  <p class=hint>{{ items|length }} file{% if items|length != 1 %}s{% endif %} attached.</p>
+{% endif %}
+{% endmacro %}
+
+{# The file field on the Request box and the New project form (attachments.field): a button that
+   picks files (a phone offers its camera and photos), the names picked beside it. page.js holds the
+   picked files to golem's limits. #}
+{% macro field(count, each, total) %}
+<label class=attach><input type=file name=files multiple data-max-files={{ count }} data-max-file={{ each }} data-max-total={{ total }}>
+  <span class=attach-button>Attach files</span><span class='attach-names muted'></span></label>
+{% endmacro %}

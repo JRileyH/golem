@@ -119,6 +119,7 @@ where the Back link goes when there's nowhere to go back to.
 | --- | --- |
 | `/trials/{trial_id:int}/csv` | A trial's CSV download (Trial page, signed in) |
 | `/jobs/{job_id:int}/options/{name}` | Pictures and docs of a job's options (Ask card and Sheet) |
+| `/jobs/{job_id:int}/files/{name}` | The files attached to a job's request (Job pane → The request and its runs; signed in only) |
 | `/cards/{name}` | Project screenshots (Projects, Public gallery) |
 | `/widget.js` | The Widget's loader, on every page of every project |
 | `/events` | The page's stream of "something changed" (live refresh) |

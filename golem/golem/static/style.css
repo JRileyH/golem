@@ -214,6 +214,14 @@ main:has(> .panes) { max-width:min(100%, 96rem); }
   background:var(--bg); color:var(--ink); resize:vertical; min-height:3.2rem; }
 .ask-foot { display:flex; align-items:flex-start; gap:.6rem; }
 .ask-foot .ask-options { flex:1; min-width:0; } .ask-foot > button { margin-left:auto; }
+.attach { display:flex; align-items:center; gap:.5rem; min-width:0; position:relative; font-size:.88rem; }
+.attach input { position:absolute; left:0; bottom:0; width:1px; height:1px; opacity:0; padding:0; border:0; }
+.attach-button { border:1px solid var(--line); border-radius:var(--radius); padding:.3rem .7rem; cursor:pointer; white-space:nowrap; }
+.attach input:focus-visible + .attach-button { outline:2px solid var(--accent); outline-offset:2px; }
+.attach-names { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+.attached { list-style:none; margin:.5rem 0 0; padding:0; display:flex; flex-direction:column; gap:.4rem; font-size:.9rem; }
+.attached img { display:block; max-height:7rem; max-width:100%; border-radius:var(--radius); border:1px solid var(--line); margin-bottom:.2rem; }
+.attached a { overflow-wrap:anywhere; }
 .ask-options summary { color:var(--muted); font-size:.88rem; cursor:pointer; padding:.35rem 0; }
 .ask-options .picked:not(:empty)::before { content:": "; }
 .option-grid { display:grid; grid-template-columns:max-content minmax(0, 1fr); gap:.4rem .75rem; align-items:center; margin:.3rem 0 .2rem; }

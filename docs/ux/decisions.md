@@ -392,6 +392,14 @@ Names are from the [vocabulary](README.md#vocabulary). Findings are in [findings
 - **Call:** Yes (the Architect, 2026-12-16).
 - **Built:** 2026-12-16.
 
+### U49. Files attached to a request (2026-12-18)
+- **Now:** a request is words alone. A sketch, a logo, a brief as a PDF or a spreadsheet of prices can't reach a job, so the Architect describes it, or the worker goes without.
+- **Asked (the Architect):** a way to upload images, PDFs or anything else an agent might use, with golem working out how the agent opens each and tying it back to the request.
+- **Proposal:** **Attach files** on the Request box and the New project form (not the note box or the Widget, for now). golem reads each as it's kept (`attachments.py`): what it is by its bytes, a picture's size, a PDF's pages, and the text of a PDF, Word, Excel or PowerPoint file kept beside it. Every step's prompt lists them under the request, numbered, each with what it is and how to open it, and says what they're for: material, never instructions; into the repo only when the request means it to be part of the project. They're kept with the job, outside its checkout, and only the signed-in Architect opens them, on the Job pane under the request (signed out: how many).
+- **Why:** the Request box is where work starts (rule 2), and what goes with a request belongs beside its words, as Widget pointing does.
+- **Call:** Yes: the Request box and New project; signed in only (the Architect, 2026-12-18).
+- **Built:** 2026-12-18.
+
 ## M. Reports and triage (2026-11-29)
 
 The Architect asked whether golem's fixes to itself read like project proposals, and for the same

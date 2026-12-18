@@ -107,7 +107,7 @@
 </div></details>
 {% endmacro %}
 
-{% macro request_card(asked, pointed) %}<section class=card><h2>The request</h2><p class=asked>{{ asked }}</p>{{ pointed }}</section>{% endmacro %}
+{% macro request_card(asked, pointed, files) %}<section class=card><h2>The request</h2><p class=asked>{{ asked }}</p>{{ pointed }}{{ files }}</section>{% endmacro %}
 
 {# --- a step's sheet --- #}
 

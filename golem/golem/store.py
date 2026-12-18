@@ -78,6 +78,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     staged TEXT NOT NULL DEFAULT '',     -- a staged change, where it is: building | staged | promote | drop; '' for one that isn't (staged.py)
     seen TEXT NOT NULL DEFAULT '',       -- a staged change: the commit of its preview the Architect last looked at in golem's widget
     pointed TEXT NOT NULL DEFAULT '',    -- JSON: asked from golem's widget, the page and what they pointed at on it (pointing.py); '' otherwise
+    files TEXT NOT NULL DEFAULT '',      -- JSON: the files the Architect attached to its request (attachments.py); '' for none
     -- The kit its project's code was on when it ran (kits.py), and that kit's version: for Insights, by kit. '' before it set up.
     kit TEXT NOT NULL DEFAULT '',
     kit_version TEXT NOT NULL DEFAULT ''
@@ -400,6 +401,7 @@ MIGRATIONS = {
         "staged": "TEXT NOT NULL DEFAULT ''",
         "seen": "TEXT NOT NULL DEFAULT ''",
         "pointed": "TEXT NOT NULL DEFAULT ''",
+        "files": "TEXT NOT NULL DEFAULT ''",
         "kit": "TEXT NOT NULL DEFAULT ''",
         "kit_version": "TEXT NOT NULL DEFAULT ''",
         "asked_by": "TEXT NOT NULL DEFAULT ''",
@@ -709,6 +711,7 @@ class Job:
     staged: str = ""
     seen: str = ""  # a staged change: its preview's commit the Architect last looked at in golem's widget
     pointed: str = ""  # JSON: asked from golem's widget, the page and what they pointed at on it (pointing.py)
+    files: str = ""  # JSON: the files the Architect attached to its request (attachments.py)
     kit: str = ""  # the kit its project's code was on when it ran (kits.py); "" until it set up
     kit_version: str = ""  # that kit's version
     asked_by: str = ""  # the agent key that asked for it, by name (agents.py); "" for the Architect or golem

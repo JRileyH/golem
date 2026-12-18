@@ -16,7 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from . import jobhistory, memory, modes, plan, route, trials
+from . import attachments, jobhistory, memory, modes, plan, route, trials
 from .control import resumable
 from .conversation import thread
 from .jobhistory import Search
@@ -78,8 +78,8 @@ def ask_form(project: Project, picks: Picks, ships: bool = True) -> Markup:
     call), the mode (on Auto, the project's default, else golem's: modes.py), another mode to compare
     with (a trial: the request run both ways, trials.py), and how it ships, where `ships` (the
     project's changes can be staged: staged.why_not). A trial ships its pick, so the page's script
-    sets Ship aside while Compare with is set."""
-    return T.ask_form(project.slug, picks.workflows, picks.modes, ships, project.yolo)
+    sets Ship aside while Compare with is set. Files can go with it (attachments.py)."""
+    return T.ask_form(project.slug, picks.workflows, picks.modes, ships, project.yolo, attachments.field())
 
 
 def proposals_part(project: Project, waiting: list[Proposal]) -> Markup | str:
@@ -196,14 +196,14 @@ def memory_part(job: Job, steps: list[Step], told: list[memory.Story]) -> Markup
     return T.memory_part(job.id, memory_tally(told), rows, [t.name for t in told if not t.did])
 
 
-def details(job: Job, runs: list[dict]) -> Markup:
-    """The request in full, and the job's agent runs: folded."""
+def details(job: Job, runs: list[dict], signed_in: bool = False) -> Markup:
+    """The request in full (with its files, for the signed-in Architect to open), and the job's agent runs: folded."""
     rows = [
         {"phase": r["phase"], "model": r["model"], "outcome": str(r["outcome"] or "running"), "turns": r["num_turns"] or "",
          "tokens": _tokens(r), "cost": _cost(r), "started": r["started_at"][:16].replace("T", " ")}
         for r in runs
     ]  # fmt: skip
-    return T.details(job.id, request_card(job), rows)
+    return T.details(job.id, request_card(job, signed_in), rows)
 
 
 def _cost(run: dict) -> str:

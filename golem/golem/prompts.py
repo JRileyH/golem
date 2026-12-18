@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from string import Template
 
-from . import plan, pointing
+from . import attachments, plan, pointing
 from .config import Settings
 from .harness import OOM
 from .proposals import LENSES, Lens, history, kinds
@@ -78,6 +78,7 @@ class Prompts:
             kind={"new": "new project", "adopt": "adopting a repo golem didn't make"}.get(job.kind, "change to an existing project"),
             request=job.request,
             pointed=pointing.for_agent(job.pointed),
+            files=attachments.for_agent(job.files, attachments.folder(s.job_logs(job.id))),
             issue=f"#{job.issue} ({s.repo_url(project.slug)}/issues/{job.issue})" if job.issue else "none",
             intro=intro,
             done=format_done(steps),
@@ -107,6 +108,7 @@ class Prompts:
             where=" (a job is under way: this is its work so far, not yet live)" if busy else " (what's live)",
             request=job.request,
             pointed=pointing.for_agent(job.pointed),
+            files=attachments.for_agent(job.files, attachments.folder(s.job_logs(job.id))),
             feedback=f"They added:\n\n{format_feedback(feedback)}" if more else "",
             jobs="\n".join(jobs) or "(none yet)",
             said="\n".join(said) or "(nothing yet)",

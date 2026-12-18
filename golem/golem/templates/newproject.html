@@ -27,11 +27,12 @@
 </select>{% endcall %}
 {% endmacro %}
 
-{% macro new_form(c, f) %}
-<form method=post action=/new class='card new-form'>{{ error(f, "") }}<h2>A new project</h2>
+{% macro new_form(c, f, files) %}
+<form method=post action=/new class='card new-form' enctype=multipart/form-data>{{ error(f, "") }}<h2>A new project</h2>
   {% call field("Name", f, "name") %}<input id=new-name name=name required maxlength=60 autocomplete=off value='{{ f.get("name") }}' placeholder='Tree Cards'>{% endcall %}
   {% call field("Address", f, "slug") %}<div class=slug-row><input id=new-slug name=slug maxlength=31 pattern='[a-z0-9][a-z0-9-]{1,30}' autocomplete=off value='{{ f.get("slug") }}' placeholder='tree-cards'{% if f.get("slug") %} data-edited=1{% endif %}><span class=muted>its web address, and its repo in github.com/{{ c.org }}</span></div>{% endcall %}
   {% call field("What it's for", f, "idea") %}<textarea name=idea required rows=5 placeholder='A flashcard game for learning northeastern US trees from their leaves and bark…'>{{ f.get("idea") }}</textarea>{% endcall %}
+  <div class=field>{{ files }}{{ error(f, "files") }}</div>
   <div class=new-row>
     {% call field("Workflow", f, "workflow") %}<select name=workflow>
       {% for k, n, about in c.workflows %}<option value='{{ k }}'{% if f.get("workflow", c.fallback) == k %} selected{% endif %} title='{{ about }}'>{{ n }}</option>{% endfor %}

@@ -16,6 +16,7 @@ What it's for: starting a project golem builds, or adopting a repo golem didn't 
 │ │ Address  [tree-cards ] its web address and repo…   │ │
 │ │ What it's for [                                  ] │ │
 │ │               [                                  ] │ │
+│ │ [Attach files] brief.pdf                           │ │
 │ │ Workflow [Web app ▾]  Kit [Auto ▾]                 │ │
 │ │ Mode [golem's default ▾]  Tag [None ▾]             │ │
 │ │                                        [Start it]  │ │
@@ -30,7 +31,7 @@ What it's for: starting a project golem builds, or adopting a repo golem didn't 
 
 ## Elements
 
-1. **A new project** → `POST /new`: Name, Address (filled from the name until it's edited), What it's for, Workflow, Kit (Auto, which lets its plan step choose, or one of golem's kits, `none` among them: kits.py), Mode (hidden with no modes), Tag, **Start it**. Errors show inline (400). Success opens the new job's Job pane with a Toast.
+1. **A new project** → `POST /new`: Name, Address (filled from the name until it's edited), What it's for, **Attach files** (as on the Request box: they go to its first job; a form sent back with errors asks for them again, as a browser never keeps them), Workflow, Kit (Auto, which lets its plan step choose, or one of golem's kits, `none` among them: kits.py), Mode (hidden with no modes), Tag, **Start it**. Errors show inline (400). Success opens the new job's Job pane with a Toast.
 2. **Adopt a repo golem didn't make** (a fold; it opens itself when there are errors) → `POST /new/adopt`: Repo, What it is, Name, Mode, Tag, **Adopt it**. No Kit: an adopted repo is kit-less (`none`).
 
 ## How you get here

@@ -126,6 +126,22 @@
     const form = e.target.tagName === 'TEXTAREA' && sender(e.target);
     if (form && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) form.requestSubmit();
   });
+  // Files picked for a request (attachments.field): their names beside the button, and held to golem's
+  // limits here, so a request isn't sent only to come back refused.
+  document.addEventListener('change', e => {
+    const input = e.target;
+    if (!input.matches || !input.matches('input[type=file][data-max-files]')) return;
+    const files = [...input.files], mb = n => Math.round(n / 1048576);
+    const total = files.reduce((n, f) => n + f.size, 0), each = +input.dataset.maxFile;
+    let wrong = '';
+    if (files.length > +input.dataset.maxFiles) wrong = `Attach ${input.dataset.maxFiles} files at most.`;
+    else if (files.some(f => f.size > each)) wrong = `Each file can be ${mb(each)} MB at most.`;
+    else if (total > +input.dataset.maxTotal) wrong = `The files can be ${mb(+input.dataset.maxTotal)} MB at most, together.`;
+    input.setCustomValidity(wrong);
+    if (wrong) input.reportValidity();
+    const names = input.closest('.attach').querySelector('.attach-names');
+    names.textContent = files.length > 2 ? `${files.length} files` : files.map(f => f.name).join(', ');
+  });
   document.addEventListener('submit', e => {
     const form = sender(e.target);
     if (!form) return;

@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from . import agents, brand, glance, memory, options, plan, pointing, progress, pwa, staged, trials
+from . import agents, attachments, brand, glance, memory, options, plan, pointing, progress, pwa, staged, trials
 from .control import SKIPPED
 from .glance import Glance
 from .harness import OOM
@@ -357,11 +357,12 @@ def tail(lines: list[Line], signed_in: bool, key: str, limit: int = 14, title: s
     return T.tail(shown, MARKS, key, title, opened)
 
 
-def request_card(job: Job) -> Markup:
-    """Where the job came from: the words that started it, in full, as they were said, and asked from
-    golem's widget, the page and what they pointed at (pointing.card). Its title (plan.title) is
-    what the rest of the app calls it."""
-    return T.request_card(job.request.strip(), pointing.card(job.pointed))
+def request_card(job: Job, signed_in: bool = False) -> Markup:
+    """Where the job came from: the words that started it, in full, as they were said; asked from
+    golem's widget, the page and what they pointed at (pointing.card); and the files attached to it,
+    which only the signed-in Architect opens (attachments.card). Its title (plan.title) is what the
+    rest of the app calls it."""
+    return T.request_card(job.request.strip(), pointing.card(job.pointed), attachments.card(job.id, job.files, signed_in))
 
 
 # --- a step's sheet -------------------------------------------------------------------

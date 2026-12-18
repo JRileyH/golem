@@ -33,12 +33,13 @@ from datetime import UTC, datetime
 from urllib.parse import parse_qs, quote
 
 from starlette.applications import Starlette
+from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
 from starlette.requests import Request
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Host, Route, Router
 
-from . import agents, brand, config, gallery, home, insights, intake, kitrules, ledger, lint, mcp, memory, options, pages, plan, pwa, turns, upkeep
+from . import agents, attachments, brand, config, gallery, home, insights, intake, kitrules, ledger, lint, mcp, memory, options, pages, plan, pwa, turns, upkeep
 from . import now as now_page
 from . import insightspage, jobhistory, kits, kitspage, memorypage, modes, newproject, pointing, projectpage, projectsettings, proposalspage, reports, reportspage, staged, stagedpage, stepreport, trials, trialspage, triage, widget
 from .cards import fallback
@@ -66,6 +67,8 @@ KEEP_SECONDS = 90 * 24 * 3600  # on a device the Architect keeps signed in: thei
 PASSWORD_KEY = "web_password"  # kv: the password set from Settings, hashed, and the box's password it replaced
 MAX_FAILURES = 10  # wrong passwords in FAILURE_WINDOW before sign-in is refused for a while
 FAILURE_WINDOW = 15 * 60
+UPLOADS = "uploads"  # in the state directory: a request's files, read and waiting for its job (attachments.stage)
+FORM_ROOM = 1024 * 1024  # bytes a form with files may have beyond the files themselves: its fields, each part's headers
 # A design doc is a worker's HTML on golem's own site, where the Architect is signed in. In a sandbox its
 # origin is no one's (a request from it says Origin: null, which _same_site refuses), and it can
 # run nothing and load nothing but what's in the file. golem-render-doc renders it the same way.
@@ -717,6 +720,23 @@ def create_app(
         headers = {"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"}
         return FileResponse(path, media_type=options.IMAGE_TYPES[path.suffix], headers=headers)
 
+    async def job_file(request: Request) -> Response:
+        """One of the files attached to a job's request (attachments.py): the signed-in Architect's alone.
+        Pictures and PDFs open in the browser; anything else downloads, never sniffed as something else."""
+        if not signed_in(request):
+            return Response("Sign in to open it.", 403)
+        job = store.job(request.path_params["job_id"])
+        found = attachments.served(job.files, request.path_params["name"]) if job else None
+        path = attachments.folder(settings.job_logs(job.id)) / found.name if job and found else None
+        if path is None or not path.is_file():
+            return Response("No such file.", 404)
+        headers = {"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=3600", "Referrer-Policy": "no-referrer"}
+        if found.kind == "image" and found.format in attachments.IMAGE_TYPES:
+            return FileResponse(path, media_type=attachments.IMAGE_TYPES[found.format], headers=headers | {"Content-Security-Policy": "sandbox"})
+        if found.kind == "pdf":
+            return FileResponse(path, media_type="application/pdf", headers=headers, filename=found.name, content_disposition_type="inline")
+        return FileResponse(path, media_type="application/octet-stream", headers=headers, filename=found.name)
+
     def mode_choices() -> list[tuple[str, str]]:
         return [(key, mode.name) for key, mode in modes.load().items()]
 
@@ -756,7 +776,7 @@ def create_app(
             parts["activity"] = projectpage.activity_part(store.job_messages(job.id) if signed else [], signed)
             told = memory.stories(store.memory_events(job.id), store.job_memory_flags(job.id)) if signed else []
             parts["memory"] = projectpage.memory_part(job, store.steps(job.id), told)
-            details = projectpage.details(job, store.runs(job.id))
+            details = projectpage.details(job, store.runs(job.id), signed)
             live.forget({r["id"] for r in store.runs(job.id)[-1:]} if job.state in ACTIVE else set())
         links = {"Site": settings.project_url(project.slug), "Repo": settings.repo_url(project.slug)}
         body = projectpage.layout(project, parts, open_, signed, picks(), focus, details, links, jobhistory.form(project, every, search, flows_),
@@ -786,8 +806,8 @@ def create_app(
         return RedirectResponse(f"/p/{project.slug}" + (jobhistory.Search.of(request.query_params).query() or "?q="), 303)
 
     async def project_ask(request: Request) -> Response:
-        """A request on a project's page: always a job of its own (bot.ask)."""
-        form = await _form(request)
+        """A request on a project's page: always a job of its own (bot.ask), with any files attached (attachments.py)."""
+        form, files, wrong = await _with_files(request, signed_in(request) and _same_site(request))
         project = visible_project(request.path_params["slug"])
         if project is None:
             return HTMLResponse("No such project.", 404)
@@ -796,6 +816,8 @@ def create_app(
             return _back(form, "Sign in first.")
         if not bot:
             return _back(form, "golem can't take that here.")
+        if wrong:
+            return _back(form, wrong)
         text = form.get("text", "").strip()[:8000]
         mode, compare, release = form.get("mode", "auto"), form.get("compare", ""), form.get("release", "")
         if release not in ("", "staged", "live"):
@@ -808,7 +830,12 @@ def create_app(
             return _back(form, f"There's no mode called {compare}.")
         if compare and (going := trials.open_trial(store, project.slug)):
             return _back(form, f"Trial {going.id} on {project.name} is waiting for your pick: one trial at a time on a project.")
-        job = await bot.ask(project, text, workflow=form.get("workflow", ""), mode=None if mode == "auto" else mode, compare=compare, release=release)
+        staged = await attachments.stage(files, settings.state_dir / UPLOADS) if files else None
+        try:
+            job = await bot.ask(project, text, workflow=form.get("workflow", ""), mode=None if mode == "auto" else mode, compare=compare,
+                                release=release, files=staged)  # fmt: skip
+        finally:
+            attachments.drop(staged)
         if job.trial:
             arms = store.arms(job.trial)
             return _back({"back": trials.address(project.slug, job.trial)}, f"Started trial {job.trial}: jobs {' and '.join(f'#{j.id}' for j in arms)}.")
@@ -903,12 +930,15 @@ def create_app(
         return new_page(request)
 
     async def new_create(request: Request) -> Response:
-        """The New project form: a project as the Architect named it, and its first job (bot.new_project)."""
-        form = await _form(request)
+        """The New project form: a project as the Architect named it, and its first job (bot.new_project), with any
+        files attached (attachments.py)."""
+        form, files, wrong = await _with_files(request, signed_in(request) and _same_site(request))
         if not signed_in(request) or not _same_site(request):
             return _back({"back": "/new"}, "Sign in first.")
         if not bot:
             return _back({"back": "/"}, "golem can't make projects here.")
+        if wrong:
+            return new_page(request, newproject.Filled(form, {"files": wrong}), status=400)
         name, idea = " ".join(form.get("name", "").split())[:60], form.get("idea", "").strip()[:8000]
         slug = (form.get("slug", "").strip().lower() or intake.slugify(name)) if name or form.get("slug") else ""
         errors: dict[str, str] = {}
@@ -924,12 +954,18 @@ def create_app(
         if (kit := form.get("kit", "")) and kit not in kits.load():
             errors["kit"] = f"There's no kit called {kit}."
         if errors:
+            if files:  # a browser never fills a file field in again
+                errors["files"] = "Attach the files again."
             return new_page(request, newproject.Filled(form, errors), status=400)
         args = {"slug": slug, "workflow": form.get("workflow", ""), "tag": form.get("tag", ""), "kit": kit}
+        staged = await attachments.stage(files, settings.state_dir / UPLOADS) if files else None
         try:
-            job = await bot.new_project(name, idea, mode=mode, **args)
+            job = await bot.new_project(name, idea, mode=mode, files=staged, **args)
         except ValueError:
-            return new_page(request, newproject.Filled(form, {"slug": f"{slug} was just taken. Try another."}), status=400)
+            errors = {"slug": f"{slug} was just taken. Try another."} | ({"files": "Attach the files again."} if files else {})
+            return new_page(request, newproject.Filled(form, errors), status=400)
+        finally:
+            attachments.drop(staged)
         return _back({"back": projectpage.href(job)}, f"Started {name}: {plan.title(job)}.")
 
     async def new_adopt(request: Request) -> Response:
@@ -1314,6 +1350,7 @@ def create_app(
             Route("/jobs/{job_id:int}", job_page),
             Route("/jobs/{job_id:int}/planned/{position:int}", planned_page),
             Route("/jobs/{job_id:int}/options/{name}", option_image),
+            Route("/jobs/{job_id:int}/files/{name}", job_file),
             Route("/steps/{step_id:int}", step_page),
             Route("/insights", insights_page),
             Route("/reports", reports_page),
@@ -1367,9 +1404,34 @@ def _dt_seconds(at: str | None) -> float:
 
 
 async def _form(request: Request, cap: int = 20_000) -> dict[str, str]:
-    """A plain URL-encoded form, read without needing python-multipart."""
+    """A plain URL-encoded form."""
     body = (await request.body())[:cap].decode(errors="replace")
     return {k: v[0] for k, v in parse_qs(body, keep_blank_values=True).items()}
+
+
+async def _with_files(request: Request, allowed: bool) -> tuple[dict[str, str], list[tuple[str, bytes]], str]:
+    """A form that may carry files (the Request box, the New project form: attachments.py): its fields, its
+    files (each a name as sent and what's in it), and what's wrong with them, if anything. Files are read
+    only from the signed-in Architect (`allowed`), and only up to attachments' caps."""
+    if not request.headers.get("content-type", "").startswith("multipart/form-data"):
+        return await _form(request), [], ""
+    if not allowed:
+        return {}, [], ""
+    length = request.headers.get("content-length", "")
+    if not length.isdigit() or int(length) > attachments.MAX_TOTAL + FORM_ROOM:
+        return {}, [], attachments.too_many(0, attachments.MAX_TOTAL + 1, 0)
+    fields: dict[str, str] = {}
+    files: list[tuple[str, bytes]] = []
+    try:
+        async with request.form(max_files=attachments.MAX_FILES, max_fields=100) as form:
+            for key, value in form.multi_items():
+                if isinstance(value, str):
+                    fields.setdefault(key, value)
+                elif value.filename and value.size:  # a file field with nothing chosen still sends a part, nameless
+                    files.append((value.filename, await value.read()))
+    except HTTPException:  # more files than allowed, or a form that isn't one
+        return {}, [], attachments.too_many(attachments.MAX_FILES + 1, 0, 0)
+    return fields, files, attachments.too_many(len(files), sum(len(d) for _, d in files), max((len(d) for _, d in files), default=0))
 
 
 def _scrypt(password: str, salt: str) -> str:

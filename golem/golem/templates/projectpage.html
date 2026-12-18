@@ -20,10 +20,11 @@
 
 {% macro choices(items) %}{% for key, name in items %}<option value='{{ key }}'>{{ name }}</option>{% endfor %}{% endmacro %}
 
-{% macro ask_form(slug, workflows, modes, ships, yolo) %}
-<form method=post action='/p/{{ slug }}/ask' class='card ask-form' data-send>
+{% macro ask_form(slug, workflows, modes, ships, yolo, files) %}
+<form method=post action='/p/{{ slug }}/ask' class='card ask-form' enctype=multipart/form-data data-send>
   <label class=ask-label for=ask-text>Ask for…</label>
   <textarea id=ask-text name=text rows=2 required placeholder='A change, or a question about it…'></textarea>
+  {{ files }}
   <div class=ask-foot><details class=ask-options><summary>Options<span class=picked></span></summary><div class=option-grid>
     <label for=ask-workflow>Workflow</label><select id=ask-workflow name=workflow data-default=''><option value=''>Auto</option>{{ choices(workflows) }}</select>
     {% if modes %}
