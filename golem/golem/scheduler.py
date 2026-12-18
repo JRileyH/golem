@@ -58,7 +58,7 @@ from .prompts import Prompts
 from .tokens import REWRITE_EVERY, RUN_LEFT, Tokens, write_hosts
 from .store import ACTIVE, DIGEST, INTERNAL, LOOKS, MAX_WORKERS, REPORT, TRIAGE, UPKEEP, Job, Project, Proposal, Shipment, Step, Store, Trial, later, now
 from .watch import Steps, Tail, span
-from .workspace import JOB_BRANCHES, Workspace, WorkspaceError
+from .workspace import JOB_BRANCHES, PullRequest, Workspace, WorkspaceError
 
 log = logging.getLogger(__name__)
 # The job and step a worker slot is on: what golem says while it's on them is their activity.
@@ -1745,7 +1745,21 @@ class Scheduler:
         pr = await self.workspace.pull_request(project.slug, self.branch(job))
         if pr is None:
             return Outcome("skipped", "No PR to check.", port="pass")
+        if lagging := await self.lagging(job, project, step, pr):
+            return lagging
         return self.carrying(job, await self.wait_for_ci(project, step, pr.sha, f"PR #{pr.number}"))
+
+    async def lagging(self, job: Job, project: Project, step: Step, pr: PullRequest) -> Outcome | None:
+        """A wait while GitHub's PR still shows an older commit than the one golem pushed from the
+        job's tree: push, PR and checks are a second or two apart, and GitHub catches up after. Its
+        CI isn't this one's, and neither checks, a preview nor a merge goes on it. None once it shows it."""
+        sha = await self.workspace.head(project.slug, job=self.tree(job))
+        if not sha or pr.sha == sha:
+            return None
+        waited = datetime.now(UTC) - datetime.fromisoformat(step.started_at)
+        if waited >= CI_START_TIMEOUT:
+            return Outcome("error", problem=f"GitHub still shows {pr.sha[:7]} on PR #{pr.number} after {span(waited)}, not {sha[:7]}, the commit golem pushed.")
+        return Outcome("wait", f"Waiting for GitHub to show {sha[:7]} on PR #{pr.number}: it still shows {pr.sha[:7]}.")
 
     async def do_merge(self, job: Job, project: Project, step: Step) -> Outcome:
         if self.store.on_trial(job):
@@ -1762,6 +1776,8 @@ class Scheduler:
             await self.workspace.after_merge(project.slug, self.branch(job), job=self.tree(job))
             url = f"{self.settings.repo_url(project.slug)}/pull/{number}"
             return Outcome("done", f"PR #{number} was merged already, as {sha[:7]}.", {"pr": url, "commit": self.commit_url(project, sha)})
+        if lagging := await self.lagging(job, project, step, pr):  # the commit checks judged, and nothing older
+            return lagging
         try:  # what it changes, read before the merge takes the branch away
             changed = await self.workspace.changed(project.slug, job=self.tree(job))
         except WorkspaceError:
@@ -1860,6 +1876,8 @@ class Scheduler:
         pr = await self.workspace.pull_request(project.slug, self.branch(job))
         if pr is None:
             return Outcome("skipped", "No preview: it has no PR.", port="pass")
+        if lagging := await self.lagging(job, project, step, pr):
+            return lagging
         ci = await self.wait_for_ci(project, step, pr.sha, f"PR #{pr.number}")
         if ci.state != "done":
             return ci

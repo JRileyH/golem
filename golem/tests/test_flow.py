@@ -295,6 +295,42 @@ def test_failed_ci_gets_a_fix_step_and_the_delivery_again(golem):
     run(go())
 
 
+def test_ci_waits_for_the_pr_to_show_the_commit_golem_pushed(golem):
+    """GitHub's PR head lags a push by a second or two: checks judges the commit pushed, not the
+    one before (whose failure would start a needless fix), and a merge never goes on an older one."""
+    async def go():
+        await new_project(golem, [verdict("done"), verdict("done")])
+        await golem.until("CI")
+        golem.workspace.ci_results = [CI("failed", "build: failure")]  # A's
+        await golem.step()
+        job = golem.store.jobs()[0]
+        golem.harness.script = [verdict("done", "Fixed the test.")]
+        await golem.until("CI")  # the fix pushed B
+        key = ("tree-cards", f"{scheduler.JOB_BRANCHES}{job.id}")
+        a, b = golem.workspace.pushed_before[key], golem.workspace.pushed[key]
+        golem.workspace.stale_prs[key] = 1  # the PR still shows A
+        golem.workspace.ci_results = [CI("failed", "build: failure")]  # what A's CI would say again
+        await golem.step()
+        step = current(golem, job.id)
+        assert (golem.store.job(job.id).state, plan.label(step)) == ("parked", "CI")
+        assert step.summary == f"Waiting for GitHub to show {b[:7]} on PR #1: it still shows {a[:7]}."
+        assert not [x for x in golem.workspace.actions if x.startswith("CI on")][1:]  # only A's first: none read since
+        golem.workspace.ci_results = [CI("passed", "build: success")]  # B's
+        await golem.step()
+        assert golem.store.step(step.id).state == "done"
+        assert golem.store.step(step.id).summary == f"CI passed on PR #1 ({b[:7]})."
+
+        golem.workspace.stale_prs[key] = 1  # and again as it merges
+        await golem.step()
+        merge = current(golem, job.id)
+        assert (plan.label(merge), merge.summary) == ("merge", f"Waiting for GitHub to show {b[:7]} on PR #1: it still shows {a[:7]}.")
+        await golem.step()
+        assert golem.store.step(merge.id).state == "done" and "merge PR #1" in golem.workspace.actions
+        assert golem.labels(job.id).count("fix") == 1
+
+    run(go())
+
+
 def test_a_refused_deploy_is_fixed_and_merged_again(golem):
     async def go():
         await new_project(golem, [verdict("done"), verdict("done")])
@@ -418,7 +454,7 @@ def test_a_change_goes_by_the_title_the_request_call_gave_it(golem):
     async def go():
         room = await idle_project(golem)
         words = "I'd like you to redo the library page so it's a grid of covers instead of a list"
-        golem.harness.script = by_label({"request": [{"workflow": "change", "title": "“Library View Redesign.”"}]})
+        golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "change", "title": "“Library View Redesign.”"}]}]})
         await golem.ask(room, words)
         job = golem.store.active_job("tree-cards")
         assert (job.title, job.request) == ("Library View Redesign", words)  # tidied; the Architect's words kept as they were
@@ -594,7 +630,7 @@ def test_asking_to_see_options_shows_them_then_builds_the_pick(golem):
     async def go():
         room = await idle_project(golem)
         golem.harness.script = by_label(
-            {"request": [{"workflow": "options"}], "options": [three_styles], "pick": [{"decision": "pick", "picked": ["B"]}]}
+            {"request": [{"jobs": [{"workflow": "options"}]}], "options": [three_styles], "pick": [{"decision": "pick", "picked": ["B"]}]}
         )
         await golem.ask(room, "i want a new art style, show me 3 that are more chibi")
         job = golem.store.active_job("tree-cards")
@@ -645,7 +681,7 @@ def test_asking_for_other_options_makes_another_round(golem):
         room = await idle_project(golem)
         golem.harness.script = by_label(
             {
-                "request": [{"workflow": "options"}],
+                "request": [{"jobs": [{"workflow": "options"}]}],
                 "options": [three_styles, three_styles],
                 "pick": [{"decision": "more", "picked": []}, {"decision": "pick", "picked": ["C"]}],
             }
@@ -677,7 +713,7 @@ def test_asking_for_other_options_makes_another_round(golem):
 def test_options_picked_on_the_ask_box_and_never_beside_another_job(golem):
     async def go():
         room = await idle_project(golem)
-        golem.harness.script = by_label({"request": [{"workflow": "change", "title": "New Logo"}]})
+        golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "change", "title": "New Logo"}]}]})
         job = await golem.ask(room, "a new logo", workflow="options")
         assert (job.playbook, job.request, job.title) == ("options", "a new logo", "New Logo")  # the Architect's pick over the call's
         font = await golem.ask(room, "a new font", workflow="options")
@@ -843,7 +879,7 @@ def test_the_fake_harness_walks_a_design_pass(golem):
 def test_a_change_request_is_not_options(golem):
     async def go():
         room = await idle_project(golem)
-        golem.harness.script = by_label({"request": [{"workflow": "change"}]})
+        golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "change"}]}]})
         await golem.ask(room, "show the score bigger")
         assert golem.store.active_job("tree-cards").workflow == "change"
 
@@ -853,7 +889,7 @@ def test_a_change_request_is_not_options(golem):
 def test_asking_for_a_new_look_starts_a_design_pass(golem):
     async def go():
         room = await idle_project(golem)
-        golem.harness.script = by_label({"request": [{"workflow": "design", "title": "Field Guide Redesign"}]})
+        golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "design", "title": "Field Guide Redesign"}]}]})
         await golem.ask(room, "it looks generic, make it feel like an old field guide")
         job = golem.store.active_job("tree-cards")
         assert (job.kind, job.playbook, job.title) == ("change", "design", "Field Guide Redesign")
@@ -867,7 +903,7 @@ def test_asking_for_a_new_look_starts_a_design_pass(golem):
 def test_a_design_pass_picked_on_the_ask_box_and_never_beside_another_job(golem):
     async def go():
         room = await idle_project(golem)
-        golem.harness.script = by_label({"request": [{"workflow": "change", "title": "Cozy Redesign"}]})
+        golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "change", "title": "Cozy Redesign"}]}]})
         job = await golem.ask(room, "cozy, like a cabin", workflow="design")
         assert (job.playbook, job.request, job.title) == ("design", "cozy, like a cabin", "Cozy Redesign")
         warmer = await golem.ask(room, "warmer", workflow="design")
@@ -889,7 +925,7 @@ def test_a_question_is_answered_without_building_anything(golem):
     async def go():
         room = await idle_project(golem)
         before = len(golem.workspace.actions)
-        golem.harness.script = by_label({"request": [{"workflow": "question"}], "examine": [verdict("done", answer, link)]})
+        golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "question"}]}], "examine": [verdict("done", answer, link)]})
         await golem.ask(room, "why does my score reset")
         job = newest_job(golem)
         assert (job.playbook, job.priority) == ("question", QUESTION_PRIORITY)
@@ -910,7 +946,7 @@ def test_a_question_while_a_job_is_under_way_comes_first_and_is_not_a_note(golem
         room = await new_project(golem, [])
         job = golem.store.active_job("tree-cards")
         await golem.until("scaffold")
-        golem.harness.script = by_label({"request": [{"workflow": "question"}]})
+        golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "question"}]}]})
         await golem.ask(room, "what stack did you pick?")
         question = newest_job(golem)
         assert question.playbook == "question" and golem.store.pending_notes(job.id) == []
@@ -1126,7 +1162,7 @@ def test_proposals_wait_until_golem_and_the_project_are_free(golem):
         await golem.finish()
 
         # Accepted while a change is under way: a job at once, like a request, queued behind it.
-        golem.harness.script = by_label({"request": [{"workflow": "change"}]})
+        golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "change"}]}]})
         await golem.ask(room, "make the cards flip faster")
         change = golem.store.active_job("tree-cards")
         said = await Control(golem.store, golem.scheduler).decide(open_[0].id, True, "yes please")
@@ -1907,7 +1943,7 @@ def test_everything_said_is_kept_by_project_and_job(golem):
         first = golem.store.active_job("tree-cards")
         assert [(m.who, m.job_id) for m in golem.store.messages(room)] == [("architect", first.id)]  # the idea, the job's first words
         golem.store.update_job(first.id, state="done")
-        golem.harness.script = by_label({"request": [{"workflow": "change"}]})
+        golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "change"}]}]})
         job = await golem.ask(room, "make the cards bigger")
         said = golem.store.messages("tree-cards")[-1]
         assert (said.who, said.text, said.job_id) == ("architect", "make the cards bigger", job.id)
@@ -2113,7 +2149,7 @@ def test_a_spare_worker_looks_for_proposals_while_another_project_is_worked_on(g
 def test_a_job_works_in_a_tree_of_its_own_and_a_question_in_another(golem):
     async def go():
         room = await idle_project(golem)
-        golem.harness.script = by_label({"request": [{"workflow": "change"}], "change": [verdict("blocked", "Which trees?")]})
+        golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "change"}]}], "change": [verdict("blocked", "Which trees?")]})
         await golem.ask(room, "make the cards bigger")
         job = golem.store.active_job("tree-cards", questions=False)
         await golem.until("change")
@@ -2125,7 +2161,7 @@ def test_a_job_works_in_a_tree_of_its_own_and_a_question_in_another(golem):
         assert [c.cwd for c in runs] == [golem.workspace.tree_path(job.id)] * 2 and runs[1].resume == "s"
 
         # A question while the change is under way looks at its work so far, in a tree of its own.
-        golem.harness.script = by_label({"request": [{"workflow": "question"}]})
+        golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "question"}]}]})
         await golem.ask(room, "how big are the cards now?")
         question = newest_job(golem)
         await golem.step()
@@ -2145,7 +2181,7 @@ def test_a_job_works_in_a_tree_of_its_own_and_a_question_in_another(golem):
 def test_trees_go_with_a_killed_job_and_a_deleted_project(golem):
     async def go():
         room = await idle_project(golem)
-        golem.harness.script = by_label({"request": [{"workflow": "change"}]})
+        golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "change"}]}]})
         await golem.ask(room, "make the cards bigger")
         job = golem.store.active_job("tree-cards", questions=False)
         await golem.until("change")
@@ -2166,7 +2202,7 @@ def test_trees_go_with_a_killed_job_and_a_deleted_project(golem):
 def test_a_job_from_before_trees_finishes_in_the_projects_checkout(golem):
     async def go():
         room = await idle_project(golem)
-        golem.harness.script = by_label({"request": [{"workflow": "change"}]})
+        golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "change"}]}]})
         await golem.ask(room, "make the cards bigger")
         job = golem.store.update_job(golem.store.active_job("tree-cards", questions=False).id, worktree=0)
         await golem.finish()
@@ -2480,7 +2516,7 @@ def test_merging_in_circles_asks_the_architect_for_a_hint(golem):
 def test_one_change_at_a_time_never_catches_up_by_itself(golem):
     async def go():
         room = await idle_project(golem)
-        golem.harness.script = by_label({"request": [{"workflow": "change"}]})
+        golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "change"}]}]})
         await golem.ask(room, "make the cards bigger")
         await golem.finish()
         job = golem.store.jobs()[0]
@@ -2493,7 +2529,7 @@ async def two_at_once(golem: Golem) -> tuple[str, object]:
     """Tree Cards, allowing two changes at once, with one under way (on its change step)."""
     room = await idle_project(golem)
     golem.store.update_project("tree-cards", parallel_jobs=2)
-    golem.harness.script = by_label({"request": [{"workflow": "change", "title": "Bigger Cards"}]})
+    golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "change", "title": "Bigger Cards"}]}]})
     first = await golem.ask(room, "make the cards bigger")
     await golem.until("change")
     return room, first
@@ -2502,13 +2538,13 @@ async def two_at_once(golem: Golem) -> tuple[str, object]:
 def test_asking_beside_a_change_under_way_starts_one_beside_it_while_there_is_room(golem):
     async def go():
         room, first = await two_at_once(golem)
-        golem.harness.script = by_label({"request": [{"workflow": "change", "title": "Round Timer"}]})
+        golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "change", "title": "Round Timer"}]}]})
         timer = await golem.ask(room, "add a timer to each round")
         asked = golem.harness.calls[-1]
         assert "to" not in asked.schema["properties"] and "$under_way" not in asked.prompt  # always a job of its own
         assert (timer.title, timer.workflow, timer.state) == ("Round Timer", "change", "queued")
         assert turns.behind(golem.store, timer) is None  # room for two: it starts beside the first, and they take turns
-        golem.harness.script = by_label({"request": [{"workflow": "change", "title": "Card Backs"}]})
+        golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "change", "title": "Card Backs"}]}]})
         backs = await golem.ask(room, "nicer card backs")
         assert turns.behind(golem.store, backs).id == first.id  # not a third at once: it waits
         # A note goes to the job it's for, from that job's pane.
@@ -2521,7 +2557,7 @@ def test_asking_beside_a_change_under_way_starts_one_beside_it_while_there_is_ro
 def test_with_one_change_at_a_time_asking_queues_behind_it(golem):
     async def go():
         room = await idle_project(golem)
-        golem.harness.script = by_label({"request": [{"workflow": "change"}, {"workflow": "change"}]})
+        golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "change"}]}, {"jobs": [{"workflow": "change"}]}]})
         first = await golem.ask(room, "make the cards bigger")
         await golem.until("change")
         timer = await golem.ask(room, "and a timer")
@@ -2549,7 +2585,7 @@ def test_a_new_project_allows_nothing_beside_it(golem):
     async def go():
         room = await new_project(golem, [])
         golem.store.update_project("tree-cards", parallel_jobs=3)
-        golem.harness.script = by_label({"request": [{"workflow": "change"}]})
+        golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "change"}]}]})
         timer = await golem.ask(room, "and a timer")
         assert turns.behind(golem.store, timer).id == golem.store.active_job("tree-cards").id  # it runs alone
         assert golem.scheduler.pick(at="9999").id != timer.id
@@ -2577,7 +2613,7 @@ def test_beside_a_running_change_a_question_starts_now_and_a_change_says_what_it
         await soon(lambda: (a.id, "change") in gate.started)
         await soon(lambda: plan.label(current(golem, b.id)) == "change" and golem.store.job(b.id).state == "queued")
         assert turns.waiting_for(golem.store, golem.store.job(b.id)) == f"waiting for job {a.id} to finish building"
-        golem.harness.script = by_label({"request": [{"workflow": "question"}]})
+        golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "question"}]}]})
         question = await golem.ask("trees", "how big are the cards?")
         await soon(lambda: golem.store.steps(question.id) and golem.store.steps(question.id)[0].started_at)  # starts beside it
         loop.cancel()
