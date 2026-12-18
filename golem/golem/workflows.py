@@ -59,6 +59,7 @@ class Builtin:
     ingest: str
     fallback: bool
     graph: dict = field(default_factory=dict)
+    asks_you: bool = False  # it stops for the Architect's pick (options, a design pass): its job goes before a change's (options.Kind.rank)
 
 
 _LOADED: dict[tuple, dict[str, Builtin]] = {}
@@ -98,7 +99,8 @@ def _load_all(folder: Path) -> dict[str, Builtin]:
         names = {n["name"] for n in graph["nodes"] if n["type"] == "agent"}
         if extra := set(SECTION_RE.split(md)[1::2]) - names:
             raise ValueError(f"{spec['md']}: sections without an agent block: {', '.join(sorted(extra))}")
-        found[key] = Builtin(key, spec["name"], spec["start"], (spec.get("ingest") or "").strip(), bool(spec.get("fallback")), graph)
+        found[key] = Builtin(key, spec["name"], spec["start"], (spec.get("ingest") or "").strip(), bool(spec.get("fallback")), graph,
+                             asks_you=bool(spec.get("asks_you")))
     return found
 
 

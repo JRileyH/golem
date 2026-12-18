@@ -832,15 +832,16 @@ def create_app(
             return _back(form, f"Trial {going.id} on {project.name} is waiting for your pick: one trial at a time on a project.")
         staged = await attachments.stage(files, settings.state_dir / UPLOADS) if files else None
         try:
-            job = await bot.ask(project, text, workflow=form.get("workflow", ""), mode=None if mode == "auto" else mode, compare=compare,
-                                release=release, files=staged)  # fmt: skip
+            jobs = await bot.ask_jobs(project, text, workflow=form.get("workflow", ""), mode=None if mode == "auto" else mode, compare=compare,
+                                      release=release, files=staged)  # fmt: skip
         finally:
             attachments.drop(staged)
+        job = jobs[0]
         if job.trial:
             arms = store.arms(job.trial)
             return _back({"back": trials.address(project.slug, job.trial)}, f"Started trial {job.trial}: jobs {' and '.join(f'#{j.id}' for j in arms)}.")
         unasked = " It's a question, so there's nothing to compare." if compare else ""
-        return _back({"back": projectpage.href(job)}, f"Started job #{job.id}: {plan.title(job)}.{unasked}")
+        return _back({"back": projectpage.href(job)}, f"{started(jobs)}{unasked}")
 
     def kit_standing(project: Project) -> projectsettings.KitStanding:
         """Where the project stands with its kit, from its checkout of main."""
@@ -1165,8 +1166,8 @@ def create_app(
             return RedirectResponse(f"{back}?msg={quote(said)}&asked={job.id}", status_code=303)
         shows = widget.showing(viewing, store.staged_jobs(project.slug), store.arms(trial.id) if trial else [])
         pointed = pointing.read(form.get("pointed", ""), site, shows)
-        job = await bot.ask(project, text, pointed=pointing.dumps(pointed))
-        said = f"Started job #{job.id}: {plan.title(job)}."
+        jobs = await bot.ask_jobs(project, text, pointed=pointing.dumps(pointed))
+        job, said = jobs[0], started(jobs)
         return RedirectResponse(f"{back}?msg={quote(said)}&asked={job.id}", status_code=303)
 
     async def act(request: Request) -> Response:
@@ -1457,6 +1458,13 @@ def _back(form: dict[str, str], message: str) -> RedirectResponse:
     path, _, anchor = back.partition("#")
     joiner = "&" if "?" in path else "?"  # a page with a query of its own (/insights?days=7) keeps it
     return RedirectResponse(f"{path}{joiner}msg={quote(message)}" + (f"#{anchor}" if anchor else ""), status_code=303)
+
+
+def started(jobs: list[Job]) -> str:
+    """The toast for a request: the job it started, or each of them when one message asked for
+    more than one kind of thing (bot.ask_jobs)."""
+    said = " and ".join(f"#{j.id}: {plan.title(j)}" for j in jobs)
+    return f"Started job{'s' if len(jobs) > 1 else ''} {said}."
 
 
 def _github_said(status: dict) -> str:

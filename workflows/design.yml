@@ -1,6 +1,7 @@
 key: design
 name: Design pass
 start: change
+asks_you: true
 ingest: >-
   The Architect wants the whole project to get a new look of its own, its feel and
   brand, not one piece of it: "redesign it", "give it a design pass", "I want it

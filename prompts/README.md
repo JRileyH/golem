@@ -40,7 +40,10 @@ the golem image.
 - `request.md`: which workflow a request on a project's page is for (by what each
   is for: a change, options first, a design pass, a question…), and a title for the
   job it starts ("Library View Redesign"). It's
-  always a job of its own; what the Architect picks in the Ask box wins over this.
+  always a job of its own; what the Architect picks in the Ask box wins over this. A
+  message with asks of several kinds (a question beside a change) is a job each, with
+  their words for it; never two of one kind, and golem's code orders them
+  (`options.pieces`).
 - `classify.md`: which of a check-in block's outputs the Architect's reply means.
 - `pick.md`: what the Architect's reply to some options says: a pick, or other options.
 - `card.md`: a live project's card on the projects page (tagline, description,

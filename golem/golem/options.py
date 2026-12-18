@@ -330,41 +330,83 @@ class Request:
 
     workflow: str  # the workflow it's for, by key
     title: str  # "" without a model: plan.title falls back to the Architect's words
+    # Its part of the Architect's message, when the message held asks of several kinds (pieces);
+    # "" for all of it.
+    words: str = ""
 
 
 @dataclass(frozen=True)
 class Kind:
     """A workflow a project's message can be for: its key, whether it only looks (a question:
-    builds nothing), and what it's for in the Architect's words."""
+    builds nothing), what it's for in the Architect's words, and whether it stops for their pick
+    (options, a design pass: `asks_you` in its file)."""
 
     key: str
     looks: bool
     ingest: str
+    asks_you: bool = False
+
+    @property
+    def rank(self) -> int:
+        """Where its job goes among those one message made (pieces): a question first, as it
+        answers in minutes; then what waits on the Architect's pick, while they're still about,
+        and so a new look lands before a change made on the old one; then the rest."""
+        return 0 if self.looks else 1 if self.asks_you else 2
 
 
-async def read_request(harness: Harness, settings: Settings, text: str, kinds: list[Kind], fallback: str = "", aside: str = "") -> Request:
-    """Which workflow a request is for (`kinds`, by what each is for: a change, options to pick
-    from first, a design pass, only an answer…). The same call names the job it starts. Without
-    a model, golem's built-ins by rule, on the request's words alone; anything else is the
+def pieces(verdict: dict, kinds: list[Kind]) -> list[Request]:
+    """The jobs one message is, from the request call's verdict: one per kind of ask, never two of
+    one kind (their words joined), in golem's order (Kind.rank), not the call's. A message of one
+    kind is one job with all of the Architect's words; so is one the call split without saying
+    which words go where, as the job that builds (a question inside a change is the change's).
+    [] if the verdict names nothing golem has."""
+    by_key = {k.key: k for k in kinds}
+    found: dict[str, Request] = {}
+    for job in verdict.get("jobs") or []:
+        if not isinstance(job, dict) or job.get("workflow") not in by_key:
+            continue
+        key, words = job["workflow"], str(job.get("words") or "").strip()
+        if key in found:
+            found[key].words = f"{found[key].words}\n\n{words}".strip()
+        else:
+            found[key] = Request(key, plan.clean_title(job.get("title")), words)
+    asked = sorted(found.values(), key=lambda r: by_key[r.workflow].rank)
+    if len(asked) > 1 and all(r.words for r in asked):
+        return asked
+    one = next((r for r in asked if not by_key[r.workflow].looks), asked[0] if asked else None)
+    return [Request(one.workflow, one.title)] if one else []
+
+
+async def read_request(harness: Harness, settings: Settings, text: str, kinds: list[Kind], fallback: str = "",
+                       aside: str = "") -> list[Request]:  # fmt: skip
+    """Which workflows a request is for (`kinds`, by what each is for: a change, options to pick
+    from first, a design pass, only an answer…): almost always one, but a message with asks of
+    several kinds is a job for each (pieces). The same call names the jobs it starts. Without a
+    model, one of golem's built-ins by rule, on the request's words alone; anything else is the
     `fallback`. `aside`: for the model, after the words (where it was asked: pointing.aside)."""
     by_key = {k.key: k for k in kinds}
     if settings.harness != "fake" and kinds:
-        props = {"workflow": {"enum": list(by_key)}, "title": TITLE}
-        required = ["workflow", "title"]
+        job = {
+            "type": "object",
+            "properties": {"workflow": {"enum": list(by_key)}, "title": TITLE, "words": {"type": "string"}},
+            "required": ["workflow", "title", "words"],
+            "additionalProperties": False,
+        }
         listed = "\n".join(
             f"  - `{k.key}`{' (only looks: builds nothing)' if k.looks else ''}: {' '.join(k.ingest.split()) or '(no description)'}"
             for k in kinds
         )
-        schema = {"type": "object", "properties": props, "required": required, "additionalProperties": False}
+        jobs = {"type": "array", "items": job, "minItems": 1, "maxItems": len(kinds)}
+        schema = {"type": "object", "properties": {"jobs": jobs}, "required": ["jobs"], "additionalProperties": False}
         values = {"$workflows": listed, "$request": text.strip() + aside}
         v = await _ask(harness, settings, "request", values, schema)
-        if v and v.get("workflow") in by_key:
-            return Request(v["workflow"], plan.clean_title(v.get("title")))
+        if v and (asked := pieces(v, kinds)):
+            return asked
     keys = {k.key for k in kinds}
     for key, fits in (("design", lambda t: DESIGN_RE.search(t)), ("options", asks_for_options), ("question", asks_a_question)):
         if key in keys and fits(text):
-            return Request(key, "")
-    return Request(fallback or next((k.key for k in kinds if not k.looks), ""), "")
+            return [Request(key, "")]
+    return [Request(fallback or next((k.key for k in kinds if not k.looks), ""), "")]
 
 
 async def read_reply(harness: Harness, settings: Settings, text: str, found: list[Option], questions: list[str] = ()) -> Reply:

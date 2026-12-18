@@ -1,6 +1,7 @@
 key: options
 name: Options
 start: change
+asks_you: true
 ingest: >-
   The Architect wants to see a few alternatives and choose between them before
   anything is built: "show me three art styles", "I'd like to decide on a new

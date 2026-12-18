@@ -151,7 +151,7 @@ class Bot:
 
     def kinds(self) -> list[options.Kind]:
         """The workflows a project's request can be for: changes, and those that only look."""
-        return [options.Kind(w.key, w.start == "look", w.ingest) for w in self.library.choices(("change", "look"))]
+        return [options.Kind(w.key, w.start == "look", w.ingest, w.asks_you) for w in self.library.choices(("change", "look"))]
 
     def builtin(self, key: str, start: str) -> Builtin | None:
         """One of golem's own workflows by key, if it's there, else the start type's fallback."""
@@ -175,11 +175,20 @@ class Bot:
 
     # --- requests on a project's page -------------------------------------------
 
-    async def ask(self, project: Project, text: str, *, workflow: str = "", mode: str | None = None, compare: str = "", release: str = "",
-                  pointed: str = "", asked_by: str = "", held: bool = False, files: attachments.Staged | None = None) -> Job:  # fmt: skip
+    async def ask(self, project: Project, text: str, **how) -> Job:
+        """The first job a request on a project's page starts (ask_jobs)."""
+        return (await self.ask_jobs(project, text, **how))[0]
+
+    async def ask_jobs(self, project: Project, text: str, *, workflow: str = "", mode: str | None = None, compare: str = "", release: str = "",
+                       pointed: str = "", asked_by: str = "", held: bool = False, files: attachments.Staged | None = None) -> list[Job]:  # fmt: skip
         """What the Architect asked for on a project's page, or from golem's widget on its site: always a
         job of its own, queued behind any change under way (turns.behind). The request call titles it
-        and, unless they picked them, says which workflow it's for. `mode` None for the project's
+        and, unless they picked them, says which workflow it's for. A message with asks of several
+        kinds (a question beside a change, options beside a change) is a job for each, with its own
+        part of their words, started in golem's order (options.Kind.rank: a question, then what
+        waits on their pick, then the rest), so a change waits behind the pick on a project that
+        takes one at a time; only when they left the workflow on Auto, and never a trial or an
+        agent session's. Every job it started, in that order (a trial's: its arms). `mode` None for the project's
         default, "" for none. A change to `compare` with another mode is a trial (start_trial): its
         first arm's job. A question has nothing to compare. `release`: a change staged, or straight to
         live; "" for the project's way. `pointed`: from the widget, the page it was asked on and what
@@ -190,22 +199,38 @@ class Bot:
         fallback = self.library.fallback("change")
         asked = await options.read_request(self.harness, self.settings, text, self.kinds(), fallback.key if fallback else "",
                                            pointing.aside(pointed) + attachments.aside(files.files if files else []))  # fmt: skip
-        picked = self.library.get(workflow)
-        if picked is None or picked.start not in ("change", "look"):
-            picked = self.library.get(asked.workflow) or fallback
+        chosen = self.library.get(workflow)
+        if chosen is not None and chosen.start not in ("change", "look"):
+            chosen = None
+        if chosen or compare or asked_by or len(asked) == 1:  # one job, of all their words
+            first = next((a for a in asked if chosen and a.workflow == chosen.key), asked[0])
+            asked = [options.Request((chosen or self.library.get(first.workflow) or fallback).key, first.title)]
         mode = plan.mode_for(project) if mode is None else plan.mode_for(None, mode)
+        split = len(asked) > 1
         async with self.lock:
+            picked = self.library.get(asked[0].workflow) or fallback
             if compare in modes.load() and picked.start == "change" and not asked_by:
-                jobs = self.start_trial(project, picked, mode, compare, text, asked.title, files)
-            else:
-                look = picked.start == "look"
-                jobs = [self.start_job(project, picked, mode, text, asked.title, priority=QUESTION_PRIORITY if look else 0,
-                                       release="" if look else release, pointed=pointed, asked_by=asked_by, held=held, files=files)]  # fmt: skip
-        for job in jobs:  # each job's activity starts with what the Architect said
-            await self.chat.heard(project.slug, text, job=job.id)
+                jobs = self.start_trial(project, picked, mode, compare, text, asked[0].title, files)
+                said = [text] * len(jobs)
+            else:  # a message of several kinds of ask: a job each, in golem's order (options.Kind.rank)
+                jobs, said = [], []
+                for a in asked:
+                    wf = self.library.get(a.workflow) or fallback
+                    look = wf.start == "look"
+                    words = a.words if split else text  # only its own part: its workers never see the rest
+                    jobs.append(self.start_job(project, wf, mode, words, a.title, priority=QUESTION_PRIORITY if look else 0,
+                                               release="" if look else release, pointed=pointed, asked_by=asked_by, held=held, files=files))  # fmt: skip
+                    said.append(words)
+        for job, words in zip(jobs, said):  # each job's activity starts with what the Architect said
+            await self.chat.heard(project.slug, words, job=job.id)
+        if split:  # and says where the rest of it went
+            for job in jobs:
+                others = " and ".join(f"job {o.id} ({plan.title(o)})" for o in jobs if o.id != job.id)
+                await self.chat.send(project.slug, f"Your message asked for more than one kind of thing: the rest of it is {others}.",
+                                     notice=True, job=job.id)  # fmt: skip
         if held:  # pushed to their devices: it's theirs to start
             await self.chat.send(project.slug, f"An agent session asked for this with the {asked_by} key. Start it, or turn it down.", job=jobs[0].id)
-        return jobs[0]
+        return jobs
 
     def start_trial(self, project: Project, wf: Builtin, mode: str, other: str, request: str, title: str = "",
                     files: attachments.Staged | None = None) -> list[Job]:  # fmt: skip

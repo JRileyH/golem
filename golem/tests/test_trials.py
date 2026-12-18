@@ -25,7 +25,7 @@ def trees(golem: Golem, parallel: int = 1) -> None:
 
 async def a_trial(golem: Golem, compare: str = "opencode-free", workflow: str = "change"):
     """The request asked for on trees' page, to compare with `compare`: the trial and its arms."""
-    golem.harness.script = by_label({"request": [{"workflow": workflow, "title": "Quiz Mode"}]})
+    golem.harness.script = by_label({"request": [{"jobs": [{"workflow": workflow, "title": "Quiz Mode"}]}]})
     job = await golem.bot.ask(golem.store.project("trees"), REQUEST, compare=compare)
     return golem.store.trial(job.trial), golem.store.arms(job.trial)
 
@@ -148,7 +148,7 @@ def test_a_trials_arms_run_beside_each_other_and_other_work_in_slots_of_their_ow
 def test_a_question_has_nothing_to_compare(golem):
     async def go():
         trees(golem)
-        golem.harness.script = by_label({"request": [{"workflow": "question", "title": "Why Slow"}]})
+        golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "question", "title": "Why Slow"}]}]})
         job = await golem.bot.ask(golem.store.project("trees"), "why is it slow?", compare="opencode-free")
         assert job.trial is None and job.start == "look" and golem.store.trials() == []
 
@@ -179,7 +179,7 @@ def test_a_trial_starts_from_the_request_box_and_is_picked_on_its_page(golem, ap
     trees(golem)
     sign_in(app)
     assert "<label for=ask-compare>Compare with</label><select id=ask-compare name=compare data-default=''" in app.get("/p/trees").text
-    golem.harness.script = by_label({"request": [{"workflow": "change", "title": "Quiz Mode"}]})
+    golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "change", "title": "Quiz Mode"}]}]})
     r = app.post("/p/trees/ask", data={"text": REQUEST, "mode": "auto", "compare": "opencode-free"}, follow_redirects=False)
     [trial] = golem.store.trials()
     a, b = golem.store.arms(trial.id)
@@ -327,7 +327,7 @@ def test_trials_start_over_from_the_box_and_their_arms_stay(golem, app):
     trees(golem)
     sign_in(app)
     assert resettrials.plan(store) == "Nothing to reset: there are no trials yet."
-    golem.harness.script = by_label({"request": [{"workflow": "change", "title": "Quiz Mode"}]})
+    golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "change", "title": "Quiz Mode"}]}]})
     app.post("/p/trees/ask", data={"text": REQUEST, "mode": "auto", "compare": "opencode-free"}, follow_redirects=False)
     [trial] = store.trials()
     a, b = store.arms(trial.id)

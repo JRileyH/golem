@@ -459,10 +459,11 @@ def test_a_change_goes_by_the_title_the_request_call_gave_it(golem):
         job = golem.store.active_job("tree-cards")
         assert (job.title, job.request) == ("Library View Redesign", words)  # tidied; the Architect's words kept as they were
         ask = next(c for c in golem.harness.calls if c.label == "request")
-        assert ask.schema["required"] == ["workflow", "title"] and words in ask.prompt
-        assert ask.schema["properties"]["workflow"]["enum"] == ["change", "design", "kit_switch", "kit_upgrade", "options", "question"]
+        job_schema = ask.schema["properties"]["jobs"]["items"]  # a job each kind of ask in the message (options.pieces)
+        assert ask.schema["required"] == ["jobs"] and job_schema["required"] == ["workflow", "title", "words"] and words in ask.prompt
+        assert job_schema["properties"]["workflow"]["enum"] == ["change", "design", "kit_switch", "kit_upgrade", "options", "question"]
         assert "- `question` (only looks: builds nothing): The Architect wants to know something" in ask.prompt
-        assert "mode" not in ask.schema["properties"]  # golem doesn't guess a mode: the Architect picks one
+        assert "mode" not in job_schema["properties"]  # golem doesn't guess a mode: the Architect picks one
 
         await golem.step()
         assert golem.chat.texts(room)[-1] == "Working on it: Library View Redesign"

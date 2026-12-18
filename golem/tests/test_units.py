@@ -510,7 +510,49 @@ def test_what_a_message_asks_for_without_a_model(golem, text, kind):
 
     fake = replace(golem.settings, harness="fake")
     kinds = golem.bot.kinds()
-    assert asyncio.run(options.read_request(golem.harness, fake, text, kinds, fallback="change")) == options.Request(kind, "")
+    assert asyncio.run(options.read_request(golem.harness, fake, text, kinds, fallback="change")) == [options.Request(kind, "")]
+
+
+KINDS = [
+    options.Kind("change", False, ""),
+    options.Kind("question", True, ""),
+    options.Kind("options", False, "", asks_you=True),
+    options.Kind("design", False, "", asks_you=True),
+]
+
+
+def test_a_message_of_one_kind_is_one_job_of_all_its_words():
+    one = {"jobs": [{"workflow": "change", "title": "Dark Mode", "words": "add dark mode"}]}
+    assert options.pieces(one, KINDS) == [options.Request("change", "Dark Mode")]
+    # Two changes are still one change job, never split however unrelated
+    two = {"jobs": [{"workflow": "change", "title": "Dark Mode", "words": "add dark mode"},
+                    {"workflow": "change", "title": "Typo", "words": "fix the typo"}]}  # fmt: skip
+    assert options.pieces(two, KINDS) == [options.Request("change", "Dark Mode")]
+    # Something golem has no workflow for is dropped; nothing it has is no job at all
+    odd = {"jobs": [{"workflow": "nope", "title": "X", "words": "x"}, {"workflow": "question", "title": "Why", "words": "why?"}]}
+    assert options.pieces(odd, KINDS) == [options.Request("question", "Why")]
+    assert options.pieces({"jobs": [{"workflow": "nope", "title": "X", "words": "x"}]}, KINDS) == []
+    assert options.pieces({}, KINDS) == []
+
+
+def test_a_message_of_several_kinds_is_a_job_each_in_golems_order():
+    verdict = {"jobs": [
+        {"workflow": "change", "title": "Faster Timer", "words": "make the timer 30 seconds"},
+        {"workflow": "options", "title": "Chibi Cards", "words": "show me three chibi card styles"},
+        {"workflow": "question", "title": "Which Model", "words": "what model did the mvp use?"},
+        {"workflow": "change", "title": "Bigger Buttons", "words": "and bigger buttons"},
+    ]}  # fmt: skip
+    assert options.pieces(verdict, KINDS) == [
+        options.Request("question", "Which Model", "what model did the mvp use?"),  # answers in minutes
+        options.Request("options", "Chibi Cards", "show me three chibi card styles"),  # waits on the Architect's pick
+        options.Request("change", "Faster Timer", "make the timer 30 seconds\n\nand bigger buttons"),  # every change in one
+    ]
+
+
+def test_a_split_without_words_for_each_is_the_job_that_builds():
+    verdict = {"jobs": [{"workflow": "question", "title": "Why Slow", "words": "why is it slow?"},
+                        {"workflow": "change", "title": "Speed It Up", "words": ""}]}  # fmt: skip
+    assert options.pieces(verdict, KINDS) == [options.Request("change", "Speed It Up")]
 
 
 def test_what_a_pick_tells_the_next_step():

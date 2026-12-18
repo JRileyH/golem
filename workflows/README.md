@@ -24,7 +24,11 @@ another workflow in place of one of these.
 - **What it's for** (`ingest`): a request left on Auto is read for which of the
   workflows for a project's page it's for, by these. One of each start type is the
   `fallback`, for when golem can't tell, and the one the New project form picks.
-  The Architect can pick one themselves in the Ask box, or on the form.
+  The Architect can pick one themselves in the Ask box, or on the form. A message
+  left on Auto with asks of several kinds is a job for each kind.
+- **Asks you** (`asks_you: true`): it stops for the Architect's pick (Options, Design
+  pass). When one message makes several jobs, golem starts a question's first, then
+  these, then the rest (`options.Kind.rank`).
 
 ## Blocks
 
@@ -108,7 +112,7 @@ each one's usual way through.
 ## The files
 
 `<key>.yml` is a workflow: its `key` (the file's name), `name`, `start`, `ingest`,
-`fallback`, `md` and `blocks`, a list wired in order (a block's first output goes to the
+`fallback`, `asks_you`, `md` and `blocks`, a list wired in order (a block's first output goes to the
 next; its others name a block by id). `<key>.md` is the text every agent block of it
 gets. A stage block is `{stage: review, does: reports, fail: fix}`: its settings by name,
 its outputs wired as any block's. `stages/stages.yml` is the stages, their settings and

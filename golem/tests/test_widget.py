@@ -123,7 +123,7 @@ def test_asking_from_the_widget_starts_a_job_with_the_page_and_what_was_pointed_
     html = app.get(f"/widget/{SITE}").text
     assert "role=tab data-tab=ask aria-selected=true>Ask</button>" in html  # nothing waiting: Ask
     assert f"<form method=post action='/widget/{SITE}/ask' class=ask>" in html and "Point at something" in html
-    golem.harness.script = by_label({"request": [{"workflow": "change", "title": "Blue Reset Button"}]})
+    golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "change", "title": "Blue Reset Button"}]}]})
 
     r = app.post(f"/widget/{SITE}/ask", data={"text": "this should be blue", "pointed": json.dumps(POINTED)}, follow_redirects=False)
     [job] = golem.store.change_jobs("trees")

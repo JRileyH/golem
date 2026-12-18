@@ -980,17 +980,17 @@ def test_a_project_page_is_its_jobs_and_asking_always_starts_one(golem, app):
     assert "class=project-grid" in html and "href='/p/tree-cards'" in html and "Tree Flashcard Game" in html and "class='route small'" in html
 
     # With a job under way, asking still starts one of its own: it waits its turn.
-    golem.harness.script = by_label({"request": [{"workflow": "change", "mode": "none", "title": "Bigger Cards"}]})
+    golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "change", "mode": "none", "title": "Bigger Cards"}]}]})
     r = app.post("/p/tree-cards/ask", data={"text": "make the cards bigger", "workflow": "", "mode": "auto"}, follow_redirects=False)
     bigger = golem.store.project_jobs("tree-cards")[0]
     assert r.headers["location"] == f"/p/tree-cards/jobs/{bigger.id}?msg=" + quote(f"Started job #{bigger.id}: Bigger Cards.")
     assert bigger.id != job.id and (bigger.workflow, bigger.state, bigger.request) == ("change", "queued", "make the cards bigger")
     assert [m.text for m in golem.store.job_messages(bigger.id)] == ["make the cards bigger"]  # its activity starts with what the Architect asked
-    golem.harness.script = by_label({"request": [{"workflow": "change", "mode": "none", "title": "A New Logo"}]})
+    golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "change", "mode": "none", "title": "A New Logo"}]}]})
     app.post("/p/tree-cards/ask", data={"text": "a new logo", "workflow": "options", "mode": ""})
     logo = golem.store.project_jobs("tree-cards")[0]
     assert (logo.workflow, logo.mode, logo.title) == ("options", "", "A New Logo")  # the Architect's picks over the call's
-    golem.harness.script = by_label({"request": [{"workflow": "question", "mode": "none", "title": "Why So Slow"}]})
+    golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "question", "mode": "none", "title": "Why So Slow"}]}]})
     app.post("/p/tree-cards/ask", data={"text": "why is it slow?", "workflow": "", "mode": "auto"})
     why = golem.store.project_jobs("tree-cards")[0]
     assert why.start == "look" and why.priority == QUESTION_PRIORITY  # a question goes ahead of other work
@@ -1017,6 +1017,50 @@ def test_a_project_page_is_its_jobs_and_asking_always_starts_one(golem, app):
         golem.store.update_job(j.id, state="done")
     assert act(app, action="project-delete", slug="leaf-cards", value="leaf-cards").startswith("/p?msg=Deleted%20Leaf%20Cards")
     assert golem.store.project("leaf-cards") is None and app.get("/p/leaf-cards").status_code == 404
+
+
+def test_a_message_of_several_kinds_is_a_job_each_a_question_first(golem, app):
+    from test_flow import TREES, by_label
+
+    from golem import turns
+    from golem.bot import QUESTION_PRIORITY
+
+    golem.harness.script = [TREES]
+    sign_in(app)
+    new(app, name="Tree Cards", idea="a flashcard game for identifying northeastern us trees")
+    first = golem.store.active_job("tree-cards")
+    golem.store.update_job(first.id, state="done")  # nothing under way: the order is this message's
+    text = "make the timer 30 seconds. show me three chibi card styles. what model did the mvp use?"
+    split = {"jobs": [
+        {"workflow": "change", "title": "Faster Timer", "words": "make the timer 30 seconds."},
+        {"workflow": "options", "title": "Chibi Cards", "words": "show me three chibi card styles."},
+        {"workflow": "question", "title": "Which Model", "words": "what model did the mvp use?"},
+    ]}  # fmt: skip
+    golem.harness.script = by_label({"request": [split]})
+    r = app.post("/p/tree-cards/ask", data={"text": text, "workflow": "", "mode": "auto"}, follow_redirects=False)
+    why, chibi, timer = sorted((j for j in golem.store.project_jobs("tree-cards") if j.id != first.id), key=lambda j: j.id)
+    # golem's order, not the call's: the question, then the pick, then the change, each with only its own words
+    assert [(j.workflow, j.request, j.title) for j in (why, chibi, timer)] == [
+        ("question", "what model did the mvp use?", "Which Model"),
+        ("options", "show me three chibi card styles.", "Chibi Cards"),
+        ("change", "make the timer 30 seconds.", "Faster Timer"),
+    ]
+    assert (why.priority, chibi.priority, timer.priority) == (QUESTION_PRIORITY, 0, 0)
+    said = f"Started jobs #{why.id}: Which Model and #{chibi.id}: Chibi Cards and #{timer.id}: Faster Timer."
+    assert r.headers["location"] == f"/p/tree-cards/jobs/{why.id}?msg=" + quote(said)  # the question's page: it answers first
+    assert turns.behind(golem.store, why) is None and turns.behind(golem.store, chibi) is None
+    assert turns.behind(golem.store, timer).id == chibi.id  # one change at a time: the change waits for the pick
+    assert [m.text for m in golem.store.job_messages(timer.id)] == [
+        "make the timer 30 seconds.",
+        f"Your message asked for more than one kind of thing: the rest of it is job {why.id} (Which Model) and job {chibi.id} (Chibi Cards).",
+    ]
+
+    # A workflow the Architect picked is one job, of all their words
+    golem.harness.script = by_label({"request": [split]})
+    app.post("/p/tree-cards/ask", data={"text": text, "workflow": "change", "mode": "auto"})
+    one = golem.store.project_jobs("tree-cards")[0]
+    assert (one.workflow, one.request, one.title) == ("change", text, "Faster Timer")
+    assert one.id == max(j.id for j in golem.store.project_jobs("tree-cards"))
 
 
 def test_reports_about_golem_are_for_the_architect_alone(golem, page):

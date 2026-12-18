@@ -139,7 +139,7 @@ from golem.web import COOKIE  # noqa: E402
 
 
 def asks(golem, title: str = "Quiz Mode", workflow: str = "change") -> None:
-    golem.harness.script = by_label({"request": [{"workflow": workflow, "title": title}]})
+    golem.harness.script = by_label({"request": [{"jobs": [{"workflow": workflow, "title": title}]}]})
 
 
 def signed_in(app):

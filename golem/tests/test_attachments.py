@@ -147,7 +147,7 @@ def test_files_attached_on_the_request_box_go_to_every_step_and_open_signed_in_o
     sign_in(app)
     html = app.get("/p/trees").text
     assert "enctype=multipart/form-data" in html and "<input type=file name=files multiple data-max-files=10" in html
-    golem.harness.script = by_label({"request": [{"workflow": "change", "title": "New Logo"}]})
+    golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "change", "title": "New Logo"}]}]})
     files = [("files", ("logo.png", PNG, "image/png")), ("files", ("brief.docx", DOCX, "application/octet-stream")), ("files", ("", b"", "application/octet-stream"))]
     r = app.post("/p/trees/ask", data={"text": "use the attached logo, as the brief says", "workflow": "", "mode": "auto"}, files=files, follow_redirects=False)
     [job] = golem.store.change_jobs("trees")

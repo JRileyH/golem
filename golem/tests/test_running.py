@@ -104,12 +104,12 @@ def test_a_project_with_a_default_mode_runs_its_requests_in_it(golem, careful):
     async def go():
         room = await idle_project(golem)
         await Control(golem.store, golem.scheduler).setting(room, "mode", careful)
-        golem.harness.script = by_label({"request": [{"workflow": "change", "title": "Bigger Cards"}]})
+        golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "change", "title": "Bigger Cards"}]}]})
         job = await golem.ask(room, "make the cards bigger")
         assert (job.workflow, job.mode) == ("change", careful)
         # A request that picks the usual way runs that way, this once.
         golem.store.update_job(job.id, state="done")
-        golem.harness.script = by_label({"request": [{"workflow": "change", "title": "Quick Fix"}]})
+        golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "change", "title": "Quick Fix"}]}]})
         job = await golem.ask(room, "fix the typo", mode="")
         assert job.mode == "" and golem.store.project("tree-cards").mode == careful
 
@@ -119,16 +119,17 @@ def test_a_project_with_a_default_mode_runs_its_requests_in_it(golem, careful):
 def test_a_request_can_pick_its_workflow_and_mode(golem, careful):
     async def go():
         room = await idle_project(golem)
-        golem.harness.script = by_label({"request": [{"workflow": "options", "title": "Typo Fixes"}]})
+        golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "options", "title": "Typo Fixes"}]}]})
         job = await golem.ask(room, "fix the typo on the about page\nand the one in the footer", workflow="change", mode=careful)
         assert (job.workflow, job.mode, job.title) == ("change", careful, "Typo Fixes")  # the Architect's picks over the call's
         assert job.request == "fix the typo on the about page\nand the one in the footer"  # the Architect's lines kept
         ask = next(c for c in golem.harness.calls if c.label == "request")
-        assert ask.schema["properties"]["workflow"]["enum"] == ["change", "design", "kit_switch", "kit_upgrade", "options", "question"]
-        golem.harness.script = by_label({"request": [{"workflow": "change"}]})
+        assert ask.schema["properties"]["jobs"]["items"]["properties"]["workflow"]["enum"] == [
+            "change", "design", "kit_switch", "kit_upgrade", "options", "question"]  # fmt: skip
+        golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "change"}]}]})
         asked = await golem.ask(room, "how big are the cards?", workflow="question", mode="")
         assert (asked.workflow, asked.start, asked.mode) == ("question", "look", "")
-        golem.harness.script = by_label({"request": [{"workflow": "question"}]})
+        golem.harness.script = by_label({"request": [{"jobs": [{"workflow": "question"}]}]})
         odd = await golem.ask(room, "make a thing", workflow="web_app", mode="fancy")  # not one for a request: the call's pick; no such mode
         assert odd.workflow == "question" and odd.mode == ""
 
